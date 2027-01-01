@@ -11,6 +11,11 @@ node_modules
 dist
 dist-ssr
 *.local
+.env
+.env.*
+!.env.example
+secrets.cfg
+godot_angkasa_ai/.godot/
 
 # Editor directories and files
 .vscode/*

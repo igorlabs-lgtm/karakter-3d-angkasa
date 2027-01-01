@@ -1,0 +1,83 @@
+name: Build Godot 4 Angkasa 3D AI (Android APK & Windows)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'godot_angkasa_ai/**'
+      - '.github/workflows/build-godot-angkasa-ai.yml'
+  workflow_dispatch:
+
+jobs:
+  build-android-and-windows:
+    runs-on: ubuntu-latest
+    env:
+      GODOT_VERSION: '4.3-stable'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Java 17 (for Android debug keystore & APK signing)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Install Godot 4.3 & Export Templates
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates/4.3.stable
+          curl -sL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -qo /tmp/godot.zip -d /tmp/godot
+          sudo mv /tmp/godot/Godot_v${GODOT_VERSION}_linux.x86_64 /usr/local/bin/godot
+          sudo chmod +x /usr/local/bin/godot
+
+          curl -sL "https://github.com/godotengine/godot/releases/download/${GODOT_VERSION}/Godot_v${GODOT_VERSION}_export_templates.tpz" -o /tmp/templates.tpz
+          unzip -qo /tmp/templates.tpz -d /tmp/templates
+          mv /tmp/templates/templates/* ~/.local/share/godot/export_templates/4.3.stable/
+          rm -rf /tmp/godot /tmp/godot.zip /tmp/templates /tmp/templates.tpz
+
+      - name: Configure Android SDK & Debug Keystore for Godot
+        run: |
+          mkdir -p ~/.android ~/.config/godot
+          keytool -genkey -v -keystore ~/.android/debug.keystore \
+            -storepass android -alias androiddebugkey -keypass android \
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US" || true
+
+          cat <<EOF > ~/.config/godot/editor_settings-4.3.tres
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "${ANDROID_SDK_ROOT}"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+
+      - name: Import & Validate Godot Project
+        working-directory: godot_angkasa_ai
+        run: |
+          godot --headless --import --quit
+
+      - name: Export Android APK
+        working-directory: godot_angkasa_ai
+        run: |
+          mkdir -p build/android
+          godot --headless --export-debug "Android" build/android/AngkasaAI-Projector.apk
+
+      - name: Export Windows Desktop
+        working-directory: godot_angkasa_ai
+        run: |
+          mkdir -p build/windows
+          godot --headless --export-release "Windows Desktop" build/windows/AngkasaAI-Projector.exe
+
+      - name: Upload Android APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AngkasaAI-Projector-Android-APK
+          path: godot_angkasa_ai/build/android/AngkasaAI-Projector.apk
+
+      - name: Upload Windows Projector Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AngkasaAI-Projector-Windows
+          path: godot_angkasa_ai/build/windows/
