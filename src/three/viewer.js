@@ -6,6 +6,9 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAngkasaMaterials } from './materials.js';
 import { buildAngkasaCharacter } from './angkasaModel.js';
 import { applyBodyAnimation, applyFacialExpression, setMotionParams as setAnimMotionParams } from './animations.js';
+import { createSecondaryMotion } from './secondaryMotion.js';
+import { createSpeechGestures } from './speechGestures.js';
+import { createSpeechLipSync } from './lipSync.js';
 import { createProportionGuide, createRigOverlay, createAbilityVfxSystem } from './overlays.js';
 import { EXPRESSIONS, LOD_SPECS } from '../data/gddData.js';
 
@@ -16,6 +19,10 @@ const CAMERA_PRESETS = {
   back: { pos: [0, 1.4, -5.15], target: [0, 1.18, 0] },
   top: { pos: [0.2, 5.1, 2.25], target: [0, 1.12, 0] },
 };
+
+function clampNumber(v, mn, mx) {
+  return Number.isFinite(v) ? Math.max(mn, Math.min(mx, v)) : mn;
+}
 
 export function createAngkasaViewer(hostEl, onStatsUpdate) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
@@ -135,7 +142,12 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
     spotlightPart: null,
     spotlightUntil: 0,
     backdrop: 'studio',
+    realism: 1,
   };
+
+  const secondaryMotion = createSecondaryMotion();
+  const speechGestures = createSpeechGestures();
+  const lipSync = createSpeechLipSync();
 
   // Smooth camera preset tween
   let camGoal = null;
@@ -202,11 +214,16 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
     if (customGlbRoot) {
       if (customMixer) customMixer.update(dt);
     } else {
-      // Auto-blink every 3-5 seconds when eyes are mostly open
+      const expr = EXPRESSIONS.find((e) => e.id === state.expressionId) || EXPRESSIONS[0];
+      const vis = lipSync.sample(dt);
+
+      // Auto-blink every 3-5 seconds. Speakers blink on phrase boundaries rather than mid-word,
+      // so while talking the blink waits for a quiet beat and then comes more often.
       let blinkFactor = 0;
-      if (elapsed >= nextBlinkAt) {
+      const quiet = !vis.active || (vis.level < 0.12 && vis.pulse < 0.4);
+      if (elapsed >= nextBlinkAt && quiet) {
         blinkElapsed = 0;
-        nextBlinkAt = elapsed + 3.2 + Math.random() * 2.2;
+        nextBlinkAt = elapsed + (vis.active ? 1.6 + Math.random() * 1.9 : 3.2 + Math.random() * 2.2);
       }
       if (blinkElapsed >= 0) {
         blinkElapsed += dt;
@@ -218,9 +235,36 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
         }
       }
 
-      const expr = EXPRESSIONS.find((e) => e.id === state.expressionId) || EXPRESSIONS[0];
       applyBodyAnimation(rig, state.animId, expr.params, elapsed, dt);
-      applyFacialExpression(rig, expr.params, elapsed, blinkFactor, dt);
+      // Word gestures run before secondary motion so the feather trails lag the gesture too.
+      speechGestures.update(
+        rig,
+        {
+          animId: state.animId,
+          time: elapsed,
+          speaking: vis.active,
+          beat: vis.beat,
+          word: vis.word,
+          wordStart: vis.wordStart,
+          intensity: state.realism,
+        },
+        dt
+      );
+      // Must run after the gait solve: it adds deltas, and the gait solve rewrites every
+      // primary transform from its own targets each frame.
+      secondaryMotion.update(
+        rig,
+        {
+          animId: state.animId,
+          time: elapsed,
+          cameraWorld: camera.position,
+          speech: vis.active ? vis.level : 0,
+          pulse: vis.pulse,
+          intensity: state.realism,
+        },
+        dt
+      );
+      applyFacialExpression(rig, expr.params, elapsed, blinkFactor, dt, vis);
       rigGizmo.update(rig);
     }
     vfxSystem.update(state.abilityId, elapsed);
@@ -273,6 +317,19 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
     setExpression(expressionId) {
       state.expressionId = expressionId;
     },
+    speak(text, opts) {
+      return lipSync.speak(text, opts);
+    },
+    stopSpeech() {
+      lipSync.stop();
+      speechGestures.reset();
+    },
+    isSpeaking() {
+      return lipSync.isPlaying();
+    },
+    setRealism(value) {
+      state.realism = clampNumber(Number(value), 0, 2);
+    },
     setMotionParams(params) {
       setAnimMotionParams(params);
     },
@@ -315,6 +372,7 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
       if (!spec || lodKey === currentLod) return;
       currentLod = lodKey;
       scene.remove(rig.root);
+      speechGestures.reset();
       rig = buildAngkasaCharacter(materials, spec.segments);
       rig.setAccessory(currentAccessory);
       cacheOriginalMaterials(rig.root);
@@ -468,19 +526,22 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
         onStatsUpdate({ lod: currentLod, ...rig.stats });
       }
     },
-    exportGlb(onDone, onError) {
+    exportGlb(onDone, onError, { download = true } = {}) {
       const exporter = new GLTFExporter();
+      const fileName = `Angkasa_Explorer_${currentLod}.glb`;
       exporter.parse(
         customGlbRoot || rig.root,
         (result) => {
           const blob = new Blob([result], { type: 'model/gltf-binary' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `Angkasa_Explorer_${currentLod}.glb`;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          if (onDone) onDone();
+          if (download) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }
+          if (onDone) onDone({ blob, fileName });
         },
         (err) => {
           if (onError) onError(err);

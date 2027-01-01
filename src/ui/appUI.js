@@ -20,6 +20,7 @@ import {
 } from '../data/gddData.js';
 
 import { modelSheetUrl } from '../data/spriteAssets.js';
+import { cloudInfo } from '../cloud/supabase.js';
 
 const TABS = [
   { id: 'design', label: 'Desain & Sheet' },
@@ -37,11 +38,14 @@ export function renderAppShell(container) {
         <div class="brand-emblem" aria-hidden="true">A</div>
         <div class="brand-text">
           <h1 class="brand-title">ANGKASA — Character Design Bible</h1>
-          <p class="brand-subtitle">GDD v1.1 · The Little Eagle Explorer · 1:1 Studio &amp; 3D LookDev Viewer</p>
+          <p class="brand-subtitle">GDD v1.1 · The Little Eagle Explorer · 3D Rig LookDev Studio</p>
         </div>
       </div>
       <div class="header-actions">
         <input id="glb-file-input" type="file" accept=".glb,.gltf" hidden />
+        <button id="btn-kiosk" class="btn-icon" type="button" title="Layar Lebar Tanpa Teks" aria-label="Layar Lebar Tanpa Teks">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+        </button>
         <button id="btn-import-glb" class="btn-secondary" type="button" title="Import sculpted .glb/.gltf model (Blender / Hunyuan3D / Tripo3D)">
           Import .GLB
         </button>
@@ -57,16 +61,17 @@ export function renderAppShell(container) {
       <section class="stage-column" aria-label="Interactive Character Stage">
         <div class="mode-switcher-row">
           <div class="mode-tabs" role="tablist" aria-label="Character Display Mode">
-            <button class="mode-btn active" id="mode-authentic" data-mode="authentic" type="button">✦ Karakter Asli (1:1 Sheet)</button>
-            <button class="mode-btn" id="mode-rig3d" data-mode="rig3d" type="button">3D Rig Prototype</button>
+            <button class="mode-btn active" id="mode-rig3d" data-mode="rig3d" type="button">✦ 3D Rig Prototype</button>
             <button class="mode-btn" id="mode-glb" data-mode="glb" type="button" style="display:none;">Custom .GLB</button>
           </div>
-          <span class="stage-mode-note" id="stage-mode-note">Artwork resmi 360° &amp; recolor real-time</span>
+          <span class="stage-mode-note" id="stage-mode-note">Rig 3D Three.js interaktif &amp; lip-sync real-time</span>
         </div>
 
         <div id="viewport-frame" class="viewport-frame">
           <div id="three-canvas-host"></div>
-          <div id="authentic-canvas-host"></div>
+          <button id="kiosk-exit" class="kiosk-exit" type="button" title="Keluar Layar Lebar" aria-label="Keluar Layar Lebar" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
           <div id="glb-drop-overlay" class="glb-drop-overlay">
             <div>
               <strong>Lepaskan file .GLB / .GLTF di sini</strong>
@@ -102,18 +107,18 @@ export function renderAppShell(container) {
             </div>
 
             <div class="viewport-stats" id="viewport-stats" aria-live="polite">
-              <span id="stat-lod">1:1 ART</span>
+              <span id="stat-lod">LOD0</span>
               <span>·</span>
-              <span id="stat-tris">3/4 Front</span>
+              <span id="stat-tris">—</span>
               <span>·</span>
-              <span id="stat-verts">8-angle</span>
+              <span id="stat-verts">—</span>
             </div>
           </div>
         </div>
 
         <div class="stage-hint">
-          <span id="stage-hint-text"><strong>Geser Kiri/Kanan</strong> putar 360° karakter asli · Pilih pose/ekspresi atau kostum di panel kanan</span>
-          <span class="identity-indicator"><span class="identity-dot"></span> GDD v1.1 Official Art</span>
+          <span id="stage-hint-text"><strong>Drag</strong> putar 360° · <strong>Scroll</strong> zoom · Coba tab <strong>Animasi &amp; Skill</strong> untuk menyuruh Angkasa berbicara</span>
+          <span class="identity-indicator"><span class="identity-dot"></span> GDD v1.1 Procedural Rig</span>
         </div>
       </section>
 
@@ -341,6 +346,7 @@ function buildPaletteTab() {
 }
 
 function buildCustomizeTab(state) {
+  const cloud = cloudInfo();
   return `
     <article class="panel-card">
       <p class="section-eyebrow">Section 8 · Character Customization</p>
@@ -421,6 +427,24 @@ function buildCustomizeTab(state) {
         <button id="btn-reset-costume" class="btn-secondary" type="button">Reset ke Default Explorer Outfit</button>
       </div>
     </article>
+
+    <article class="panel-card">
+      <p class="section-eyebrow">Cloud · Supabase</p>
+      <h2 class="section-title">Preset Look-Dev &amp; Storage Model</h2>
+      <p class="body-text">${
+        cloud.enabled
+          ? `Terhubung ke <strong>${cloud.note}</strong> — bucket <code>rig-exports</code>, baris tersekat pada owner <code>studio-local</code> lewat Row Level Security.`
+          : 'Belum terhubung. Jalankan SQL di <code>supabase/migrations</code>, lalu isi <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> di file <code>.env.local</code> dan start ulang <code>npm run dev</code>.'
+      }</p>
+      <div class="ai-row">
+        <button class="mini-btn" id="btn-cloud-save-preset" type="button" ${cloud.enabled ? '' : 'disabled'}>Simpan Preset</button>
+        <button class="mini-btn" id="btn-cloud-load-preset" type="button" ${cloud.enabled ? '' : 'disabled'}>Muat Preset Terakhir</button>
+        <button class="mini-btn" id="btn-cloud-upload-glb" type="button" ${cloud.enabled ? '' : 'disabled'}>Unggah .GLB ke Storage</button>
+      </div>
+      <p class="ai-status ${cloud.enabled ? 'active' : ''}" id="cloud-status">${
+        cloud.enabled ? 'Siap sinkron.' : 'Mode lokal: preset hanya hidup di halaman ini.'
+      }</p>
+    </article>
   `;
 }
 
@@ -455,6 +479,17 @@ function buildAnimateTab(state) {
     { val: 1.0, label: '100% Natural Avian' },
     { val: 1.5, label: '150% Stylized Bounce' },
   ];
+  const speechLines = [
+    { label: 'Sapa', text: 'Halo! Aku Angkasa. Siap menjelajahi tujuh wilayah Aeravia bersamaku?' },
+    { label: 'Semangat', text: 'Ayo, sayapku sudah tidak sabar! Kita terbang ke Cloudspire Peaks hari ini.' },
+    { label: 'Ragu', text: 'Hmm... kompas ini menunjukkan arah reruntuhan di Sunveil Dunes.' },
+  ];
+  const realismLevels = [
+    { val: 0, label: 'Mati' },
+    { val: 0.5, label: 'Ringan' },
+    { val: 1, label: 'Penuh' },
+    { val: 1.5, label: 'Ekspresif' },
+  ];
 
   return `
     <article class="panel-card">
@@ -482,11 +517,53 @@ function buildAnimateTab(state) {
           .join('')}
       </div>
 
+      <h3 class="subsection-title">Uji Bicara (Lip-Sinkron Paruh, Tangan &amp; Mata)</h3>
+      <p class="body-text">Tulis kalimat lalu klik <strong>Bicara</strong>. Paruh bawah, rahang atas, dan lidah mengikuti suku kata suara browser; sayap ikut bergerak mengikuti kata yang diucapkan (aku / kamu / halo / tidak), dan alis, kedip, serta tatapan mata mengikuti iramanya.</p>
+      <textarea class="speech-input" id="speech-text" rows="3" maxlength="300" placeholder="Tulis kalimat untuk Angkasa...">${speechLines[0].text}</textarea>
+      <div class="region-btns" style="margin-top:8px;">
+        <button class="mini-btn" id="btn-speech-say">Bicara</button>
+        <button class="mini-btn" id="btn-speech-stop">Stop</button>
+        ${speechLines
+          .map((ln, i) => `<button class="mini-btn" data-speech-line="${i}" data-speech-text="${ln.text}" id="speech-line-${i}">${ln.label}</button>`)
+          .join('')}
+      </div>
+
+      <h3 class="subsection-title">Otak AI (Google AI Studio · Gemini)</h3>
+      <p class="body-text">Tempel API key dari <strong>aistudio.google.com/apikey</strong>. Key hanya disimpan di browser ini (localStorage) dan tidak pernah ikut ke repo atau commit. Setelah terisi, Angkasa menyusun jawabannya sendiri lalu mengucapkannya dengan lip-sync paruh, gesture sayap per kata, dan ekspresi mata.</p>
+      <div class="ai-row">
+        <input class="ai-input" id="gemini-key" type="password" maxlength="160" placeholder="AIza..." autocomplete="off" spellcheck="false" />
+        <button class="mini-btn" id="btn-gemini-save">Simpan Key</button>
+        <button class="mini-btn" id="btn-gemini-clear">Hapus</button>
+      </div>
+      <p class="ai-status ${state.aiKeySet ? 'active' : ''}" id="gemini-status">
+        ${state.aiKeySet ? 'Key tersimpan di browser ini — Angkasa bisa berpikir.' : 'Belum ada key — Angkasa hanya bicara dari teks yang kamu tulis.'}
+      </p>
+      <div class="ai-row">
+        <input class="ai-input" id="ai-question" maxlength="180" placeholder="Tanya Angkasa sesuatu..." autocomplete="off" />
+        <button class="mini-btn" id="btn-ai-ask">Tanya &amp; Bicarakan</button>
+      </div>
+
+      <h3 class="subsection-title">Intensitas Gerakan Humanis</h3>
+      <div class="region-btns" style="margin-top:4px;">
+        ${realismLevels
+          .map(
+            (rl) =>
+              `<button class="mini-btn ${Math.abs((state.realism === undefined ? 1 : state.realism) - rl.val) < 0.01 ? 'active' : ''}" data-realism="${rl.val}" id="realism-${Math.round(rl.val * 100)}">${rl.label}</button>`
+          )
+          .join('')}
+      </div>
+
       <div class="bio-badges">
         <span class="bio-badge">4-Phase Foot IK</span>
         <span class="bio-badge">Figure-8 Wingbeat</span>
         <span class="bio-badge">Ear-Flap &amp; Tail Springs</span>
         <span class="bio-badge">Head Stabilization &amp; Eye Saccades</span>
+        <span class="bio-badge">Napas Asimetris</span>
+        <span class="bio-badge">Kontraposta Bobot Badan</span>
+        <span class="bio-badge">Kepala Mengikuti Kamera</span>
+        <span class="bio-badge">Sayap &amp; Bulu Susulan</span>
+        <span class="bio-badge">Gesture Sayap Per Kata</span>
+        <span class="bio-badge">Kedip &amp; Alis Sinkron Bicara</span>
       </div>
     </article>
 

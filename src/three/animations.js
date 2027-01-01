@@ -34,7 +34,7 @@ function easeInOutQuad(x) {
 /**
  * Second-order damped harmonic oscillator (semi-implicit Euler with stability clamp).
  */
-class Spring1D {
+export class Spring1D {
   constructor(initial = 0) {
     this.value = initial;
     this.velocity = 0;
@@ -94,6 +94,7 @@ const simState = {
   headGazeX: 0,
   headGazeY: 0,
   headFollowDelay: 0,
+  browBeat: 0,
 
   // Damped secondary physics springs
   springs: {
@@ -109,15 +110,25 @@ const simState = {
   },
 };
 
-export function applyFacialExpression(rig, exprParams, rawT, blinkFactor, dt = 0.016) {
+export function applyFacialExpression(rig, exprParams, rawT, blinkFactor, dt = 0.016, vis = null) {
   const { left, right } = rig.eyes;
   const p = exprParams;
   const scaledDt = Math.min(dt, 0.033) * motionConfig.timeScale;
   const t = simState.scaledTime;
 
+  const speaking = !!(vis && vis.active);
+  // Eyes stay a touch wider while the character is talking.
+  const speakLidBias = speaking ? vis.level * 0.12 : 0;
+
+  // Syllable beats punch the brows and widen the eyes. The envelope decays on its own so a
+  // fast sentence reads as lively expression instead of jitter.
+  if (vis && vis.beat > 0) simState.browBeat = Math.max(simState.browBeat, vis.beat);
+  simState.browBeat *= Math.exp(-Math.min(dt, 0.033) * 5.2);
+  const beat = speaking ? simState.browBeat : 0;
+
   // Eyelid rotations with subtle 15ms left/right asymmetry for organic blink feel
-  const blinkL = Math.max(p.lidTopL, blinkFactor);
-  const blinkR = Math.max(p.lidTopR, clamp(blinkFactor * 0.96, 0, 1));
+  const blinkL = clamp(Math.max(p.lidTopL, blinkFactor) - speakLidBias - beat * 0.05, 0, 1);
+  const blinkR = clamp(Math.max(p.lidTopR, blinkFactor * 0.96) - speakLidBias - beat * 0.04, 0, 1);
 
   left.lidTop.rotation.x = smoothExp(left.lidTop.rotation.x, lerp(-0.92, 1.52, blinkL), 18, Math.max(scaledDt, 0.004));
   right.lidTop.rotation.x = smoothExp(right.lidTop.rotation.x, lerp(-0.92, 1.52, blinkR), 16.5, Math.max(scaledDt, 0.004));
@@ -126,10 +137,12 @@ export function applyFacialExpression(rig, exprParams, rawT, blinkFactor, dt = 0
   right.lidBot.rotation.x = smoothExp(right.lidBot.rotation.x, lerp(0.96, -1.22, p.lidBotR), 16, Math.max(scaledDt, 0.004));
 
   // Avian eye saccades: iris darts quickly (~80ms before head gently tracks!)
+  // While speaking the gaze holds longer and darts less — an explaining character keeps eye contact.
   if (rawT >= simState.nextSaccadeAt) {
-    simState.nextSaccadeAt = rawT + 1.5 + Math.random() * 1.9;
-    simState.gazeTargetX = (Math.random() - 0.5) * 0.022;
-    simState.gazeTargetY = (Math.random() - 0.5) * 0.013;
+    simState.nextSaccadeAt = rawT + (speaking ? 2.4 : 1.5) + Math.random() * (speaking ? 2.6 : 1.9);
+    const dart = speaking ? 0.4 : 1;
+    simState.gazeTargetX = (Math.random() - 0.5) * 0.022 * dart;
+    simState.gazeTargetY = (Math.random() - 0.5) * 0.013 * dart;
     simState.headFollowDelay = 0.085;
   }
   simState.gazeX = smoothExp(simState.gazeX, simState.gazeTargetX, 24, Math.min(dt, 0.033));
@@ -147,25 +160,47 @@ export function applyFacialExpression(rig, exprParams, rawT, blinkFactor, dt = 0
   right.iris.position.x = -right.side * 0.005 + simState.gazeX;
   right.iris.position.y = simState.gazeY;
 
-  // Subtle iris scale for Surprise / Scared / Excited
-  const targetScale = p.pupilScale || 1.0;
+  // Subtle iris scale for Surprise / Scared / Excited, punched a little on each spoken beat
+  const targetScale = (p.pupilScale || 1.0) + beat * 0.08;
   left.iris.scale.setScalar(smoothExp(left.iris.scale.x, targetScale, 14, Math.min(dt, 0.033)));
   right.iris.scale.setScalar(smoothExp(right.iris.scale.x, targetScale, 14, Math.min(dt, 0.033)));
 
-  // Soft breathing micro-motion on brows
-  const browBreath = Math.sin(t * 2.2) * 0.004;
-  left.brow.position.y = smoothExp(left.brow.position.y, 0.175 + p.browLiftL + browBreath, 14, Math.min(dt, 0.033));
-  right.brow.position.y = smoothExp(right.brow.position.y, 0.175 + p.browLiftR + browBreath, 14, Math.min(dt, 0.033));
-  left.brow.rotation.z = smoothExp(left.brow.rotation.z, Math.PI / 2 + 0.14 + p.browAngleL, 14, Math.min(dt, 0.033));
-  right.brow.rotation.z = smoothExp(right.brow.rotation.z, Math.PI / 2 - 0.14 + p.browAngleR, 14, Math.min(dt, 0.033));
+  // Soft breathing micro-motion on brows, lifted a little while speaking and arched on beats
+  const browBreath = Math.sin(t * 2.2) * 0.004 + (speaking ? vis.level * 0.014 : 0);
+  const beatLift = beat * 0.055;
+  left.brow.position.y = smoothExp(left.brow.position.y, 0.175 + p.browLiftL + browBreath + beatLift, 14, Math.min(dt, 0.033));
+  right.brow.position.y = smoothExp(right.brow.position.y, 0.175 + p.browLiftR + browBreath + beatLift * 0.62, 14, Math.min(dt, 0.033));
+  left.brow.rotation.z = smoothExp(left.brow.rotation.z, Math.PI / 2 + 0.14 + p.browAngleL - beat * 0.09, 14, Math.min(dt, 0.033));
+  right.brow.rotation.z = smoothExp(right.brow.rotation.z, Math.PI / 2 - 0.14 + p.browAngleR + beat * 0.09, 14, Math.min(dt, 0.033));
 
   // Lower beak jaw opening + lively chatter when laughing/excited
   let beakExtra = Math.sin(t * 2.2) * 0.015;
   if (p.beakOpen > 0.55) {
     beakExtra += Math.sin(t * 14) * 0.045;
   }
-  const jawAngle = clamp((p.beakOpen + beakExtra) * 0.52, 0, 0.58);
-  rig.lowerJawPivot.rotation.x = smoothExp(rig.lowerJawPivot.rotation.x, jawAngle, 16, Math.min(dt, 0.033));
+  const expressionJaw = clamp((p.beakOpen + beakExtra) * 0.52, 0, 0.58);
+
+  // Speech beats win over the static expression pose, but never cut it off abruptly.
+  const jawAngle = speaking ? Math.max(expressionJaw, clamp(vis.jaw * 0.6, 0, 0.6)) : expressionJaw;
+  const jawRate = speaking ? 34 : 16;
+  rig.lowerJawPivot.rotation.x = smoothExp(rig.lowerJawPivot.rotation.x, jawAngle, jawRate, Math.min(dt, 0.033));
+
+  // Real birds tilt the upper mandible and curl the tongue with the jaw, not just hinge below.
+  if (rig.upperBeak) {
+    rig.upperBeak.rotation.x = smoothExp(rig.upperBeak.rotation.x, -jawAngle * 0.16 - (speaking ? vis.round * 0.05 : 0), 22, Math.min(dt, 0.033));
+  }
+  if (rig.tongue) {
+    rig.tongue.rotation.x = smoothExp(rig.tongue.rotation.x, -jawAngle * 0.42, 20, Math.min(dt, 0.033));
+    rig.tongue.position.y = smoothExp(rig.tongue.position.y, 0.004 + jawAngle * 0.012, 20, Math.min(dt, 0.033));
+  }
+  // Rounded vowels pinch the jaw inward, spread vowels widen it — reads as real articulation.
+  if (speaking) {
+    rig.lowerJawPivot.rotation.z = smoothExp(rig.lowerJawPivot.rotation.z, (vis.round - vis.spread) * 0.05, 18, Math.min(dt, 0.033));
+    rig.lowerJawPivot.rotation.y = smoothExp(rig.lowerJawPivot.rotation.y, vis.round * 0.04, 18, Math.min(dt, 0.033));
+  } else {
+    rig.lowerJawPivot.rotation.z = smoothExp(rig.lowerJawPivot.rotation.z, 0, 12, Math.min(dt, 0.033));
+    rig.lowerJawPivot.rotation.y = smoothExp(rig.lowerJawPivot.rotation.y, 0, 12, Math.min(dt, 0.033));
+  }
 }
 
 /**
@@ -233,7 +268,7 @@ export function applyBodyAnimation(rig, animId, exprParams, rawT, rawDt) {
   const t = simState.scaledTime;
   const lt = simState.animLocalTime;
   const spInt = motionConfig.springIntensity;
-  const { root, hips, spine, chest, neckPivot, headPivot, tailPivot, wingPivots, legPivots, earFlapPivots, hoodPivot, scarfTailGroup } = rig;
+  const { root, hips, spine, neckPivot, headPivot, tailPivot, wingPivots, legPivots, earFlapPivots, hoodPivot, scarfTailGroup } = rig;
 
   const k = clamp(1 - Math.exp(-13 * Math.max(dt, 0.002)), 0.04, 1);
   const breath = Math.sin(t * 2.2);
@@ -751,9 +786,9 @@ export function applyBodyAnimation(rig, animId, exprParams, rawT, rawDt) {
       leg.position.z = lerp(leg.position.z, 0, k);
     }
   }
-  const legRate = animId === 'run' || animId === 'sprint' ? 18 : 14;
-  setLegTargets(legPivots.left, target.legL.hipX, target.legL.hipZ, target.legL.kneeX, target.legL.ankleX, target.legL.toesX, locomotion ? 1 : clamp(k * 1.15, 0.08, 1));
-  setLegTargets(legPivots.right, target.legR.hipX, target.legR.hipZ, target.legR.kneeX, target.legR.ankleX, target.legR.toesX, locomotion ? 1 : clamp(k * 1.15, 0.08, 1));
+  const legBlend = locomotion ? 1 : clamp(k * 1.15, 0.08, 1);
+  setLegTargets(legPivots.left, target.legL.hipX, target.legL.hipZ, target.legL.kneeX, target.legL.ankleX, target.legL.toesX, legBlend);
+  setLegTargets(legPivots.right, target.legR.hipX, target.legR.hipZ, target.legR.kneeX, target.legR.ankleX, target.legR.toesX, legBlend);
 
   // Wings & Progressive Feather-Tip Lag
   const { left: wL, right: wR } = wingPivots;
@@ -776,10 +811,10 @@ export function applyBodyAnimation(rig, animId, exprParams, rawT, rawDt) {
       pf.rotation.x = lerp(pf.rotation.x, spread * 0.65 + tipLag * 0.55, k);
       pf.rotation.z = lerp(pf.rotation.z, w.side * (0.12 + spread * 0.14 + tipLag * 0.45), k);
     });
+    // Finger feathers of the wing-tip "hand" splay open as the wing lifts, close when folded.
+    (w.fingerFeathers || []).forEach((ff) => {
+      const base = ff.userData.baseX || 0;
+      ff.rotation.x = lerp(ff.rotation.x, base * (0.72 + target.featherFan * 0.85), k);
+    });
   });
-
-  // Prevent unused param warning cleanly
-  if (chest && legRate) {
-    // reserved for future breathing chest scale
-  }
 }
