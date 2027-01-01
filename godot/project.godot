@@ -5,9 +5,9 @@ config_version=5
 
 [application]
 
-config/name="Angkasa 3D Rig Showcase"
-config/description="Kiosk layar lebar tanpa teks: rig Angkasa hasil ekspor dari web studio."
-run/main_scene="res://scenes/showcase.tscn"
+config/name="Angkasa: Petualangan Avessia"
+config/description="Game petualangan edukatif 3D episode 1 (Heart of Avessia) + kiosk layar lebar."
+run/main_scene="res://scenes/adventure.tscn"
 config/features=PackedStringArray("4.3", "Forward Plus")
 
 [display]

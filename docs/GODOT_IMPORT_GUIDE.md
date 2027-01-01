@@ -88,3 +88,35 @@ Kalau platform tidak punya voice, animasi paruh tetap jalan dari `data/kiosk_lin
 *Gradle Build* opsional, centang `Use Gradle Build` hanya kalau butuh TTS Java; arsitektur
 `arm64-v8a`; orientasi *sensor landscape*; fullscreen immersi aktif. Ukuran build kecil karena
 tidak ada asset besar selain satu `.glb`.
+
+## 8. Petualangan Avessia — Episode 1 (scene utama)
+
+`res://scenes/adventure.tscn` adalah game petualangan edukatif 3D. Dunia, musuh, boss,
+sangkar, botol, kakatua, dan telur dibangun prosedural di `scripts/adventure_world.gd`;
+pemain memakai GLB Angkasa. Alur: kalahkan 3 pemburu → taklukkan Kepala Pemburu →
+buka botol & bebaskan kakatua (E) → ambil telur (E) → menang. Kartu edukatif muncul
+tiap tahap dan di landmark.
+
+| Input | Efek |
+| --- | --- |
+| WASD / panah | gerak relatif kamera |
+| Shift | lari |
+| Space | lompat; lompat kedua = glide |
+| Drag mouse | orbit kamera; wheel = zoom |
+| 1 / J | Hembusan Sayap (AoE) |
+| 2 / K | Tukik Kompa (dash serang) |
+| 3 / L | Pekik Elang (stun area) |
+| E | interaksi (buka botol / ambil telur) |
+| T | bicara dengan Angkasa (AI suara) |
+| Esc | keluar |
+
+**AI suara (Gemini 4 Live):** tekan T lalu tempel API key di panel (disimpan di
+`user://gemini_key.cfg`, di luar repo — tidak pernah masuk commit). Setelah tersambung,
+bicara lewat mic; balasan Angkasa keluar sebagai suara + subtitle. AI membaca seluruh
+data karakter (`data/angkasa_context.json`), dunia & alur misi (`data/avessia_episode1.json`),
+plus status game live (tahap, HP, musuh tersisa). Tanpa mic, ketik pertanyaan di panel.
+Model `gemini-4-live` dipakai lewat WebSocket `BidiGenerateContent` (PCM 16 kHz masuk,
+24 kHz keluar).
+
+Kiosk lama tetap tersedia: jalankan `res://scenes/showcase.tscn` bila ingin mode layar
+lebar tanpa teks.

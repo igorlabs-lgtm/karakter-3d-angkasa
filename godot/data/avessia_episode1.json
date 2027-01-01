@@ -1,0 +1,60 @@
+{
+  "episode": 1,
+  "title": "Petualangan Pertama: Sanctuary Heart of Avessia",
+  "region": "Heart of Avessia",
+  "intro": "Pemburu jahat menyusup ke sanctuary kuno dan mengurung seekor kakatua di dalam botol serta mencuri telurnya. Kalahkan para pemburu, taklukkan Kepala Pemburu, lalu selamatkan kakatua dan telurnya!",
+  "stages": [
+    {
+      "id": "clear_poachers",
+      "objective": "Kalahkan 3 pemburu yang menjelajah sanctuary",
+      "card": {
+        "title": "Tahukah kamu?",
+        "body": "Kakatua adalah burung yang sangat cerdas dan bisa hidup puluhan tahun. Menangkap mereka dari alam liar membuat hutan kehilangan penyebar biji penting."
+      }
+    },
+    {
+      "id": "defeat_boss",
+      "objective": "Kalahkan Kepala Pemburu yang menjaga sangkar",
+      "card": {
+        "title": "Tahukah kamu?",
+        "body": "Memperdagangkan satwa dilindungi seperti kakatua itu ilegal dan merusak keseimbangan ekosistem. Melindungi mereka berarti menjaga hutan tetap hidup."
+      }
+    },
+    {
+      "id": "rescue",
+      "objective": "Dekati sangkar, tekan E untuk membuka botol & membebaskan kakatua, lalu ambil telurnya",
+      "card": {
+        "title": "Tahukah kamu?",
+        "body": "Telur burung butuh suhu hangat dan induk yang menjaga. Mengambil telur dari sarang membuat generasi burung berikutnya hilang."
+      }
+    },
+    {
+      "id": "victory",
+      "objective": "Kakatua bebas dan telur aman. Sanctuary terjaga!",
+      "card": {
+        "title": "Misi selesai",
+        "body": "Little wings, big adventures! Kamu menjaga Heart of Avessia. Setiap makhluk kecil punya peran besar bagi dunia."
+      }
+    }
+  ],
+  "landmarks": [
+    {
+      "name": "Kristal Sanctuary",
+      "card": {
+        "title": "Heart of Avessia",
+        "body": "Sanctuary kuno penjaga dunia. Konon kristalnya menyala bila keseimbangan alam terjaga."
+      }
+    },
+    {
+      "name": "Pohon Emerald",
+      "card": {
+        "title": "Emerald Canopy",
+        "body": "Hutan tropis purba dengan jembatan akar. Paruh Angkasa yang kuat membantunya memecah biji keras di sini."
+      }
+    }
+  ],
+  "poachers": 3,
+  "boss_hp": 220,
+  "poacher_hp": 60,
+  "player_hp": 100
+}

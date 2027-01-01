@@ -704,6 +704,21 @@ function setKiosk(on) {
 kioskBtn.addEventListener('click', () => setKiosk(!kioskOn));
 kioskExitBtn.addEventListener('click', () => setKiosk(false));
 
+const gameModeBtn = document.getElementById('btn-game-mode');
+let gameModeOn = false;
+function setGameMode(on) {
+  gameModeOn = on;
+  document.body.classList.toggle('game-mode', on);
+  if (gameModeBtn) {
+    gameModeBtn.setAttribute('aria-pressed', String(on));
+    gameModeBtn.classList.toggle('active', on);
+  }
+  showToast(on
+    ? 'Mode Game aktif — foto referensi disembunyikan. Petualangan Avessia berjalan di Godot (godot/scenes/adventure.tscn).'
+    : 'Mode Game nonaktif — lembar referensi tampil lagi.');
+}
+if (gameModeBtn) gameModeBtn.addEventListener('click', () => setGameMode(!gameModeOn));
+
 document.addEventListener('fullscreenchange', () => {
   if (!document.fullscreenElement && kioskOn) setKiosk(false);
 });

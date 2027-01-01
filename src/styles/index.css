@@ -632,6 +632,15 @@ select {
   transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), transform-origin 0.35s ease;
 }
 
+/* Mode Game: sembunyikan lembar foto referensi hanya saat mode game aktif. */
+body.game-mode .panel-card:has(.sheet-viewer-box) {
+  display: none;
+}
+body.game-mode #btn-game-mode {
+  background: var(--accent, #4c7a2f);
+  color: #fff;
+}
+
 .region-btns {
   display: flex;
   flex-wrap: wrap;

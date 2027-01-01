@@ -43,6 +43,9 @@ export function renderAppShell(container) {
       </div>
       <div class="header-actions">
         <input id="glb-file-input" type="file" accept=".glb,.gltf" hidden />
+        <button id="btn-game-mode" class="btn-secondary" type="button" aria-pressed="false" title="Mode Game: sembunyikan foto referensi & fokus ke petualangan Godot">
+          Mode Game
+        </button>
         <button id="btn-kiosk" class="btn-icon" type="button" title="Layar Lebar Tanpa Teks" aria-label="Layar Lebar Tanpa Teks">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
         </button>
