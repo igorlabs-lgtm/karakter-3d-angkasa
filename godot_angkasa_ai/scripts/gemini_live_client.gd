@@ -203,6 +203,31 @@ func send_text_message(text: String) -> void:
 	emit_signal("user_transcript_received", trimmed)
 
 
+func send_video_frame_jpeg(jpeg_bytes: PackedByteArray) -> void:
+	if not _is_ready or jpeg_bytes.is_empty():
+		return
+	var payload := {
+		"realtimeInput": {
+			"video": {
+				"mimeType": "image/jpeg",
+				"data": Marshalls.raw_to_base64(jpeg_bytes)
+			}
+		}
+	}
+	_ws.send_text(JSON.stringify(payload))
+
+
+func trigger_proactive_scan_prompt() -> void:
+	if not _is_ready or _is_ai_speaking:
+		return
+	var prompt := (
+		"[MODE SCAN PROAKTIF] Perhatikan gambar kamera terbaru! "
+		+ "Sebutkan hal paling mencolok yang kamu lihat dengan antusias dan ceria, "
+		+ "lalu tanyakan 1 pertanyaan singkat kepada pengguna."
+	)
+	_ws.send_text(JSON.stringify({"realtimeInput": {"text": prompt}}))
+
+
 func _process(delta: float) -> void:
 	if _is_connecting or _is_ready:
 		_ws.poll()

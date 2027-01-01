@@ -30,6 +30,14 @@ const micBarEl = document.getElementById('mic-bar');
 const subtitleBox = document.getElementById('subtitle-box');
 const btnUnhide = document.getElementById('btn-unhide');
 const glbInput = document.getElementById('glb-file-input');
+const camPip = document.getElementById('cam-pip');
+const camVideo = document.getElementById('cam-video');
+const camScanline = document.getElementById('cam-scanline');
+const camBadge = document.getElementById('cam-badge');
+const btnCam = document.getElementById('btn-cam');
+const btnCamFlip = document.getElementById('btn-cam-flip');
+const btnScanMode = document.getElementById('btn-scan-mode');
+const btnScanNow = document.getElementById('btn-scan-now');
 
 const stage3D = createInggiProjectorStage(stageHost);
 
@@ -37,6 +45,9 @@ const state = {
   active: false,
   connected: false,
   micEnabled: true,
+  camEnabled: false,
+  proactiveScan: false,
+  camFacing: 'environment',
   remaining: 180,
   displayMode: '3d',
   bgMode: 'projector_black',
@@ -297,6 +308,150 @@ function stopLiveSession(isAuto = false, customMsg = '') {
   else setStatus(isAuto ? 'AUTO-SLEEP 3 MENIT · Mic & AI Dimatikan' : 'MODE ISTIRAHAT · Timer Reset 03:00', '#60a5fa');
 }
 
+// --- OPTIONAL CAMERA VISION (1 FPS JPEG) & PROACTIVE SCANNING ---
+let camStream = null;
+let camTimer = null;
+let prevThumb = null;
+let lastProactiveTs = 0;
+const camCanvas = document.createElement('canvas');
+camCanvas.width = 640;
+camCanvas.height = 360;
+const camCtx = camCanvas.getContext('2d', { willReadFrequently: true });
+const diffCanvas = document.createElement('canvas');
+diffCanvas.width = 32;
+diffCanvas.height = 18;
+const diffCtx = diffCanvas.getContext('2d', { willReadFrequently: true });
+
+async function startCamera() {
+  stopCamera();
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({
+      video: { facingMode: state.camFacing, width: { ideal: 640 }, height: { ideal: 360 } },
+      audio: false,
+    });
+    camVideo.srcObject = camStream;
+    await camVideo.play();
+    state.camEnabled = true;
+    prevThumb = null;
+    camPip.classList.toggle('hidden', state.hudHidden);
+    btnCam.textContent = 'Kamera: ON';
+    btnCam.classList.add('active');
+    btnCamFlip.classList.remove('hidden');
+    btnScanNow.classList.remove('hidden');
+    camScanline.classList.toggle('hidden', !state.proactiveScan);
+    camBadge.textContent = state.proactiveScan ? 'SCAN PROAKTIF' : 'CAM 1 FPS';
+    setStatus('Kamera Vision Aktif · Inggi bisa melihat!', '#22c55e');
+
+    camTimer = setInterval(captureAndStreamFrame, 1000);
+    return true;
+  } catch (err) {
+    setStatus('Gagal membuka kamera — cek izin browser', '#f87171');
+    return false;
+  }
+}
+
+function stopCamera() {
+  if (camTimer) { clearInterval(camTimer); camTimer = null; }
+  if (camStream) { camStream.getTracks().forEach((t) => t.stop()); camStream = null; }
+  camVideo.srcObject = null;
+  state.camEnabled = false;
+  prevThumb = null;
+  camPip.classList.add('hidden');
+  btnCam.textContent = 'Kamera: OFF';
+  btnCam.classList.remove('active');
+  btnCamFlip.classList.add('hidden');
+  btnScanNow.classList.add('hidden');
+}
+
+function captureAndStreamFrame(forceAsk = false) {
+  if (!state.camEnabled || camVideo.readyState < 2) return;
+  camCtx.drawImage(camVideo, 0, 0, camCanvas.width, camCanvas.height);
+
+  // Send 1 FPS JPEG frame to Gemini 4 Live if connected
+  if (state.connected && ws && ws.readyState === WebSocket.OPEN) {
+    const dataUrl = camCanvas.toDataURL('image/jpeg', 0.72);
+    const b64 = dataUrl.split(',')[1];
+    if (b64) {
+      ws.send(JSON.stringify({
+        realtimeInput: { video: { mimeType: 'image/jpeg', data: b64 } },
+      }));
+    }
+  }
+
+  // Compute lightweight 32x18 visual change score for Proactive Scanning
+  diffCtx.drawImage(camCanvas, 0, 0, 32, 18);
+  const cur = diffCtx.getImageData(0, 0, 32, 18).data;
+  let diffSum = 0;
+  if (prevThumb) {
+    for (let i = 0; i < cur.length; i += 4) {
+      diffSum += Math.abs(cur[i] - prevThumb[i]) + Math.abs(cur[i + 1] - prevThumb[i + 1]) + Math.abs(cur[i + 2] - prevThumb[i + 2]);
+    }
+  }
+  const motionScore = prevThumb ? diffSum / (32 * 18 * 3 * 255) : 0;
+  prevThumb = new Uint8ClampedArray(cur);
+
+  if (state.proactiveScan) {
+    camBadge.textContent = `SCAN ${Math.round(motionScore * 100)}%`;
+  }
+
+  const now = Date.now();
+  const canTriggerProactive =
+    state.connected &&
+    ws &&
+    ws.readyState === WebSocket.OPEN &&
+    activeSources.length === 0 &&
+    (forceAsk || (state.proactiveScan && motionScore > 0.12 && now - lastProactiveTs > 14000));
+
+  if (canTriggerProactive) {
+    lastProactiveTs = now;
+    camBadge.textContent = 'DETEKSI!';
+    stage3D.setExpression('surprised');
+    stage3D.setGesture('pointing', 3.0);
+    setStatus('SCAN PROAKTIF · Inggi melihat sesuatu yang mencolok!', '#fbbf24');
+    ws.send(JSON.stringify({
+      realtimeInput: {
+        text:
+          '[MODE SCAN PROAKTIF] Perhatikan gambar kamera terbaru barusan! ' +
+          'Sebutkan benda, warna, atau hal paling mencolok yang kamu lihat dengan antusias dan ceria, ' +
+          'lalu tanyakan 1 pertanyaan singkat yang seru kepada pengguna tentang hal tersebut!',
+      },
+    }));
+  }
+}
+
+btnCam.addEventListener('click', async () => {
+  if (state.camEnabled) stopCamera();
+  else await startCamera();
+});
+
+btnCamFlip.addEventListener('click', async () => {
+  state.camFacing = state.camFacing === 'environment' ? 'user' : 'environment';
+  if (state.camEnabled) await startCamera();
+});
+
+btnScanMode.addEventListener('click', async () => {
+  state.proactiveScan = !state.proactiveScan;
+  btnScanMode.textContent = state.proactiveScan ? 'Scan Proaktif: ON' : 'Scan Proaktif: OFF';
+  btnScanMode.classList.toggle('active', state.proactiveScan);
+  camScanline.classList.toggle('hidden', !state.proactiveScan);
+  camBadge.textContent = state.proactiveScan ? 'SCAN PROAKTIF' : 'CAM 1 FPS';
+  if (state.proactiveScan && !state.camEnabled) {
+    await startCamera();
+  }
+  if (state.proactiveScan) {
+    setStatus('Mode Scan Proaktif Aktif · Inggi akan bertanya jika melihat hal mencolok!', '#38bdf8');
+  }
+});
+
+btnScanNow.addEventListener('click', async () => {
+  if (!state.camEnabled) await startCamera();
+  if (!state.connected) {
+    setStatus('Klik "Mulai Sesi Mic (3:00)" dulu agar Inggi bisa bicara hasil scan!', '#fbbf24');
+    return;
+  }
+  captureAndStreamFrame(true);
+});
+
 function updateTimerUI() {
   const s = Math.max(0, Math.ceil(state.remaining));
   document.getElementById('timer-badge').textContent =
@@ -438,6 +593,7 @@ function toggleHud() {
   floatingStatus.classList.toggle('hidden', state.hudHidden);
   fftHud.classList.toggle('hidden', state.hudHidden);
   subtitleBox.classList.toggle('hidden', state.hudHidden);
+  camPip.classList.toggle('hidden', state.hudHidden || !state.camEnabled);
   btnUnhide.classList.toggle('hidden', !state.hudHidden);
 }
 document.getElementById('btn-hud').addEventListener('click', toggleHud);

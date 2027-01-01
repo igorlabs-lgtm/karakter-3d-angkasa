@@ -93,14 +93,35 @@
     .meter-fill { height: 100%; width: 0%; background: var(--primary); transition: width 60ms; }
     .hidden { display: none !important; }
     #btn-unhide { position: absolute; top: 12px; right: 12px; opacity: .45; }
+    .cam-pip {
+      position: absolute; top: 52px; right: 12px; width: 168px; height: 108px;
+      border-radius: 12px; overflow: hidden; border: 1.5px solid rgba(56,189,248,0.55);
+      background: #050811; box-shadow: 0 8px 24px rgba(0,0,0,0.5);
+    }
+    .cam-pip video { width: 100%; height: 100%; object-fit: cover; display: block; }
+    .cam-scanline {
+      position: absolute; left: 0; right: 0; height: 2px; top: 0;
+      background: linear-gradient(90deg, transparent, #38bdf8, #ffffff, #38bdf8, transparent);
+      box-shadow: 0 0 10px #38bdf8;
+      animation: scanMove 2.1s linear infinite;
+    }
+    @keyframes scanMove {
+      0% { top: 4%; opacity: 0.9; }
+      50% { top: 92%; opacity: 1; }
+      100% { top: 4%; opacity: 0.9; }
+    }
+    .cam-badge {
+      position: absolute; bottom: 4px; left: 6px; font-size: 10px; font-family: monospace;
+      padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,0.72); color: #7dd3fc;
+    }
   </style>
 </head>
 <body>
   <div class="wrap">
     <div class="header">
       <div>
-        <h1 class="title"><span class="dot"></span><span id="app-title">INGGI 3D AI — Anime Cel-Shaded (Suara Leda)</span></h1>
-        <p class="sub">3D Anime Toon + Outline · Suara Cewek Ceria Leda (Gemini 4 Live) · Mic 16 kHz · FFT Lip-Sync · Orb FFT · Auto-Sleep 3:00</p>
+        <h1 class="title"><span class="dot"></span><span id="app-title">INGGI 3D AI — Vision &amp; Proactive Scan (Suara Leda)</span></h1>
+        <p class="sub">3D Anime Toon · Suara Leda (Gemini 4 Live) · Kamera Vision 1 FPS · Mode Scan Aktif Bertanya · Mic 3 Menit · FFT Lip-Sync</p>
       </div>
       <div class="row">
         <span id="timer-badge" class="pill">Timer 03:00</span>
@@ -122,8 +143,14 @@
         <span class="fft-bar"></span><span class="fft-bar"></span><span class="fft-bar"></span><span class="fft-bar"></span>
         <span class="fft-bar"></span><span class="fft-bar"></span><span class="fft-bar"></span><span class="fft-bar"></span>
       </div>
+      <!-- Optional Camera PiP with Laser Scanline -->
+      <div id="cam-pip" class="cam-pip hidden">
+        <video id="cam-video" autoplay playsinline muted></video>
+        <div id="cam-scanline" class="cam-scanline hidden"></div>
+        <span id="cam-badge" class="cam-badge">CAM 1 FPS</span>
+      </div>
       <div id="subtitle-box" class="subtitle">
-        <span id="subtitle-text">Drag kiri/kanan untuk putar Inggi 3D 360° · Klik "Mulai Sesi Mic (3:00)" untuk ngobrol dengan suara cewek ceria Leda!</span>
+        <span id="subtitle-text">Drag kiri/kanan putar Inggi 3D · Aktifkan "Kamera: ON" agar Inggi bisa melihat &amp; aktif bertanya!</span>
       </div>
       <button id="btn-unhide" class="hidden" type="button">HUD (H)</button>
     </div>
@@ -144,9 +171,17 @@
           <button id="btn-display" type="button">Visual: Inggi 3D (V)</button>
         </div>
 
+        <!-- Optional Camera Vision & Proactive Scanning Controls -->
+        <div class="row" style="padding-top:4px;border-top:1px solid var(--border);">
+          <button id="btn-cam" type="button">Kamera: OFF</button>
+          <button id="btn-cam-flip" type="button" class="hidden">Putar Kamera</button>
+          <button id="btn-scan-mode" type="button" title="Inggi otomatis mendeteksi hal mencolok di kamera & aktif bertanya">Scan Proaktif: OFF</button>
+          <button id="btn-scan-now" type="button" class="hidden">Scan Sekarang</button>
+        </div>
+
         <form id="chat-form" class="row" style="flex-wrap:nowrap;">
           <button id="btn-chat-mic" type="button" class="active">Mic: ON</button>
-          <input id="chat-input" type="text" style="flex:1;min-width:0;" placeholder="Ajak ngobrol Inggi atau bicara langsung lewat Mic..." />
+          <input id="chat-input" type="text" style="flex:1;min-width:0;" placeholder="Tanya 'Ini apa?' saat Kamera ON atau ngobrol lewat Mic..." />
           <button type="submit" class="primary">Kirim</button>
         </form>
 
