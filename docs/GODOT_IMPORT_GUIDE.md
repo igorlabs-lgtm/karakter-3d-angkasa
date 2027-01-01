@@ -93,7 +93,7 @@ tidak ada asset besar selain satu `.glb`.
 
 `res://scenes/adventure.tscn` adalah game petualangan edukatif 3D. Dunia, musuh, boss,
 sangkar, botol, kakatua, dan telur dibangun prosedural di `scripts/adventure_world.gd`;
-pemain memakai GLB Angkasa. Alur: kalahkan 3 pemburu → taklukkan Kepala Pemburu →
+pemain memakai GLB Angkasa. Alur: kalahkan 5 pemburu (2 pelempar jauh) → taklukkan Kepala Pemburu →
 buka botol & bebaskan kakatua (E) → ambil telur (E) → menang. Kartu edukatif muncul
 tiap tahap dan di landmark.
 
@@ -102,7 +102,8 @@ tiap tahap dan di landmark.
 | WASD / panah | gerak relatif kamera |
 | Shift | lari |
 | Space | lompat; lompat kedua = glide |
-| Drag mouse | orbit kamera; wheel = zoom |
+| Drag mouse | putar kamera (yaw/pitch); wheel = zoom 6–30 m (default top-down ala MOBA) |
+| F | serang dasar (basic attack) |
 | 1 / J | Hembusan Sayap (AoE) |
 | 2 / K | Tukik Kompa (dash serang) |
 | 3 / L | Pekik Elang (stun area) |
