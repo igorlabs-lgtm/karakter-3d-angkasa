@@ -57,31 +57,61 @@ jobs:
           EOF
           cp ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-4.3.tres
 
+      - name: Prepare Bundled Runtime Config from GitHub Secrets
+        working-directory: godot_angkasa_ai
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          SUPABASE_PUBLISHABLE_KEY: ${{ secrets.SUPABASE_PUBLISHABLE_KEY }}
+        run: |
+          cat <<EOF > .env.local
+          GEMINI_API_KEY=${GEMINI_API_KEY}
+          GEMINI_MODEL=gemini-4-live
+          GEMINI_VOICE=Leda
+          SESSION_TIMEOUT_SECONDS=180
+          SUPABASE_URL=https://pbwrofsbzkwtfttdrurn.supabase.co
+          SUPABASE_PUBLISHABLE_KEY=${SUPABASE_PUBLISHABLE_KEY}
+          EOF
+
       - name: Import & Validate Godot Project
         working-directory: godot_angkasa_ai
         run: |
           godot --headless --import --quit
 
-      - name: Export Windows Desktop
+      - name: Export Windows Desktop (Standalone EXE)
         working-directory: godot_angkasa_ai
         run: |
           mkdir -p build/windows
-          godot --headless --export-release "Windows Desktop" build/windows/AngkasaAI-Projector.exe
+          godot --headless --export-release "Windows Desktop" build/windows/InggiAI-Projector.exe
+          cp .env.local build/windows/.env.local
+          cat <<'EOF' > build/windows/CARA-PAKAI.txt
+          INGGI 3D AI Projector (Windows Standalone)
+          ==========================================
+          1. Ekstrak seluruh isi ZIP ke satu folder (mis. C:\InggiAI\).
+          2. Klik dua kali InggiAI-Projector.exe (API key Gemini 4 Live + suara Leda sudah terpasang otomatis).
+          3. Tombol cepat:
+             - [Karakter .GLB] : Import karakter 3D kustom (.glb/.gltf)
+             - [BG 3D (.GLB)]  : Import & atur background 3D terpisah (Skala, Posisi X/Y/Z, Rotasi Y, Tampil/Sembunyi)
+             - Slider FFT Th   : Atur threshold sensitivitas gerakan mulut saat berbicara
+             - [F] Fullscreen, [B] Mode Background (Transparan/Hitam/Studio), [M] Mirror, [H] Sembunyikan HUD
+          EOF
+          rm -f .env.local
 
       - name: Upload Windows Projector Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: AngkasaAI-Projector-Windows
+          name: InggiAI-Projector-Windows
           path: godot_angkasa_ai/build/windows/
 
-      - name: Export Android APK
+      - name: Export Android APK (Optional)
+        continue-on-error: true
         working-directory: godot_angkasa_ai
         run: |
           mkdir -p build/android
-          godot --headless --verbose --export-debug "Android" build/android/AngkasaAI-Projector.apk
+          godot --headless --verbose --export-debug "Android" build/android/InggiAI-Projector.apk
 
       - name: Upload Android APK Artifact
+        if: hashFiles('godot_angkasa_ai/build/android/InggiAI-Projector.apk') != ''
         uses: actions/upload-artifact@v4
         with:
-          name: AngkasaAI-Projector-Android-APK
-          path: godot_angkasa_ai/build/android/AngkasaAI-Projector.apk
+          name: InggiAI-Projector-Android-APK
+          path: godot_angkasa_ai/build/android/InggiAI-Projector.apk

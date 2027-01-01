@@ -53,6 +53,13 @@ script = ExtResource("2_rig")
 visible = false
 script = ExtResource("5_orb")
 
+[node name="CustomCharRoot" type="Node3D" parent="StagePivot"]
+visible = false
+
+[node name="Bg3DRoot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -2)
+visible = false
+
 [node name="GeminiLiveClient" type="Node" parent="."]
 script = ExtResource("3_gemini")
 

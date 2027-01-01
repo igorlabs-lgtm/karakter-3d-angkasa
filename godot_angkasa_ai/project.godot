@@ -5,8 +5,8 @@ config_version=5
 
 [application]
 
-config/name="ANGKASA 3D AI Projector"
-config/description="Interactive 3D AI Character Angkasa with Gemini 4 Live (Charon), Transparent Projector Mode, and 3-Minute Auto-Sleep."
+config/name="INGGI 3D AI Projector"
+config/description="Interactive 3D Anime AI Character Inggi with Gemini 4 Live (Leda), FFT Lip-Sync, Separate 3D GLB Background, Transparent Projector Mode, and 3-Minute Auto-Sleep."
 run/main_scene="res://scenes/main.tscn"
 config/features=PackedStringArray("4.3", "GL Compatibility")
 config/icon="res://icon.svg"
