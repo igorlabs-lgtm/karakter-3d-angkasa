@@ -22,6 +22,7 @@ var _vel_y := 0.0
 var _jumps := 0
 var _dragging := false
 var _shake := 0.0
+var _cine := false
 var _basic_cd := 0.0
 var _cooldowns := {"gust": 0.0, "dive": 0.0, "screech": 0.0}
 var _cd_max := {"gust": 2.5, "dive": 4.0, "screech": 6.0}
@@ -105,6 +106,21 @@ func try_basic() -> bool:
 func add_shake(amount: float) -> void:
 	_shake = minf(1.0, _shake + amount)
 
+func cinematic(from: Vector3, to: Vector3, target: Vector3, dur: float, done := Callable()) -> void:
+	_cine = true
+	_camera.position = from
+	_camera.look_at(target, Vector3.UP)
+	var tw := create_tween()
+	tw.tween_method(_cine_move.bind(target), from, to, dur).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN_OUT)
+	tw.tween_callback(func():
+		_cine = false
+		if done.is_valid():
+			done.call())
+
+func _cine_move(p: Vector3, target: Vector3) -> void:
+	_camera.position = p
+	_camera.look_at(target, Vector3.UP)
+
 func damage(amount: float) -> void:
 	hp = maxf(0.0, hp - amount)
 	hp_changed.emit(hp)
@@ -125,9 +141,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
 				_dragging = event.pressed
 			MOUSE_BUTTON_WHEEL_UP:
-				distance = clampf(distance - 1.2, 6.0, 30.0)
+				distance = clampf(distance - 1.2, 6.0, 45.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				distance = clampf(distance + 1.2, 6.0, 30.0)
+				distance = clampf(distance + 1.2, 6.0, 45.0)
 	elif event is InputEventMouseMotion and _dragging:
 		yaw -= event.relative.x * 0.005
 		pitch = clampf(pitch - event.relative.y * 0.004, 0.25, 1.35)
@@ -161,9 +177,10 @@ func _physics_process(delta: float) -> void:
 		facing = atan2(dir.x, dir.z)
 		_walk_phase += delta * speed * 1.6
 
+	var limit: float = (_world.ARENA_RADIUS - 1.0) if _world != null else 26.0
 	var r := Vector2(position.x, position.z).length()
-	if r > 26.0:
-		var cl := Vector2(position.x, position.z).normalized() * 26.0
+	if r > limit:
+		var cl: Vector2 = Vector2(position.x, position.z).normalized() * limit
 		position.x = cl.x
 		position.z = cl.y
 
@@ -224,12 +241,15 @@ func _animate(delta: float, on_ground: bool) -> void:
 	if _head:
 		_head.rotation.x = lerpf(_head.rotation.x, sin(t * 0.9) * 0.04, delta * 5)
 
-func _update_camera() -> void:
-	if _camera == null:
-		return
+func follow_cam_pos() -> Vector3:
 	var target := position + Vector3(0, 1.2, 0)
 	var off := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * distance
 	if _shake > 0.0:
 		off += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.5
-	_camera.position = target + off
-	_camera.look_at(target, Vector3.UP)
+	return target + off
+
+func _update_camera() -> void:
+	if _camera == null or _cine:
+		return
+	_camera.position = follow_cam_pos()
+	_camera.look_at(position + Vector3(0, 1.2, 0), Vector3.UP)

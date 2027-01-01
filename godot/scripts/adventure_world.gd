@@ -8,14 +8,15 @@ var bottle_lid: Node3D
 var cockatoo: Node3D
 var egg: Node3D
 var crystal: MeshInstance3D
-var cage_pos := Vector3(14, 0, -10)
-var egg_pos := Vector3(17, 0, -7)
+var cage_pos := Vector3(22, 0, -16)
+var egg_pos := Vector3(26, 0, -12)
 var crystal_pos := Vector3(0, 0, 0)
 
-const ARENA_RADIUS := 27.0
+const ARENA_RADIUS := 46.0
 
 func _ready() -> void:
 	_build_ground()
+	_build_mountains()
 	_build_flora()
 	_build_details()
 	_build_ruins()
@@ -49,15 +50,35 @@ func _put(mesh: Mesh, mat: Material, pos: Vector3, scl := Vector3.ONE, rot := Ve
 
 func _build_ground() -> void:
 	var disc := CylinderMesh.new()
-	disc.top_radius = ARENA_RADIUS + 4
-	disc.bottom_radius = ARENA_RADIUS + 6
+	disc.top_radius = ARENA_RADIUS + 5
+	disc.bottom_radius = ARENA_RADIUS + 8
 	disc.height = 1.2
 	_put(disc, _mat(Color(0.24, 0.34, 0.22)), Vector3(0, -0.6, 0))
 	var ring := CylinderMesh.new()
-	ring.top_radius = ARENA_RADIUS + 8
-	ring.bottom_radius = ARENA_RADIUS + 12
+	ring.top_radius = ARENA_RADIUS + 10
+	ring.bottom_radius = ARENA_RADIUS + 16
 	ring.height = 0.6
 	_put(ring, _mat(Color(0.16, 0.24, 0.16)), Vector3(0, -1.1, 0))
+
+func _build_mountains() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	for i in 10:
+		var a := float(i) / 10.0 * TAU + rng.randf_range(-0.25, 0.25)
+		var r := ARENA_RADIUS + 30.0 + rng.randf() * 12.0
+		var p := Vector3(cos(a) * r, 0, sin(a) * r)
+		var h := 26.0 + rng.randf() * 22.0
+		var mtn := CylinderMesh.new()
+		mtn.top_radius = 2.0
+		mtn.bottom_radius = 16.0 + rng.randf() * 10.0
+		mtn.height = h
+		var shade := 0.22 + rng.randf() * 0.16
+		_put(mtn, _mat(Color(shade, shade * 1.25, shade * 0.85)), p + Vector3(0, h * 0.5 - 1.0, 0), Vector3.ONE, Vector3(0, rng.randf() * 360, 0))
+		var snow := CylinderMesh.new()
+		snow.top_radius = 0.0
+		snow.bottom_radius = 4.0
+		snow.height = 6.0
+		_put(snow, _mat(Color(0.9, 0.93, 0.92)), p + Vector3(0, h - 2.2, 0), Vector3.ONE, Vector3(0, rng.randf() * 360, 0))
 
 func _tree(pos: Vector3, s: float) -> void:
 	var trunk := CylinderMesh.new()
@@ -79,16 +100,17 @@ func _tree(pos: Vector3, s: float) -> void:
 func _build_flora() -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 7
-	for i in 26:
+	_tree(Vector3(12, 0, 12), 3.0)
+	for i in 52:
 		var a := rng.randf() * TAU
-		var r := 12.0 + rng.randf() * 14.0
+		var r := 14.0 + rng.randf() * 30.0
 		var p := Vector3(cos(a) * r, 0, sin(a) * r)
-		if p.distance_to(cage_pos) < 6 or p.distance_to(crystal_pos) < 5:
+		if p.distance_to(cage_pos) < 7 or p.distance_to(crystal_pos) < 6 or p.distance_to(Vector3(12, 0, 12)) < 8:
 			continue
 		_tree(p, 0.8 + rng.randf() * 0.7)
-	for i in 16:
+	for i in 30:
 		var a := rng.randf() * TAU
-		var r := 6.0 + rng.randf() * 18.0
+		var r := 7.0 + rng.randf() * 34.0
 		var rock := SphereMesh.new()
 		rock.radius = 0.6
 		rock.height = 0.9
@@ -99,11 +121,11 @@ func _build_details() -> void:
 	rng.seed = 21
 	var grass_mat := _mat(Color(0.3, 0.5, 0.24), 0.9)
 	var grass_mat2 := _mat(Color(0.36, 0.56, 0.28), 0.9)
-	for i in 140:
+	for i in 300:
 		var a := rng.randf() * TAU
-		var r := 3.0 + rng.randf() * 23.0
+		var r := 3.0 + rng.randf() * 41.0
 		var p := Vector3(cos(a) * r, 0, sin(a) * r)
-		if p.distance_to(cage_pos) < 4 or p.distance_to(crystal_pos) < 3:
+		if p.distance_to(cage_pos) < 5 or p.distance_to(crystal_pos) < 3:
 			continue
 		var blade := CylinderMesh.new()
 		blade.top_radius = 0.0
@@ -112,11 +134,11 @@ func _build_details() -> void:
 		var mi := _put(blade, grass_mat if i % 2 else grass_mat2, p + Vector3(0, 0.22, 0), Vector3(1, 0.7 + rng.randf() * 0.8, 1), Vector3(0, rng.randf() * 360, rng.randf_range(-12, 12)))
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	var flower_colors := [Color(0.95, 0.5, 0.6), Color(0.98, 0.85, 0.3), Color(0.7, 0.5, 0.95), Color(0.95, 0.95, 0.95)]
-	for i in 46:
+	for i in 90:
 		var a := rng.randf() * TAU
-		var r := 5.0 + rng.randf() * 20.0
+		var r := 5.0 + rng.randf() * 38.0
 		var p := Vector3(cos(a) * r, 0, sin(a) * r)
-		if p.distance_to(cage_pos) < 4:
+		if p.distance_to(cage_pos) < 5:
 			continue
 		var stem := CylinderMesh.new()
 		stem.top_radius = 0.02
@@ -128,21 +150,25 @@ func _build_details() -> void:
 		bloom.height = 0.2
 		var fm := _put(bloom, _mat(flower_colors[i % flower_colors.size()], 0.6), p + Vector3(0, 0.45, 0))
 		fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var pond_pos := Vector3(-9, 0, -12)
+	var pond_pos := Vector3(-14, 0, -20)
 	var pond := CylinderMesh.new()
-	pond.top_radius = 3.2
-	pond.bottom_radius = 3.6
+	pond.top_radius = 4.6
+	pond.bottom_radius = 5.2
 	pond.height = 0.2
 	_put(pond, _mat(Color(0.2, 0.5, 0.6), 0.1, Color(0.15, 0.5, 0.6), 0.5), pond_pos + Vector3(0, 0.02, 0))
 	var pond_light := OmniLight3D.new()
 	pond_light.light_color = Color(0.3, 0.7, 0.8)
-	pond_light.light_energy = 0.8
-	pond_light.omni_range = 6
+	pond_light.light_energy = 1.0
+	pond_light.omni_range = 9
 	pond_light.position = pond_pos + Vector3(0, 0.6, 0)
 	add_child(pond_light)
-	for i in 12:
+	var stream := BoxMesh.new()
+	stream.size = Vector3(1.6, 0.12, 14.0)
+	var smi := _put(stream, _mat(Color(0.2, 0.5, 0.6), 0.1, Color(0.15, 0.5, 0.6), 0.5), Vector3(-10, 0.02, -12), Vector3.ONE, Vector3(0, 24, 0))
+	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	for i in 22:
 		var a := rng.randf() * TAU
-		var r := 10.0 + rng.randf() * 14.0
+		var r := 10.0 + rng.randf() * 32.0
 		var p := Vector3(cos(a) * r, 0, sin(a) * r)
 		var stem := CylinderMesh.new()
 		stem.top_radius = 0.06
@@ -155,9 +181,9 @@ func _build_details() -> void:
 		_put(cap, _mat(Color(0.85, 0.3, 0.25), 0.5, Color(0.8, 0.3, 0.2), 0.4), p + Vector3(0, 0.32, 0), Vector3(1, 0.6, 1))
 
 func _build_ruins() -> void:
-	for i in 6:
-		var a := float(i) / 6.0 * TAU
-		var p := Vector3(cos(a) * 8.5, 0, sin(a) * 8.5)
+	for i in 10:
+		var a := float(i) / 10.0 * TAU
+		var p := Vector3(cos(a) * 14.0, 0, sin(a) * 14.0)
 		var col := CylinderMesh.new()
 		col.top_radius = 0.5
 		col.bottom_radius = 0.6

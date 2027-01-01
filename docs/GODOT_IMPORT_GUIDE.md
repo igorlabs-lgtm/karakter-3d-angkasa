@@ -82,12 +82,28 @@ Kalau platform tidak punya voice, animasi paruh tetap jalan dari `data/kiosk_lin
   Godot pun cukup animasikan node kelopak yang sama (atau buat `Animation` di Blender lalu
   ekspor ulang).
 
-## 7. Export ke Windows & Android
+## 7. Export ke Windows & Android (sudah disiapkan preset)
 
-**Project → Export → Add → Windows Desktop** dan **Android**. Untuk Android:
-*Gradle Build* opsional, centang `Use Gradle Build` hanya kalau butuh TTS Java; arsitektur
-`arm64-v8a`; orientasi *sensor landscape*; fullscreen immersi aktif. Ukuran build kecil karena
-tidak ada asset besar selain satu `.glb`.
+File `godot/export_presets.cfg` sudah berisi dua preset siap pakai:
+**Windows Desktop** (`build/windows/Angkasa_Avessia.exe`) dan **Android (APK)**
+(`build/android/Angkasa_Avessia.apk`, package `com.igorlabs.angkasaavessia`,
+izin internet + rekam suara sudah aktif untuk Gemini Live & mic).
+
+Langkah build (sekali saja, butuh template ~1,1 GB — bisa dihapus lagi):
+
+1. **Unduh export template**: buka Godot → **Editor → Manage Export Templates →
+   Download and Install** (atau taruh `4.8.stable` di
+   `%APPDATA%/Godot/export_templates/`).
+2. **PC**: **Project → Export → Windows Desktop → Export Project** → pilih lokasi
+   `.exe`. Hasilnya satu file + `.pck` (atau pilih *Embed PCK* supaya satu file).
+3. **Android APK**: perlu Android SDK + Java (atau centang **Use Gradle Build** dan
+   unduh source template Android). Tanpa itu pun preset tetap terbaca; build APK
+   dilakukan lewat menu Export yang sama. Arsitektur `arm64-v8a`, orientasi
+   landscape, fullscreen immersif sudah diset.
+
+Tanpa template, jalankan `godot --headless --export-debug "Windows Desktop" ...`
+untuk memverifikasi preset (akan berhenti di pesan "No export template found",
+artinya preset valid).
 
 ## 8. Petualangan Avessia — Episode 1 (scene utama)
 
@@ -108,8 +124,13 @@ tiap tahap dan di landmark.
 | 2 / K | Tukik Kompa (dash serang) |
 | 3 / L | Pekik Elang (stun area) |
 | E | interaksi (buka botol / ambil telur) |
-| T | bicara dengan Angkasa (AI suara) |
+| T | bicara: dekat lawan = dialog dengan pemburu; jauh = bicara dengan Angkasa (AI suara) |
+| R | main lagi |
 | Esc | keluar |
+
+Tidak ada teks di tengah layar: objektif & kartu edukatif tampil kecil di kiri-atas,
+subtitle di kanan-bawah. Kamera punya shot sinematik: intro flyover, kemunculan boss,
+dan orbit kemenangan saat kakatua terbang bebas.
 
 **AI suara (Gemini 4 Live):** tekan T lalu tempel API key di panel (disimpan di
 `user://gemini_key.cfg`, di luar repo — tidak pernah masuk commit). Setelah tersambung,

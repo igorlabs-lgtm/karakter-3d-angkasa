@@ -7,6 +7,7 @@ signal attacked_player(damage: float)
 
 var is_boss := false
 var ranged := false
+var taunts: Array = []
 var hp := 60.0
 var max_hp := 60.0
 var speed := 3.4
@@ -38,11 +39,15 @@ func setup(player: Node3D, boss: bool, spawn: Vector3, cfg_hp: float, is_ranged 
 		aggro = 16.0
 		attack_range = 2.6
 		attack_damage = 16.0
+		taunts = ["Heh! Burung kecil berani melawan Kepala Pemburu? Sarangmu akan kujual!", "Kakatua ini akan kubawa ke pasar gelap. Mundur atau kau ikut masuk kandang!", "Alam tidak butuh penjaga sepertimu. Uang lebih penting dari burung bodoh itu!"]
 	elif ranged:
 		speed = 2.8
 		aggro = 13.0
 		attack_range = 8.0
 		attack_damage = 7.0
+		taunts = ["Diam di tempat! Jaringku tidak pernah meleset!", "Burung kecil kok cari gara-gara? Pergi sebelum kupanah!", "Kau pikir bisa selamat dari ketapelku? Coba saja!"]
+	else:
+		taunts = ["Jangan dekat-dekat! Sanctuary ini sekarang milik kami!", "Kami hanya mencari makan, tapi kakatua itu lebih mahal!", "Mundur, unggas! Penjara botol sudah menunggu temanmu!"]
 	_build()
 	_patrol_target = spawn
 
@@ -123,6 +128,14 @@ func _build() -> void:
 		smi.position = Vector3(0.55, 1.3, 0.3)
 		smi.rotation_degrees = Vector3(20, 0, -15)
 		_root.add_child(smi)
+
+func taunt() -> String:
+	return str(taunts[randi() % taunts.size()])
+
+func push(dir: Vector3, dist: float) -> void:
+	if _dead:
+		return
+	position += dir * dist
 
 func hit(dmg: float, stun: float) -> void:
 	if _dead:

@@ -51,7 +51,14 @@ func _ready() -> void:
 	_spawn_poachers()
 	_refresh_context()
 	_enter_stage(0)
-	_hud.show_card(_episode["title"], _episode["intro"] + "\n\nKontrol: WASD gerak, Shift lari, Space lompat/glide, F serang dasar, 1/2/3 skill, drag mouse putar kamera, wheel zoom (kamera dari atas), E interaksi, T bicara AI.")
+	_hud.set_info("Pemburu mengurung kakatua & mencuri telurnya. Kalahkan mereka dan bebaskan keduanya!")
+	_hud.set_subtitle("WASD gerak · F serang · 1/2/3 skill · scroll zoom · drag putar · E interaksi · T bicara · R restart")
+	_intro_cinematic()
+
+func _intro_cinematic() -> void:
+	var from := _player.position + Vector3(0, 42, 36)
+	var to: Vector3 = _player.follow_cam_pos()
+	_player.cinematic(from, to, _player.position + Vector3(0, 1.2, 0), 3.4)
 
 func _load_json(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -111,7 +118,7 @@ func _build_env() -> void:
 
 func _spawn_poachers() -> void:
 	var n: int = _episode.get("poachers", 5)
-	var spots := [Vector3(-10, 0, 8), Vector3(8, 0, 6), Vector3(-6, 0, -8), Vector3(12, 0, 10), Vector3(-12, 0, -4)]
+	var spots := [Vector3(-16, 0, 12), Vector3(14, 0, 10), Vector3(-10, 0, -16), Vector3(18, 0, 16), Vector3(-18, 0, -6)]
 	for i in n:
 		var e := preload("res://scripts/adventure_enemy.gd").new()
 		add_child(e)
@@ -124,7 +131,7 @@ func _spawn_poachers() -> void:
 func _spawn_boss() -> void:
 	_boss = preload("res://scripts/adventure_enemy.gd").new()
 	add_child(_boss)
-	_boss.setup(_player, true, _world.cage_pos + Vector3(0, 0, 4), _episode.get("boss_hp", 220))
+	_boss.setup(_player, true, _world.cage_pos + Vector3(0, 0, 7), _episode.get("boss_hp", 220))
 	_boss.died.connect(_on_enemy_died)
 	_boss.attacked_player.connect(_on_player_hit)
 	_hud.set_boss(1.0, true)
@@ -140,39 +147,74 @@ func _enter_stage(idx: int) -> void:
 		_hud.show_card(s["card"]["title"], s["card"]["body"])
 	if s["id"] == "defeat_boss" and _boss == null:
 		_spawn_boss()
+		_hud.set_subtitle("Kepala Pemburu muncul! Kalahkan dia!")
+		var from: Vector3 = _player.position + Vector3(0, 34, -30)
+		_player.cinematic(from, _player.follow_cam_pos(), _boss.position + Vector3(0, 1.5, 0), 3.0)
 	if s["id"] == "victory":
-		_ended = true
-		_hud.show_end(true)
+		_victory_cinematic()
 	_refresh_context()
+
+func _victory_cinematic() -> void:
+	_ended = true
+	_hud.set_subtitle("Kakatua terbang bebas mengelilingi sanctuary!")
+	var bird: Node3D = _world.cockatoo
+	var g: Vector3 = bird.global_position
+	bird.reparent(_world)
+	bird.global_position = g
+	bird.scale = Vector3(0.9, 0.9, 0.9)
+	var tw := create_tween()
+	tw.set_loops()
+	tw.tween_method(func(a: float):
+		bird.global_position = _world.cage_pos + Vector3(cos(a * TAU) * 4.5, 4.5, sin(a * TAU) * 4.5)
+	, 0.0, 1.0, 4.0)
+	_player._cine = true
+	var center: Vector3 = _world.crystal_pos + Vector3(0, 2.5, 0)
+	var tw2 := create_tween()
+	tw2.set_loops(2)
+	tw2.tween_method(func(a: float):
+		_player._camera.position = center + Vector3(cos(a * TAU) * 17.0, 9.0, sin(a * TAU) * 17.0)
+		_player._camera.look_at(center, Vector3.UP)
+	, 0.0, 1.0, 2.6)
+	tw2.finished.connect(func(): _hud.show_end(true))
 
 func _on_skill(id: String) -> void:
 	var origin: Vector3 = _player.position
 	match id:
 		"gust":
-			VFX.ring(self, origin, Color(0.5, 0.95, 0.8), 4.5)
-			VFX.burst(self, origin, Color(0.6, 1.0, 0.85), 14, 6.0)
+			VFX.ring(self, origin, Color(0.5, 0.95, 0.8), 5.5)
+			VFX.ring(self, origin, Color(0.7, 1.0, 0.9), 3.0, 0.7)
+			VFX.burst(self, origin, Color(0.6, 1.0, 0.85), 18, 7.0)
 			for e in _all_enemies():
-				if e.position.distance_to(origin) < 4.5:
+				var to_e: Vector3 = e.position - origin
+				to_e.y = 0
+				if to_e.length() < 5.5:
 					e.hit(25, 0.6)
+					e.push(to_e.normalized(), 3.5)
 					VFX.damage(self, e.position, 25, Color(0.6, 1.0, 0.85))
 			_player.talk(0.4)
 			_player.add_shake(0.25)
 		"dive":
 			var dir: Vector3 = _player.forward_dir()
-			_player.position += dir * 4.0
-			VFX.burst(self, _player.position, Color(0.9, 0.8, 0.4), 10, 5.0)
+			_player.position += dir * 5.0
+			VFX.burst(self, _player.position, Color(0.9, 0.8, 0.4), 14, 6.0)
+			VFX.ring(self, _player.position, Color(0.9, 0.8, 0.4), 3.0)
 			for e in _all_enemies():
 				var to_e: Vector3 = e.position - _player.position
 				to_e.y = 0
-				if to_e.length() < 3.0 and to_e.normalized().dot(dir) > 0.3:
+				if to_e.length() < 3.5 and to_e.normalized().dot(dir) > 0.3:
 					e.hit(45, 0.4)
+					e.push(dir, 2.5)
 					VFX.damage(self, e.position, 45, Color(1.0, 0.85, 0.4))
 			_player.add_shake(0.35)
 		"screech":
-			VFX.ring(self, origin, Color(0.95, 0.7, 0.3), 9.0, 0.6)
+			VFX.ring(self, origin, Color(0.95, 0.7, 0.3), 11.0, 0.7)
+			VFX.ring(self, origin, Color(1.0, 0.85, 0.5), 6.0, 0.9)
 			for e in _all_enemies():
-				if e.position.distance_to(origin) < 9.0:
+				var to_e: Vector3 = e.position - origin
+				to_e.y = 0
+				if to_e.length() < 11.0:
 					e.hit(10, 2.5)
+					e.push(to_e.normalized(), 2.0)
 					VFX.damage(self, e.position, 10, Color(0.95, 0.75, 0.4))
 			_player.talk(0.6)
 			_player.add_shake(0.3)
@@ -247,7 +289,7 @@ func _process(delta: float) -> void:
 			dots.append({"pos": e.position, "color": Color(0.95, 0.4, 0.3), "ranged": e.ranged})
 	if _boss != null and is_instance_valid(_boss) and not _boss.is_dead():
 		dots.append({"pos": _boss.position, "color": Color(1, 0.2, 0.2), "boss": true})
-	_hud.update_minimap(_player.position, dots, _world.cage_pos, _world.egg_pos, _rescue_step)
+	_hud.update_minimap(_player.position, dots, _world.cage_pos, _world.egg_pos, _rescue_step, _world.ARENA_RADIUS + 6.0)
 
 func _check_rescue() -> void:
 	var near_cage: bool = _player.position.distance_to(_world.cage_pos) < 3.5
@@ -277,7 +319,7 @@ func _collect_egg() -> void:
 func _check_landmarks() -> void:
 	for lm in _episode.get("landmarks", []):
 		var pos: Vector3 = _world.crystal_pos if lm["name"] == "Kristal Sanctuary" else Vector3(12, 0, 12)
-		if not _landmark_seen.has(lm["name"]) and _player.position.distance_to(pos) < 4.0:
+		if not _landmark_seen.has(lm["name"]) and _player.position.distance_to(pos) < 5.0:
 			_landmark_seen[lm["name"]] = true
 			_hud.show_card(lm["card"]["title"], lm["card"]["body"])
 
@@ -302,9 +344,15 @@ func _refresh_context() -> void:
 	_ai.set_context(persona, JSON.stringify(state) + "\nDATA DUNIA:\n" + JSON.stringify(_episode))
 
 func _toggle_talk() -> void:
+	if _ended:
+		return
 	if _talking:
 		_ai.stop_mic()
 		return
+	for e in _all_enemies():
+		if is_instance_valid(e) and not e.is_dead() and e.position.distance_to(_player.position) < 8.0:
+			_talk_to_enemy(e)
+			return
 	_hud.toggle_ai_panel(true)
 	if _ai.load_key() == "":
 		_hud.set_ai_state("tempel API key dulu")
@@ -314,6 +362,18 @@ func _toggle_talk() -> void:
 	else:
 		_pending_talk = true
 		_ai.connect_live()
+
+func _talk_to_enemy(e: Node) -> void:
+	var who := "Kepala Pemburu" if e.is_boss else "Pemburu"
+	var line: String = e.taunt()
+	_hud.set_subtitle(who + ": \"" + line + "\"")
+	_refresh_context()
+	_player.talk(1.0)
+	if _ai.is_live():
+		_ai.send_text_turn(who + " berkata: \"" + line + "\" — balas sebagai Angkasa dengan semangat, maks 2 kalimat.")
+	else:
+		var replies := ["Kami tidak takut! Sanctuary ini milik semua makhluk!", "Lepaskan kakatua itu, atau rasakan hembusan sayapku!", "Alam lebih kuat dari jaringmu!"]
+		_hud.set_subtitle("Angkasa: " + str(replies[randi() % replies.size()]))
 
 func _on_key(key: String) -> void:
 	_ai.save_key(key)
@@ -365,5 +425,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				_player.try_skill("screech")
 			KEY_F:
 				_player.try_basic()
+			KEY_R:
+				get_tree().reload_current_scene()
 			KEY_T:
 				_toggle_talk()

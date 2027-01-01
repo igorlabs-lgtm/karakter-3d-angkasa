@@ -12,20 +12,15 @@ signal restart_pressed()
 var _hp_bar: ProgressBar
 var _hp_label: Label
 var _objective: Label
+var _info: Label
 var _boss_bar: ProgressBar
 var _boss_wrap: VBoxContainer
-var _card: PanelContainer
-var _card_title: Label
-var _card_body: Label
 var _subtitle: Label
 var _ai_state: Label
 var _ai_panel: PanelContainer
 var _key_input: LineEdit
 var _text_input: LineEdit
 var _talk_btn: Button
-var _end: PanelContainer
-var _end_title: Label
-var _end_body: Label
 var _skill_btns := {}
 var _skill_fills := {}
 var _minimap: Control
@@ -34,6 +29,7 @@ var _mm_dots := []
 var _mm_cage := Vector3.ZERO
 var _mm_egg := Vector3.ZERO
 var _mm_rescue := 0
+var _mm_radius := 50.0
 
 func _ready() -> void:
 	layer = 10
@@ -41,9 +37,7 @@ func _ready() -> void:
 	_build_boss()
 	_build_minimap()
 	_build_bottom()
-	_build_card()
 	_build_ai_panel()
-	_build_end()
 
 func _panel() -> PanelContainer:
 	var p := PanelContainer.new()
@@ -82,8 +76,11 @@ func _build_top_left() -> void:
 	_hp_bar.show_percentage = false
 	v.add_child(_hp_bar)
 	_objective = _label("", 14, Color(0.98, 0.9, 0.6))
-	_objective.custom_minimum_size = Vector2(260, 0)
+	_objective.custom_minimum_size = Vector2(300, 0)
 	v.add_child(_objective)
+	_info = _label("", 13, Color(0.75, 0.95, 0.85))
+	_info.custom_minimum_size = Vector2(300, 0)
+	v.add_child(_info)
 
 func _build_boss() -> void:
 	var m := MarginContainer.new()
@@ -121,18 +118,19 @@ func _build_minimap() -> void:
 	_minimap.draw.connect(_draw_minimap)
 	p.add_child(_minimap)
 
-func update_minimap(player_pos: Vector3, dots: Array, cage: Vector3, egg: Vector3, rescue: int) -> void:
+func update_minimap(player_pos: Vector3, dots: Array, cage: Vector3, egg: Vector3, rescue: int, radius := 50.0) -> void:
 	_mm_player = player_pos
 	_mm_dots = dots
 	_mm_cage = cage
 	_mm_egg = egg
 	_mm_rescue = rescue
+	_mm_radius = radius
 	if _minimap:
 		_minimap.queue_redraw()
 
 func _draw_minimap() -> void:
 	var c := _minimap.size / 2.0
-	var scale := (_minimap.size.x / 2.0 - 6.0) / 30.0
+	var scale := (_minimap.size.x / 2.0 - 6.0) / _mm_radius
 	_minimap.draw_circle(c, _minimap.size.x / 2.0 - 2.0, Color(0.08, 0.14, 0.1, 0.9))
 	_minimap.draw_arc(c, _minimap.size.x / 2.0 - 3.0, 0, TAU, 48, Color(0.4, 0.7, 0.5, 0.7), 1.5)
 	var to2 := func(p: Vector3) -> Vector2: return c + Vector2(p.x, p.z) * scale
@@ -184,27 +182,6 @@ func _build_bottom() -> void:
 	_subtitle.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	sub_wrap.add_child(_subtitle)
 
-func _build_card() -> void:
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	center.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(center)
-	_card = _panel()
-	_card.custom_minimum_size = Vector2(420, 0)
-	_card.visible = false
-	center.add_child(_card)
-	var v := VBoxContainer.new()
-	_card.add_child(v)
-	_card_title = _label("", 18, Color(0.6, 0.95, 0.8))
-	v.add_child(_card_title)
-	_card_body = _label("", 15)
-	_card_body.custom_minimum_size = Vector2(400, 0)
-	v.add_child(_card_body)
-	var ok := Button.new()
-	ok.text = "Lanjut"
-	ok.pressed.connect(func(): _card.visible = false)
-	v.add_child(ok)
-
 func _build_ai_panel() -> void:
 	var m := MarginContainer.new()
 	m.set_anchors_preset(Control.PRESET_TOP_WIDE)
@@ -241,26 +218,6 @@ func _build_ai_panel() -> void:
 	send.pressed.connect(func(): ai_text_submitted.emit(_text_input.text))
 	th.add_child(send)
 
-func _build_end() -> void:
-	var center := CenterContainer.new()
-	center.set_anchors_preset(Control.PRESET_FULL_RECT)
-	add_child(center)
-	_end = _panel()
-	_end.custom_minimum_size = Vector2(440, 0)
-	_end.visible = false
-	center.add_child(_end)
-	var v := VBoxContainer.new()
-	_end.add_child(v)
-	_end_title = _label("", 24, Color(0.6, 0.95, 0.8))
-	v.add_child(_end_title)
-	_end_body = _label("", 15)
-	_end_body.custom_minimum_size = Vector2(420, 0)
-	v.add_child(_end_body)
-	var again := Button.new()
-	again.text = "Main Lagi"
-	again.pressed.connect(func(): restart_pressed.emit())
-	v.add_child(again)
-
 func set_hp(hp: float) -> void:
 	_hp_bar.value = hp
 	_hp_label.text = "HP %d" % int(hp)
@@ -269,9 +226,10 @@ func set_objective(text: String) -> void:
 	_objective.text = "▸ " + text
 
 func show_card(title: String, body: String) -> void:
-	_card_title.text = title
-	_card_body.text = body
-	_card.visible = true
+	_info.text = "★ " + title + ": " + body
+
+func set_info(text: String) -> void:
+	_info.text = text
 
 func set_boss(frac: float, show: bool) -> void:
 	_boss_wrap.visible = show
@@ -295,9 +253,12 @@ func set_talking(on: bool) -> void:
 	_talk_btn.text = "⏹ Stop Bicara (T)" if on else "🎙 Bicara dengan Angkasa (T)"
 
 func show_end(win: bool) -> void:
-	_end_title.text = "SANCTUARY TERJAGA!" if win else "ANGKASA GUGUR…"
-	_end_body.text = "Kakatua bebas dan telur aman. Little wings, big adventures!" if win else "Pemburu terlalu kuat. Coba lagi dan gunakan skill dengan bijak."
-	_end.visible = true
+	if win:
+		_objective.text = "▸ SANCTUARY TERJAGA! Kakatua bebas & telur aman."
+		_info.text = "Tekan R untuk main lagi. Little wings, big adventures!"
+	else:
+		_objective.text = "▸ ANGKASA GUGUR… Pemburu terlalu kuat."
+		_info.text = "Tekan R untuk coba lagi."
 
 func hide_end() -> void:
-	_end.visible = false
+	pass
