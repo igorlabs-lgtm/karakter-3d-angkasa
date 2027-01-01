@@ -7,6 +7,7 @@ import { createAngkasaMaterials } from './materials.js';
 import { buildAngkasaCharacter } from './angkasaModel.js';
 import { applyBodyAnimation, applyFacialExpression, setMotionParams as setAnimMotionParams } from './animations.js';
 import { createSecondaryMotion } from './secondaryMotion.js';
+import { createSpeechGestures } from './speechGestures.js';
 import { createSpeechLipSync } from './lipSync.js';
 import { createProportionGuide, createRigOverlay, createAbilityVfxSystem } from './overlays.js';
 import { EXPRESSIONS, LOD_SPECS } from '../data/gddData.js';
@@ -145,6 +146,7 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
   };
 
   const secondaryMotion = createSecondaryMotion();
+  const speechGestures = createSpeechGestures();
   const lipSync = createSpeechLipSync();
 
   // Smooth camera preset tween
@@ -212,11 +214,16 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
     if (customGlbRoot) {
       if (customMixer) customMixer.update(dt);
     } else {
-      // Auto-blink every 3-5 seconds when eyes are mostly open
+      const expr = EXPRESSIONS.find((e) => e.id === state.expressionId) || EXPRESSIONS[0];
+      const vis = lipSync.sample(dt);
+
+      // Auto-blink every 3-5 seconds. Speakers blink on phrase boundaries rather than mid-word,
+      // so while talking the blink waits for a quiet beat and then comes more often.
       let blinkFactor = 0;
-      if (elapsed >= nextBlinkAt) {
+      const quiet = !vis.active || (vis.level < 0.12 && vis.pulse < 0.4);
+      if (elapsed >= nextBlinkAt && quiet) {
         blinkElapsed = 0;
-        nextBlinkAt = elapsed + 3.2 + Math.random() * 2.2;
+        nextBlinkAt = elapsed + (vis.active ? 1.6 + Math.random() * 1.9 : 3.2 + Math.random() * 2.2);
       }
       if (blinkElapsed >= 0) {
         blinkElapsed += dt;
@@ -228,9 +235,21 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
         }
       }
 
-      const expr = EXPRESSIONS.find((e) => e.id === state.expressionId) || EXPRESSIONS[0];
-      const vis = lipSync.sample(dt);
       applyBodyAnimation(rig, state.animId, expr.params, elapsed, dt);
+      // Word gestures run before secondary motion so the feather trails lag the gesture too.
+      speechGestures.update(
+        rig,
+        {
+          animId: state.animId,
+          time: elapsed,
+          speaking: vis.active,
+          beat: vis.beat,
+          word: vis.word,
+          wordStart: vis.wordStart,
+          intensity: state.realism,
+        },
+        dt
+      );
       // Must run after the gait solve: it adds deltas, and the gait solve rewrites every
       // primary transform from its own targets each frame.
       secondaryMotion.update(
@@ -303,6 +322,7 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
     },
     stopSpeech() {
       lipSync.stop();
+      speechGestures.reset();
     },
     isSpeaking() {
       return lipSync.isPlaying();
@@ -352,6 +372,7 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
       if (!spec || lodKey === currentLod) return;
       currentLod = lodKey;
       scene.remove(rig.root);
+      speechGestures.reset();
       rig = buildAngkasaCharacter(materials, spec.segments);
       rig.setAccessory(currentAccessory);
       cacheOriginalMaterials(rig.root);

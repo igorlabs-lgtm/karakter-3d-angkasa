@@ -102,7 +102,7 @@ export function buildSpeechTimeline(text, { rate = 1, pitch = 1 } = {}) {
   words.forEach((raw) => {
     charIndex = text.indexOf(raw, charIndex);
     if (charIndex < 0) charIndex = 0;
-    wordAnchors.push({ charIndex, t0: cursor });
+    wordAnchors.push({ charIndex, t0: cursor, text: raw.toLowerCase().replace(/[^\p{L}']/gu, '') });
 
     const syllables = splitSyllables(raw);
     const tail = raw.replace(/[^\p{L}]+$/gu, '');
@@ -136,6 +136,7 @@ export function buildSpeechTimeline(text, { rate = 1, pitch = 1 } = {}) {
         spread: shape.spread,
         round: shape.round,
         closure: false,
+        stress,
       });
       cursor += dur;
     });
@@ -177,7 +178,7 @@ export function createSpeechLipSync() {
 
   const synth = typeof window !== 'undefined' && window.speechSynthesis ? window.speechSynthesis : null;
 
-  const out = { active: false, voiced: false, jaw: 0, spread: 0, round: 0, level: 0, pulse: 0 };
+  const out = { active: false, voiced: false, jaw: 0, spread: 0, round: 0, level: 0, pulse: 0, beat: 0, word: '', wordStart: false };
 
   let playing = false;
   let armed = false;
@@ -188,6 +189,9 @@ export function createSpeechLipSync() {
   let startWall = 0;
   let offset = 0;
   let cursorUnit = 0;
+  let cursorWord = 0;
+  let lastUnit = null;
+  let firstWordSent = false;
   let lastResumePulse = 0;
   let generation = 0;
 
@@ -224,6 +228,9 @@ export function createSpeechLipSync() {
     wordAnchors = timeline.wordAnchors;
     total = timeline.total;
     cursorUnit = 0;
+    cursorWord = 0;
+    lastUnit = null;
+    firstWordSent = false;
     offset = 0;
     startWall = performance.now();
     lastResumePulse = 0;
@@ -296,6 +303,8 @@ export function createSpeechLipSync() {
       resetShape(dt);
       out.active = false;
       out.pulse = 0;
+      out.beat = 0;
+      out.wordStart = false;
       return out;
     }
 
@@ -306,6 +315,8 @@ export function createSpeechLipSync() {
         resetShape(dt);
         out.active = false;
         out.pulse = 0;
+        out.beat = 0;
+        out.wordStart = false;
         return out;
       }
     }
@@ -338,6 +349,25 @@ export function createSpeechLipSync() {
     jaw.update(clamp(unit.open * bell + wobble, 0, 1), d, 260, 17);
     spread.update(unit.spread * bell * 0.75, d, 150, 15);
     round.update(unit.round * bell * 0.75, d, 150, 15);
+
+    // Word + syllable-beat markers so gestures and eye motion can land on the spoken words.
+    let beat = 0;
+    if (unit !== lastUnit && !unit.closure) beat = unit.stress ? 1 : 0.5;
+    lastUnit = unit;
+
+    let wordStart = false;
+    while (cursorWord + 1 < wordAnchors.length && wordAnchors[cursorWord + 1].t0 <= elapsed) {
+      cursorWord += 1;
+      wordStart = true;
+    }
+    if (!firstWordSent) {
+      firstWordSent = true;
+      wordStart = true;
+    }
+
+    out.beat = beat;
+    out.wordStart = wordStart;
+    out.word = wordAnchors[cursorWord] ? wordAnchors[cursorWord].text : '';
 
     out.active = true;
     out.voiced = voiced;

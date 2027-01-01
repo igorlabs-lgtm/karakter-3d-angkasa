@@ -94,6 +94,7 @@ const simState = {
   headGazeX: 0,
   headGazeY: 0,
   headFollowDelay: 0,
+  browBeat: 0,
 
   // Damped secondary physics springs
   springs: {
@@ -119,9 +120,15 @@ export function applyFacialExpression(rig, exprParams, rawT, blinkFactor, dt = 0
   // Eyes stay a touch wider while the character is talking.
   const speakLidBias = speaking ? vis.level * 0.12 : 0;
 
+  // Syllable beats punch the brows and widen the eyes. The envelope decays on its own so a
+  // fast sentence reads as lively expression instead of jitter.
+  if (vis && vis.beat > 0) simState.browBeat = Math.max(simState.browBeat, vis.beat);
+  simState.browBeat *= Math.exp(-Math.min(dt, 0.033) * 5.2);
+  const beat = speaking ? simState.browBeat : 0;
+
   // Eyelid rotations with subtle 15ms left/right asymmetry for organic blink feel
-  const blinkL = clamp(Math.max(p.lidTopL, blinkFactor) - speakLidBias, 0, 1);
-  const blinkR = clamp(Math.max(p.lidTopR, blinkFactor * 0.96) - speakLidBias, 0, 1);
+  const blinkL = clamp(Math.max(p.lidTopL, blinkFactor) - speakLidBias - beat * 0.05, 0, 1);
+  const blinkR = clamp(Math.max(p.lidTopR, blinkFactor * 0.96) - speakLidBias - beat * 0.04, 0, 1);
 
   left.lidTop.rotation.x = smoothExp(left.lidTop.rotation.x, lerp(-0.92, 1.52, blinkL), 18, Math.max(scaledDt, 0.004));
   right.lidTop.rotation.x = smoothExp(right.lidTop.rotation.x, lerp(-0.92, 1.52, blinkR), 16.5, Math.max(scaledDt, 0.004));
@@ -130,10 +137,12 @@ export function applyFacialExpression(rig, exprParams, rawT, blinkFactor, dt = 0
   right.lidBot.rotation.x = smoothExp(right.lidBot.rotation.x, lerp(0.96, -1.22, p.lidBotR), 16, Math.max(scaledDt, 0.004));
 
   // Avian eye saccades: iris darts quickly (~80ms before head gently tracks!)
+  // While speaking the gaze holds longer and darts less — an explaining character keeps eye contact.
   if (rawT >= simState.nextSaccadeAt) {
-    simState.nextSaccadeAt = rawT + 1.5 + Math.random() * 1.9;
-    simState.gazeTargetX = (Math.random() - 0.5) * 0.022;
-    simState.gazeTargetY = (Math.random() - 0.5) * 0.013;
+    simState.nextSaccadeAt = rawT + (speaking ? 2.4 : 1.5) + Math.random() * (speaking ? 2.6 : 1.9);
+    const dart = speaking ? 0.4 : 1;
+    simState.gazeTargetX = (Math.random() - 0.5) * 0.022 * dart;
+    simState.gazeTargetY = (Math.random() - 0.5) * 0.013 * dart;
     simState.headFollowDelay = 0.085;
   }
   simState.gazeX = smoothExp(simState.gazeX, simState.gazeTargetX, 24, Math.min(dt, 0.033));
@@ -151,17 +160,18 @@ export function applyFacialExpression(rig, exprParams, rawT, blinkFactor, dt = 0
   right.iris.position.x = -right.side * 0.005 + simState.gazeX;
   right.iris.position.y = simState.gazeY;
 
-  // Subtle iris scale for Surprise / Scared / Excited
-  const targetScale = p.pupilScale || 1.0;
+  // Subtle iris scale for Surprise / Scared / Excited, punched a little on each spoken beat
+  const targetScale = (p.pupilScale || 1.0) + beat * 0.08;
   left.iris.scale.setScalar(smoothExp(left.iris.scale.x, targetScale, 14, Math.min(dt, 0.033)));
   right.iris.scale.setScalar(smoothExp(right.iris.scale.x, targetScale, 14, Math.min(dt, 0.033)));
 
-  // Soft breathing micro-motion on brows, lifted a little while speaking
+  // Soft breathing micro-motion on brows, lifted a little while speaking and arched on beats
   const browBreath = Math.sin(t * 2.2) * 0.004 + (speaking ? vis.level * 0.014 : 0);
-  left.brow.position.y = smoothExp(left.brow.position.y, 0.175 + p.browLiftL + browBreath, 14, Math.min(dt, 0.033));
-  right.brow.position.y = smoothExp(right.brow.position.y, 0.175 + p.browLiftR + browBreath, 14, Math.min(dt, 0.033));
-  left.brow.rotation.z = smoothExp(left.brow.rotation.z, Math.PI / 2 + 0.14 + p.browAngleL, 14, Math.min(dt, 0.033));
-  right.brow.rotation.z = smoothExp(right.brow.rotation.z, Math.PI / 2 - 0.14 + p.browAngleR, 14, Math.min(dt, 0.033));
+  const beatLift = beat * 0.055;
+  left.brow.position.y = smoothExp(left.brow.position.y, 0.175 + p.browLiftL + browBreath + beatLift, 14, Math.min(dt, 0.033));
+  right.brow.position.y = smoothExp(right.brow.position.y, 0.175 + p.browLiftR + browBreath + beatLift * 0.62, 14, Math.min(dt, 0.033));
+  left.brow.rotation.z = smoothExp(left.brow.rotation.z, Math.PI / 2 + 0.14 + p.browAngleL - beat * 0.09, 14, Math.min(dt, 0.033));
+  right.brow.rotation.z = smoothExp(right.brow.rotation.z, Math.PI / 2 - 0.14 + p.browAngleR + beat * 0.09, 14, Math.min(dt, 0.033));
 
   // Lower beak jaw opening + lively chatter when laughing/excited
   let beakExtra = Math.sin(t * 2.2) * 0.015;

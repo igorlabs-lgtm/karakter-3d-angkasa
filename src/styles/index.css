@@ -361,52 +361,6 @@ select {
   gap: 6px;
 }
 
-#authentic-canvas-host {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  z-index: 2;
-}
-
-/* Official Expression Portrait PiP Card */
-.expr-pip-card {
-  position: absolute;
-  right: 14px;
-  bottom: 58px;
-  width: 114px;
-  padding: 6px 6px 5px;
-  border-radius: 12px;
-  background: rgba(255, 255, 255, 0.92);
-  backdrop-filter: blur(8px);
-  border: 1px solid rgba(31, 36, 29, 0.14);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
-  display: none;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  z-index: 6;
-  pointer-events: none;
-}
-
-.expr-pip-card.visible {
-  display: flex;
-}
-
-.expr-pip-card img {
-  width: 96px;
-  height: 96px;
-  object-fit: contain;
-  display: block;
-}
-
-.expr-pip-card span {
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  color: var(--accent-forest);
-}
-
 /* GLB Drag & Drop Overlay */
 .glb-drop-overlay {
   position: absolute;

@@ -37,7 +37,7 @@ export function renderAppShell(container) {
         <div class="brand-emblem" aria-hidden="true">A</div>
         <div class="brand-text">
           <h1 class="brand-title">ANGKASA — Character Design Bible</h1>
-          <p class="brand-subtitle">GDD v1.1 · The Little Eagle Explorer · 1:1 Studio &amp; 3D LookDev Viewer</p>
+          <p class="brand-subtitle">GDD v1.1 · The Little Eagle Explorer · 3D Rig LookDev Studio</p>
         </div>
       </div>
       <div class="header-actions">
@@ -57,16 +57,14 @@ export function renderAppShell(container) {
       <section class="stage-column" aria-label="Interactive Character Stage">
         <div class="mode-switcher-row">
           <div class="mode-tabs" role="tablist" aria-label="Character Display Mode">
-            <button class="mode-btn active" id="mode-authentic" data-mode="authentic" type="button">✦ Karakter Asli (1:1 Sheet)</button>
-            <button class="mode-btn" id="mode-rig3d" data-mode="rig3d" type="button">3D Rig Prototype</button>
+            <button class="mode-btn active" id="mode-rig3d" data-mode="rig3d" type="button">✦ 3D Rig Prototype</button>
             <button class="mode-btn" id="mode-glb" data-mode="glb" type="button" style="display:none;">Custom .GLB</button>
           </div>
-          <span class="stage-mode-note" id="stage-mode-note">Artwork resmi 360° &amp; recolor real-time</span>
+          <span class="stage-mode-note" id="stage-mode-note">Rig 3D Three.js interaktif &amp; lip-sync real-time</span>
         </div>
 
         <div id="viewport-frame" class="viewport-frame">
           <div id="three-canvas-host"></div>
-          <div id="authentic-canvas-host"></div>
           <div id="glb-drop-overlay" class="glb-drop-overlay">
             <div>
               <strong>Lepaskan file .GLB / .GLTF di sini</strong>
@@ -102,18 +100,18 @@ export function renderAppShell(container) {
             </div>
 
             <div class="viewport-stats" id="viewport-stats" aria-live="polite">
-              <span id="stat-lod">1:1 ART</span>
+              <span id="stat-lod">LOD0</span>
               <span>·</span>
-              <span id="stat-tris">3/4 Front</span>
+              <span id="stat-tris">—</span>
               <span>·</span>
-              <span id="stat-verts">8-angle</span>
+              <span id="stat-verts">—</span>
             </div>
           </div>
         </div>
 
         <div class="stage-hint">
-          <span id="stage-hint-text"><strong>Geser Kiri/Kanan</strong> putar 360° karakter asli · Pilih pose/ekspresi atau kostum di panel kanan</span>
-          <span class="identity-indicator"><span class="identity-dot"></span> GDD v1.1 Official Art</span>
+          <span id="stage-hint-text"><strong>Drag</strong> putar 360° · <strong>Scroll</strong> zoom · Coba tab <strong>Animasi &amp; Skill</strong> untuk menyuruh Angkasa berbicara</span>
+          <span class="identity-indicator"><span class="identity-dot"></span> GDD v1.1 Procedural Rig</span>
         </div>
       </section>
 
@@ -493,8 +491,8 @@ function buildAnimateTab(state) {
           .join('')}
       </div>
 
-      <h3 class="subsection-title">Uji Bicara (Lip-Sync Paruh)</h3>
-      <p class="body-text">Tulis kalimat lalu klik <strong>Bicara</strong>. Paruh bawah, rahang atas, lidah, alis, dan kepala mengikuti suku kata suara browser. Hanya tampil di mode <strong>3D Rig Prototype</strong>.</p>
+      <h3 class="subsection-title">Uji Bicara (Lip-Sinkron Paruh, Tangan &amp; Mata)</h3>
+      <p class="body-text">Tulis kalimat lalu klik <strong>Bicara</strong>. Paruh bawah, rahang atas, dan lidah mengikuti suku kata suara browser; sayap ikut bergerak mengikuti kata yang diucapkan (aku / kamu / halo / tidak), dan alis, kedip, serta tatapan mata mengikuti iramanya.</p>
       <textarea class="speech-input" id="speech-text" rows="3" maxlength="300" placeholder="Tulis kalimat untuk Angkasa...">${speechLines[0].text}</textarea>
       <div class="region-btns" style="margin-top:8px;">
         <button class="mini-btn" id="btn-speech-say">Bicara</button>
@@ -523,6 +521,8 @@ function buildAnimateTab(state) {
         <span class="bio-badge">Kontraposta Bobot Badan</span>
         <span class="bio-badge">Kepala Mengikuti Kamera</span>
         <span class="bio-badge">Sayap &amp; Bulu Susulan</span>
+        <span class="bio-badge">Gesture Sayap Per Kata</span>
+        <span class="bio-badge">Kedip &amp; Alis Sinkron Bicara</span>
       </div>
     </article>
 

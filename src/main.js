@@ -1,16 +1,14 @@
 import './styles/index.css';
 import { createAngkasaViewer } from './three/viewer.js';
-import { createAuthenticStage } from './ui/authenticStage.js';
 import { renderAppShell, buildTabHtml } from './ui/appUI.js';
 import { COSTUME_PRESETS, ANIMATION_LIBRARY } from './data/gddData.js';
 
 const defaultCostume = COSTUME_PRESETS[0];
 
 const appState = {
-  viewMode: 'authentic', // 'authentic' (default 1:1 studio) | 'rig3d' | 'glb'
+  viewMode: 'rig3d', // 'rig3d' (default procedural rig) | 'glb'
   hasCustomGlb: false,
   last3dStats: { lod: 'LOD0', triangles: 0, vertices: 0 },
-  currentAngleLabel: '3/4 Front',
   activeTab: 'design',
   sheetRegion: 'full',
   lod: 'LOD0',
@@ -37,7 +35,6 @@ renderAppShell(appEl);
 
 const viewportFrame = document.getElementById('viewport-frame');
 const threeHost = document.getElementById('three-canvas-host');
-const authenticHost = document.getElementById('authentic-canvas-host');
 const dropOverlay = document.getElementById('glb-drop-overlay');
 const tabContentHost = document.getElementById('tab-content-host');
 const statLod = document.getElementById('stat-lod');
@@ -58,27 +55,14 @@ function showToast(msg) {
 }
 
 function updateStatsDisplay() {
-  if (appState.viewMode === 'authentic') {
-    statLod.textContent = '1:1 ART';
-    statTris.textContent = appState.currentAngleLabel;
-    statVerts.textContent = '8-angle';
-  } else {
-    statLod.textContent = appState.last3dStats.lod;
-    statTris.textContent = `${appState.last3dStats.triangles.toLocaleString('en-US')} tris`;
-    statVerts.textContent = `${appState.last3dStats.vertices.toLocaleString('en-US')} verts`;
-  }
+  statLod.textContent = appState.last3dStats.lod;
+  statTris.textContent = `${appState.last3dStats.triangles.toLocaleString('en-US')} tris`;
+  statVerts.textContent = `${appState.last3dStats.vertices.toLocaleString('en-US')} verts`;
 }
 
 const viewer = createAngkasaViewer(threeHost, ({ lod, triangles, vertices }) => {
   appState.last3dStats = { lod, triangles, vertices };
   updateStatsDisplay();
-});
-
-const authenticStage = createAuthenticStage(authenticHost, (angleLabel) => {
-  appState.currentAngleLabel = angleLabel;
-  if (appState.viewMode === 'authentic') {
-    updateStatsDisplay();
-  }
 });
 
 function setViewMode(mode) {
@@ -88,24 +72,13 @@ function setViewMode(mode) {
     btn.classList.toggle('active', btn.dataset.mode === mode);
   });
 
-  if (mode === 'authentic') {
-    authenticStage.setVisible(true);
-    authenticHost.style.pointerEvents = 'auto';
-    viewer.setVisible(false);
-    stageModeNote.textContent = 'Artwork resmi 360° & recolor real-time';
-    stageHintText.innerHTML =
-      '<strong>Geser Kiri/Kanan</strong> putar 360° karakter asli · Pilih pose, ekspresi, atau kostum di panel kanan';
-  } else if (mode === 'rig3d') {
-    authenticStage.setVisible(false);
-    authenticHost.style.pointerEvents = 'none';
+  if (mode === 'rig3d') {
     viewer.clearCustomGlb();
     viewer.setVisible(true);
-    stageModeNote.textContent = 'Prototipe rig 3D Three.js interaktif';
+    stageModeNote.textContent = 'Rig 3D Three.js interaktif & lip-sync real-time';
     stageHintText.innerHTML =
-      '<strong>Drag</strong> putar 360° · <strong>Scroll</strong> zoom · Untuk hasil sculpted 1:1 gunakan tombol <strong>Import .GLB</strong>';
+      '<strong>Drag</strong> putar 360° · <strong>Scroll</strong> zoom · Tab <strong>Animasi &amp; Skill</strong> untuk membuat Angkasa berbicara';
   } else if (mode === 'glb') {
-    authenticStage.setVisible(false);
-    authenticHost.style.pointerEvents = 'none';
     viewer.setVisible(true);
     stageModeNote.textContent = 'Custom sculpted .GLB model aktif';
     stageHintText.innerHTML =
@@ -114,8 +87,8 @@ function setViewMode(mode) {
   updateStatsDisplay();
 }
 
-// Start in Authentic 1:1 Official Art mode
-setViewMode('authentic');
+// Start in the interactive 3D rig
+setViewMode('rig3d');
 
 function syncBackdropClass() {
   viewportFrame.classList.remove('backdrop-sky', 'backdrop-parchment', 'backdrop-silhouette');
@@ -141,20 +114,16 @@ function bindTabContentEvents() {
       renderActiveTab();
       if (appState.sheetRegion === 'turnaround') {
         viewer.setCameraPreset('front');
-        authenticStage.setCameraPreset('front');
         updateActiveGroup('[data-cam]', '#cam-front');
       }
     });
   });
 
-  // LOD Switcher (auto-switches to 3D Rig mode if in authentic mode so user sees mesh change)
+  // LOD Switcher (mesh density for the 3D rig)
   tabContentHost.querySelectorAll('[data-lod]').forEach((btn) => {
     btn.addEventListener('click', () => {
       appState.lod = btn.dataset.lod;
       viewer.setLod(appState.lod);
-      if (appState.viewMode === 'authentic') {
-        setViewMode('rig3d');
-      }
       renderActiveTab();
       showToast(`Beralih ke ${appState.lod} (3D Rig)`);
     });
@@ -175,9 +144,6 @@ function bindTabContentEvents() {
   // Highlight part on 3D character from Color Palette tab
   tabContentHost.querySelectorAll('[data-highlight-part]').forEach((row) => {
     row.addEventListener('click', () => {
-      if (appState.viewMode === 'authentic') {
-        setViewMode('rig3d');
-      }
       viewer.highlightPart(row.dataset.highlightPart);
       showToast(`Menyorot komponen 3D: ${row.dataset.highlightPart}`);
     });
@@ -193,7 +159,6 @@ function bindTabContentEvents() {
       appState.accessory = preset.accessory;
       appState.vfx = preset.vfx;
       viewer.setCostume(preset);
-      authenticStage.setCostume(preset);
       renderActiveTab();
       showToast(`Kostum aktif: ${preset.name}`);
     });
@@ -206,7 +171,6 @@ function bindTabContentEvents() {
       const val = e.target.value;
       appState.customColors[part] = val;
       viewer.setPartColor(part, val);
-      authenticStage.setPartColor(part, val);
       const labelId =
         part === 'hoodie'
           ? 'hex-hoodie'
@@ -226,9 +190,6 @@ function bindTabContentEvents() {
     accSelect.addEventListener('change', (e) => {
       appState.accessory = e.target.value;
       viewer.setAccessory(appState.accessory);
-      if (appState.viewMode === 'authentic' && appState.accessory !== 'none') {
-        showToast('Aksesori 3D terpasang — lihat di tab "3D Rig Prototype"');
-      }
     });
   }
 
@@ -237,7 +198,6 @@ function bindTabContentEvents() {
     vfxSelect.addEventListener('change', (e) => {
       appState.vfx = e.target.value;
       viewer.setVfx(appState.vfx);
-      authenticStage.setVfx(appState.vfx);
     });
   }
 
@@ -250,7 +210,6 @@ function bindTabContentEvents() {
       appState.accessory = base.accessory;
       appState.vfx = base.vfx;
       viewer.setCostume(base);
-      authenticStage.setCostume(base);
       renderActiveTab();
       showToast('Kembali ke Default Explorer Outfit');
     });
@@ -261,7 +220,6 @@ function bindTabContentEvents() {
     btn.addEventListener('click', () => {
       appState.timeScale = parseFloat(btn.dataset.timescale);
       viewer.setMotionParams({ timeScale: appState.timeScale });
-      authenticStage.setMotionParams({ timeScale: appState.timeScale });
       renderActiveTab();
       showToast(`Kecepatan animasi: ${appState.timeScale}×`);
     });
@@ -271,7 +229,6 @@ function bindTabContentEvents() {
     btn.addEventListener('click', () => {
       appState.springIntensity = parseFloat(btn.dataset.spring);
       viewer.setMotionParams({ springIntensity: appState.springIntensity });
-      authenticStage.setMotionParams({ springIntensity: appState.springIntensity });
       renderActiveTab();
       showToast(`Fisika pegas & inersia: ${Math.round(appState.springIntensity * 100)}%`);
     });
@@ -320,12 +277,10 @@ function bindTabContentEvents() {
       const animId = el.dataset.anim;
       appState.animId = animId;
       viewer.setAnimation(animId);
-      authenticStage.setAnimation(animId);
       const def = ANIMATION_LIBRARY.find((a) => a.id === animId);
       if (def && def.defaultExpr) {
         appState.expressionId = def.defaultExpr;
         viewer.setExpression(def.defaultExpr);
-        authenticStage.setExpression(def.defaultExpr);
       }
       renderActiveTab();
     });
@@ -336,7 +291,6 @@ function bindTabContentEvents() {
     btn.addEventListener('click', () => {
       appState.expressionId = btn.dataset.expr;
       viewer.setExpression(appState.expressionId);
-      authenticStage.setExpression(appState.expressionId);
       renderActiveTab();
     });
   });
@@ -346,7 +300,6 @@ function bindTabContentEvents() {
     btn.addEventListener('click', () => {
       const next = viewer.setAbility(btn.dataset.ability);
       appState.abilityId = next;
-      authenticStage.setAbility(next);
       if (next === 'eagleFlight') appState.animId = 'fly';
       else if (next === 'featherDash') appState.animId = 'sprint';
       renderActiveTab();
@@ -380,9 +333,6 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
       b.classList.toggle('active', isActive);
       b.setAttribute('aria-selected', String(isActive));
     });
-    if (appState.activeTab !== 'animate') {
-      authenticStage.hideExprPip();
-    }
     renderActiveTab();
     if (window.scrollY > 80) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -394,7 +344,6 @@ document.querySelectorAll('.tab-btn').forEach((btn) => {
 document.querySelectorAll('[data-cam]').forEach((btn) => {
   btn.addEventListener('click', () => {
     viewer.setCameraPreset(btn.dataset.cam);
-    authenticStage.setCameraPreset(btn.dataset.cam);
     updateActiveGroup('[data-cam]', btn);
   });
 });
@@ -404,7 +353,6 @@ document.querySelectorAll('[data-bg]').forEach((btn) => {
   btn.addEventListener('click', () => {
     appState.backdrop = btn.dataset.bg;
     viewer.setBackdropStyle(appState.backdrop);
-    authenticStage.setBackdropStyle(appState.backdrop);
     updateActiveGroup('[data-bg]', btn);
     syncBackdropClass();
   });
@@ -414,38 +362,29 @@ document.querySelectorAll('[data-bg]').forEach((btn) => {
 document.getElementById('toggle-rotate').addEventListener('click', (e) => {
   appState.autoRotate = !appState.autoRotate;
   viewer.setAutoRotate(appState.autoRotate);
-  authenticStage.setAutoRotate(appState.autoRotate);
   e.currentTarget.classList.toggle('active', appState.autoRotate);
 });
 
 document.getElementById('toggle-proportion').addEventListener('click', (e) => {
   appState.proportionGuide = !appState.proportionGuide;
   viewer.setProportionGuide(appState.proportionGuide);
-  authenticStage.setProportionGuide(appState.proportionGuide);
   e.currentTarget.classList.toggle('active', appState.proportionGuide);
 });
 
 document.getElementById('toggle-silhouette').addEventListener('click', (e) => {
   appState.silhouette = viewer.setSilhouette(!appState.silhouette);
-  authenticStage.setSilhouette(appState.silhouette);
   e.currentTarget.classList.toggle('active', appState.silhouette);
   syncBackdropClass();
 });
 
 document.getElementById('toggle-rig').addEventListener('click', (e) => {
   appState.rigOverlay = !appState.rigOverlay;
-  if (appState.rigOverlay && appState.viewMode === 'authentic') {
-    setViewMode('rig3d');
-  }
   viewer.setRigOverlay(appState.rigOverlay);
   e.currentTarget.classList.toggle('active', appState.rigOverlay);
 });
 
 document.getElementById('toggle-wireframe').addEventListener('click', (e) => {
   appState.wireframe = !appState.wireframe;
-  if (appState.wireframe && appState.viewMode === 'authentic') {
-    setViewMode('rig3d');
-  }
   viewer.setWireframe(appState.wireframe);
   e.currentTarget.classList.toggle('active', appState.wireframe);
 });
