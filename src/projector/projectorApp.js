@@ -1,0 +1,501 @@
+import { createRealisticProjectorStage } from './realisticEagle.js';
+
+const PRESETS = {
+  commander: {
+    name: 'Angkasa',
+    prompt:
+      'Kamu adalah ANGKASA, komandan elang holografis 3D yang gagah, berwibawa, cerdas, tenang, dan tajam. ' +
+      'Berbicaralah dalam Bahasa Indonesia yang elegan, ringkas (2-3 kalimat), dan penuh kharisma. ' +
+      'Panggil fungsi set_angkasa_expression setiap kali gesturmu berubah.',
+  },
+  assistant: {
+    name: 'Angkasa AI',
+    prompt:
+      'Kamu adalah asisten AI holografis profesional yang cerdas, sopan, dan solutif. Jawab singkat (2-3 kalimat) dalam Bahasa Indonesia.',
+  },
+  presenter: {
+    name: 'Angkasa Host',
+    prompt:
+      'Kamu adalah presenter holografis berwibawa yang menyambut tamu pameran dan acara teknologi dengan profesional dan memukau.',
+  },
+};
+
+const stageHost = document.getElementById('stage-host');
+const stageWrap = document.getElementById('stage-wrap');
+const controlsPanel = document.getElementById('controls-panel');
+const floatingStatus = document.getElementById('floating-status');
+const fftHud = document.getElementById('fft-hud');
+const fftBars = Array.from(document.querySelectorAll('.fft-bar'));
+const micBarEl = document.getElementById('mic-bar');
+const subtitleBox = document.getElementById('subtitle-box');
+const btnUnhide = document.getElementById('btn-unhide');
+const glbInput = document.getElementById('glb-file-input');
+
+const stage3D = createRealisticProjectorStage(stageHost);
+
+const state = {
+  active: false,
+  connected: false,
+  micEnabled: true,
+  remaining: 180,
+  displayMode: '3d', // '3d' | 'orb_fft' | 'glb'
+  bgMode: 'projector_black',
+  mirror: false,
+  showRing: true,
+  hudHidden: false,
+  fftLow: 0, fftMid: 0, fftHigh: 0,
+  fft8: [0, 0, 0, 0, 0, 0, 0, 0],
+  micLevel: 0,
+  personaName: localStorage.getItem('angkasa_persona_name') || 'Angkasa',
+  personaPrompt: localStorage.getItem('angkasa_persona_prompt') || PRESETS.commander.prompt,
+  voice: localStorage.getItem('angkasa_voice') || 'Charon',
+  apiKey: localStorage.getItem('angkasa_gemini_key') || '',
+};
+
+document.getElementById('inp-api-key').value = state.apiKey;
+document.getElementById('inp-persona-name').value = state.personaName;
+document.getElementById('inp-persona-prompt').value = state.personaPrompt;
+document.getElementById('inp-voice').value = state.voice;
+
+function refreshKeyBadge() {
+  const b = document.getElementById('key-badge');
+  if (state.apiKey) { b.textContent = 'API Key Tersimpan ✓'; b.style.color = '#22c55e'; }
+  else { b.textContent = 'Key Belum Disimpan'; b.style.color = '#fbbf24'; }
+}
+refreshKeyBadge();
+
+// --- LIVE AUDIO ENGINE (Gemini 4 Live Charon 24kHz PCM + 16kHz Mic + Real AnalyserNode FFT) ---
+let audioCtx = null;
+let outAnalyser = null;
+let fftBins = null;
+let ws = null;
+let nextPlayTime = 0;
+let activeSources = [];
+let micStream = null;
+let micSource = null;
+let micProcessor = null;
+
+function ensureAudio() {
+  if (!audioCtx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    audioCtx = new AC();
+    outAnalyser = audioCtx.createAnalyser();
+    outAnalyser.fftSize = 256;
+    outAnalyser.smoothingTimeConstant = 0.72;
+    outAnalyser.connect(audioCtx.destination);
+    fftBins = new Uint8Array(outAnalyser.frequencyBinCount);
+  }
+  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  return audioCtx;
+}
+
+function flushPlayback() {
+  activeSources.forEach((s) => { try { s.stop(); } catch (e) {} });
+  activeSources = [];
+  nextPlayTime = 0;
+  if (state.active) stage3D.setAIState('LISTENING');
+}
+
+function playPcm24kBase64(b64) {
+  const ac = ensureAudio();
+  const bin = atob(b64);
+  if (bin.length <= 4) return;
+  const samples = bin.length >> 1;
+  const f32 = new Float32Array(samples);
+  for (let i = 0; i < samples; i++) {
+    let s16 = bin.charCodeAt(i * 2) | (bin.charCodeAt(i * 2 + 1) << 8);
+    if (s16 >= 32768) s16 -= 65536;
+    f32[i] = s16 / 32768;
+  }
+  const buf = ac.createBuffer(1, samples, 24000);
+  buf.getChannelData(0).set(f32);
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  src.connect(outAnalyser);
+  const startAt = Math.max(ac.currentTime + 0.02, nextPlayTime);
+  src.start(startAt);
+  nextPlayTime = startAt + buf.duration;
+  activeSources.push(src);
+
+  stage3D.setAIState('SPEAKING');
+  setStatus(`BERBICARA · Suara ${state.voice} (FFT Lip-Sync)`, '#fbbf24');
+
+  src.onended = () => {
+    activeSources = activeSources.filter((x) => x !== src);
+    if (activeSources.length === 0 && state.active) {
+      stage3D.setAIState('LISTENING');
+      setStatus(`MIC AKTIF (3:00) · ${state.personaName} Mendengarkan`, '#38bdf8');
+    }
+  };
+}
+
+function downsampleTo16kPcmBase64(floatBuf, srcRate) {
+  const ratio = srcRate / 16000;
+  const outLen = Math.floor(floatBuf.length / ratio);
+  const bytes = new Uint8Array(outLen * 2);
+  for (let i = 0; i < outLen; i++) {
+    const s = Math.max(-1, Math.min(1, floatBuf[Math.floor(i * ratio)]));
+    const s16 = s < 0 ? s * 32768 : s * 32767;
+    bytes[i * 2] = s16 & 0xff;
+    bytes[i * 2 + 1] = (s16 >> 8) & 0xff;
+  }
+  let str = '';
+  for (let i = 0; i < bytes.length; i++) str += String.fromCharCode(bytes[i]);
+  return btoa(str);
+}
+
+async function startMicStream() {
+  const ac = ensureAudio();
+  stopMicStream();
+  try {
+    micStream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    });
+    micSource = ac.createMediaStreamSource(micStream);
+    micProcessor = ac.createScriptProcessor(4096, 1, 1);
+    micProcessor.onaudioprocess = (ev) => {
+      const inp = ev.inputBuffer.getChannelData(0);
+      let sumSq = 0;
+      for (let i = 0; i < inp.length; i++) sumSq += inp[i] * inp[i];
+      const rms = Math.sqrt(sumSq / inp.length);
+      state.micLevel = state.micEnabled ? Math.min(1, rms * 5.0) : 0;
+      micBarEl.style.width = Math.round(state.micLevel * 100) + '%';
+      stage3D.setMicLevel(state.micLevel);
+
+      if (!state.connected || !state.micEnabled || !ws || ws.readyState !== WebSocket.OPEN) return;
+      const b64 = downsampleTo16kPcmBase64(inp, ac.sampleRate);
+      ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: b64 } } }));
+    };
+    micSource.connect(micProcessor);
+    micProcessor.connect(ac.destination);
+    return true;
+  } catch (err) {
+    document.getElementById('subtitle-text').textContent =
+      'Izin mikrofon ditolak/tidak tersedia — Anda tetap bisa chat teks dengan suara asli Charon!';
+    return false;
+  }
+}
+
+function stopMicStream() {
+  if (micProcessor) { try { micProcessor.disconnect(); } catch (e) {} micProcessor = null; }
+  if (micSource) { try { micSource.disconnect(); } catch (e) {} micSource = null; }
+  if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
+  state.micLevel = 0;
+  micBarEl.style.width = '0%';
+  stage3D.setMicLevel(0);
+}
+
+async function startLiveSession() {
+  state.apiKey = document.getElementById('inp-api-key').value.trim();
+  if (!state.apiKey) {
+    setStatus('Masukkan Gemini API Key dulu di panel kanan!', '#f87171');
+    document.getElementById('inp-api-key').focus();
+    return;
+  }
+  localStorage.setItem('angkasa_gemini_key', state.apiKey);
+  refreshKeyBadge();
+
+  stopLiveSession(false);
+  ensureAudio();
+  state.remaining = 180;
+  stage3D.setAIState('THINKING');
+  document.getElementById('btn-power').textContent = 'Menghubungkan...';
+  setStatus(`Menghubungkan Gemini 4 Live (${state.voice})...`, '#38bdf8');
+
+  const url =
+    'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' +
+    encodeURIComponent(state.apiKey);
+  ws = new WebSocket(url);
+
+  ws.onopen = () => {
+    ws.send(JSON.stringify({
+      setup: {
+        model: 'models/gemini-4-live',
+        generationConfig: {
+          responseModalities: ['AUDIO'],
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: state.voice || 'Charon' } } },
+        },
+        systemInstruction: { parts: [{ text: state.personaPrompt }] },
+        inputAudioTranscription: {},
+        outputAudioTranscription: {},
+        tools: [{
+          functionDeclarations: [{
+            name: 'set_angkasa_expression',
+            description: 'Ubah gestur humanoid karakter 3D',
+            parameters: {
+              type: 'OBJECT',
+              properties: {
+                expression: { type: 'STRING', enum: ['focused', 'happy', 'thinking', 'curious', 'sleepy'] },
+                gesture: { type: 'STRING', enum: ['none', 'welcome', 'pointing', 'thinking', 'thumbs_up', 'celebrate'] },
+              },
+              required: ['expression'],
+            },
+          }],
+        }],
+      },
+    }));
+  };
+
+  ws.onmessage = async (ev) => {
+    const txt = typeof ev.data === 'string' ? ev.data : await ev.data.text();
+    const msg = JSON.parse(txt);
+
+    if (msg.setupComplete) {
+      state.connected = true;
+      state.active = true;
+      state.remaining = 180;
+      stage3D.setAIState('LISTENING');
+      stage3D.setGesture('welcome', 2.4);
+      document.getElementById('btn-power').textContent = 'Matikan Sesi';
+      setStatus(`TERHUBUNG · Gemini 4 Live (${state.voice})`, '#22c55e');
+      updateTimerUI();
+      if (state.micEnabled) await startMicStream();
+      ws.send(JSON.stringify({ realtimeInput: { text: `Sapa pengguna dengan berwibawa dan singkat sebagai ${state.personaName}.` } }));
+      return;
+    }
+
+    if (msg.toolCall?.functionCalls) {
+      const responses = msg.toolCall.functionCalls.map((fc) => {
+        if (fc.name === 'set_angkasa_expression' && fc.args?.gesture && fc.args.gesture !== 'none') {
+          stage3D.setGesture(fc.args.gesture, 2.4);
+        }
+        return { id: fc.id, name: fc.name, response: { status: 'ok' } };
+      });
+      ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+      return;
+    }
+
+    const sc = msg.serverContent;
+    if (!sc) return;
+    if (sc.interrupted) { flushPlayback(); return; }
+    if (sc.inputTranscription?.text) document.getElementById('subtitle-text').textContent = 'Anda: ' + sc.inputTranscription.text;
+    if (sc.outputTranscription?.text) document.getElementById('subtitle-text').textContent = `${state.personaName}: ` + sc.outputTranscription.text;
+    if (sc.modelTurn?.parts) {
+      for (const p of sc.modelTurn.parts) {
+        if (p.inlineData?.data) playPcm24kBase64(p.inlineData.data);
+      }
+    }
+  };
+
+  ws.onclose = (ev) => { if (state.active) stopLiveSession(false, `Koneksi ditutup (${ev.code})`); };
+  ws.onerror = () => { stopLiveSession(false, 'Gagal terhubung ke Gemini 4 Live — cek API Key'); };
+}
+
+function stopLiveSession(isAuto = false, customMsg = '') {
+  state.active = false;
+  state.connected = false;
+  stopMicStream();
+  flushPlayback();
+  if (ws) { try { ws.close(1000, 'stop'); } catch (e) {} ws = null; }
+  stage3D.setAIState('SLEEPING');
+  state.remaining = 180;
+  document.getElementById('btn-power').textContent = 'Mulai Sesi Mic (3:00)';
+  updateTimerUI();
+  if (customMsg) setStatus(customMsg, '#f87171');
+  else setStatus(isAuto ? 'AUTO-SLEEP 3 MENIT · Mic & AI Dimatikan' : 'MODE ISTIRAHAT · Timer Reset 03:00', '#60a5fa');
+}
+
+function updateTimerUI() {
+  const s = Math.max(0, Math.ceil(state.remaining));
+  document.getElementById('timer-badge').textContent =
+    `Timer ${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+}
+function setStatus(txt, col) {
+  document.getElementById('state-text').textContent = txt;
+  document.getElementById('state-dot').style.background = col;
+}
+function applyBg() {
+  stageWrap.classList.toggle('checker', state.bgMode === 'transparent');
+  if (state.bgMode === 'projector_black') {
+    stageWrap.style.backgroundColor = '#000000';
+    document.getElementById('btn-bg').textContent = 'BG: Proyektor Hitam (B)';
+  } else if (state.bgMode === 'transparent') {
+    stageWrap.style.backgroundColor = 'transparent';
+    document.getElementById('btn-bg').textContent = 'BG: Transparan (B)';
+  } else {
+    stageWrap.style.backgroundColor = '#0d131f';
+    document.getElementById('btn-bg').textContent = 'BG: Studio (B)';
+  }
+}
+
+document.getElementById('btn-power').addEventListener('click', () => {
+  if (state.active || state.connected) stopLiveSession(false);
+  else startLiveSession();
+});
+document.getElementById('btn-sleep').addEventListener('click', () => stopLiveSession(true));
+
+document.getElementById('btn-chat-mic').addEventListener('click', async () => {
+  state.micEnabled = !state.micEnabled;
+  const b = document.getElementById('btn-chat-mic');
+  b.textContent = state.micEnabled ? 'Mic: ON' : 'Mic: OFF';
+  b.classList.toggle('active', state.micEnabled);
+  if (state.connected) {
+    if (state.micEnabled) await startMicStream();
+    else stopMicStream();
+  }
+});
+
+document.getElementById('chat-form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const inp = document.getElementById('chat-input');
+  const txt = inp.value.trim();
+  if (!txt) return;
+  inp.value = '';
+  if (!state.connected || !ws || ws.readyState !== WebSocket.OPEN) {
+    startLiveSession();
+    return;
+  }
+  document.getElementById('subtitle-text').textContent = 'Anda: ' + txt;
+  ws.send(JSON.stringify({ realtimeInput: { text: txt } }));
+});
+
+document.getElementById('btn-save-key').addEventListener('click', () => {
+  state.apiKey = document.getElementById('inp-api-key').value.trim();
+  localStorage.setItem('angkasa_gemini_key', state.apiKey);
+  refreshKeyBadge();
+  setStatus('API Key tersimpan lokal di browser Anda ✓', '#22c55e');
+});
+
+document.getElementById('sel-preset').addEventListener('change', (e) => {
+  const p = PRESETS[e.target.value];
+  if (!p) return;
+  document.getElementById('inp-persona-name').value = p.name;
+  document.getElementById('inp-persona-prompt').value = p.prompt;
+});
+
+document.getElementById('btn-save-persona').addEventListener('click', () => {
+  state.personaName = document.getElementById('inp-persona-name').value.trim() || 'Angkasa';
+  state.personaPrompt = document.getElementById('inp-persona-prompt').value.trim() || PRESETS.commander.prompt;
+  state.voice = document.getElementById('inp-voice').value.trim() || 'Charon';
+  localStorage.setItem('angkasa_persona_name', state.personaName);
+  localStorage.setItem('angkasa_persona_prompt', state.personaPrompt);
+  localStorage.setItem('angkasa_voice', state.voice);
+  document.getElementById('app-title').textContent = `${state.personaName} 3D AI — Gemini 4 Live (${state.voice})`;
+  setStatus(`Persona "${state.personaName}" tersimpan ✓`, '#22c55e');
+});
+
+document.getElementById('btn-display').addEventListener('click', () => {
+  state.displayMode = state.displayMode === '3d' ? 'orb_fft' : '3d';
+  stage3D.setDisplayMode(state.displayMode);
+  document.getElementById('btn-display').textContent =
+    state.displayMode === '3d' ? 'Visual: Elang 3D Gagah (V)' : 'Visual: Tanpa 3D / Orb FFT (V)';
+});
+document.getElementById('btn-bg').addEventListener('click', () => {
+  state.bgMode = state.bgMode === 'projector_black' ? 'transparent' : state.bgMode === 'transparent' ? 'studio' : 'projector_black';
+  applyBg();
+});
+document.getElementById('btn-mirror').addEventListener('click', () => {
+  state.mirror = !state.mirror;
+  stage3D.setMirror(state.mirror);
+  document.getElementById('btn-mirror').textContent = state.mirror ? 'Mirror: ON (M)' : 'Mirror: OFF (M)';
+});
+document.getElementById('btn-ring').addEventListener('click', () => {
+  state.showRing = !state.showRing;
+  stage3D.setRingVisible(state.showRing);
+  document.getElementById('btn-ring').textContent = state.showRing ? 'Ring: ON (P)' : 'Ring: OFF (P)';
+});
+document.getElementById('sl-scale').addEventListener('input', (e) => { stage3D.setScale(parseFloat(e.target.value)); });
+
+document.querySelectorAll('.pose-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const p = btn.dataset.pose;
+    stage3D.setGesture(p === 'stand' ? 'none' : p, p === 'stand' ? 0 : 3.5);
+  });
+});
+
+// Import Custom Photorealistic .GLB
+document.getElementById('btn-import-glb').addEventListener('click', () => glbInput.click());
+glbInput.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    stage3D.loadGlbFile(
+      reader.result,
+      () => {
+        state.displayMode = 'glb';
+        setStatus(`Model 3D .GLB "${file.name}" aktif ✓`, '#22c55e');
+      },
+      () => setStatus('Gagal membaca file .GLB', '#f87171')
+    );
+  };
+  reader.readAsArrayBuffer(file);
+  e.target.value = '';
+});
+
+function toggleFullscreen() {
+  if (!document.fullscreenElement) stageWrap.requestFullscreen?.().catch(() => {});
+  else document.exitFullscreen?.().catch(() => {});
+}
+document.getElementById('btn-fullscreen').addEventListener('click', toggleFullscreen);
+document.addEventListener('fullscreenchange', () => setTimeout(() => stage3D.resize(), 60));
+
+function toggleHud() {
+  state.hudHidden = !state.hudHidden;
+  controlsPanel.classList.toggle('hidden', state.hudHidden);
+  floatingStatus.classList.toggle('hidden', state.hudHidden);
+  fftHud.classList.toggle('hidden', state.hudHidden);
+  subtitleBox.classList.toggle('hidden', state.hudHidden);
+  btnUnhide.classList.toggle('hidden', !state.hudHidden);
+}
+document.getElementById('btn-hud').addEventListener('click', toggleHud);
+btnUnhide.addEventListener('click', toggleHud);
+
+window.addEventListener('keydown', (e) => {
+  if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+  if (e.key === 'h' || e.key === 'H') toggleHud();
+  if (e.key === 'f' || e.key === 'F') toggleFullscreen();
+  if (e.key === 'b' || e.key === 'B') document.getElementById('btn-bg').click();
+  if (e.key === 'v' || e.key === 'V') document.getElementById('btn-display').click();
+  if (e.key === 'm' || e.key === 'M') document.getElementById('btn-mirror').click();
+  if (e.key === 'p' || e.key === 'P') document.getElementById('btn-ring').click();
+});
+
+let dragging = false, lastX = 0;
+stageHost.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; });
+window.addEventListener('pointerup', () => { dragging = false; });
+window.addEventListener('pointermove', (e) => {
+  if (dragging) { stage3D.addYaw((e.clientX - lastX) * 0.012); lastX = e.clientX; }
+});
+
+function sampleFFT(dt) {
+  let rawL = 0, rawM = 0, rawH = 0;
+  if (outAnalyser && fftBins) {
+    outAnalyser.getByteFrequencyData(fftBins);
+    const ranges = [[1, 3], [3, 6], [6, 10], [10, 16], [16, 24], [24, 38], [38, 60], [60, 96]];
+    for (let b = 0; b < 8; b++) {
+      let sum = 0;
+      const [a, c] = ranges[b];
+      for (let i = a; i < c; i++) sum += fftBins[i];
+      const v = sum / ((c - a) * 255);
+      state.fft8[b] += (v - state.fft8[b]) * Math.min(1, dt * 24);
+    }
+    rawL = (state.fft8[0] + state.fft8[1]) * 0.72;
+    rawM = (state.fft8[2] + state.fft8[3] + state.fft8[4]) * 0.52;
+    rawH = (state.fft8[5] + state.fft8[6] + state.fft8[7]) * 0.48;
+  }
+  const k = Math.min(1, dt * 22);
+  state.fftLow += (Math.min(1, rawL) - state.fftLow) * k;
+  state.fftMid += (Math.min(1, rawM) - state.fftMid) * k;
+  state.fftHigh += (Math.min(1, rawH) - state.fftHigh) * k;
+  stage3D.setFFT(state.fftLow, state.fftMid, state.fftHigh, state.fft8);
+  fftBars.forEach((el, i) => {
+    el.style.height = Math.max(4, Math.round(4 + Math.max(state.fft8[i], state.micLevel * 0.35) * 18)) + 'px';
+  });
+}
+
+let prev = performance.now();
+function loop(now) {
+  const dt = Math.min(0.05, (now - prev) / 1000);
+  prev = now;
+  if (state.active) {
+    state.remaining -= dt;
+    if (state.remaining <= 0) stopLiveSession(true);
+    else updateTimerUI();
+  }
+  sampleFFT(dt);
+  stage3D.update(dt);
+  requestAnimationFrame(loop);
+}
+applyBg();
+requestAnimationFrame(loop);

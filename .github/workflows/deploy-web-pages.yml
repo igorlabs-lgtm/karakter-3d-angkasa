@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
     paths:
-      - 'public/projector/**'
+      - 'projector/**'
       - 'src/**'
       - 'index.html'
       - 'vite.config.js'

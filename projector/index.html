@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ANGKASA 3D AI — Realistic Eagle Commander (Gemini 4 Live Charon)</title>
+  <style>
+    :root {
+      --bg: #080b12;
+      --card: #101623;
+      --border: #233048;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --primary: #22c55e;
+      --primary-fg: #052e16;
+      --accent: #38bdf8;
+      --warn: #fbbf24;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 14px;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+    }
+    .wrap { max-width: 1100px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+    .header {
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+      gap: 10px; padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    }
+    .title { margin: 0; font-size: 16px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+    .sub { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+    .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); display: inline-block; }
+    .row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+    .pill {
+      padding: 5px 11px; border-radius: 999px; font-size: 12px; font-family: ui-monospace, monospace;
+      background: var(--card); border: 1px solid var(--border); font-weight: 600;
+    }
+    button {
+      padding: 7px 12px; border-radius: 9px; font-size: 12px; font-weight: 600;
+      border: 1px solid var(--border); background: #1a2436; color: var(--text); cursor: pointer;
+    }
+    button:hover { background: #25334d; }
+    button.primary { background: var(--primary); color: var(--primary-fg); border-color: transparent; }
+    button.active { background: var(--accent); color: #082f49; border-color: transparent; }
+    input, select, textarea {
+      background: #0b111e; color: var(--text); border: 1px solid var(--border);
+      border-radius: 8px; padding: 7px 10px; font-size: 12px; font-family: inherit;
+    }
+    #stage-wrap {
+      position: relative; height: 480px; border-radius: 16px; overflow: hidden;
+      border: 1px solid var(--border); background: #000000;
+    }
+    #stage-host { width: 100%; height: 100%; cursor: grab; }
+    #stage-host:active { cursor: grabbing; }
+    #stage-wrap.checker {
+      background-color: transparent;
+      background-image:
+        linear-gradient(45deg, rgba(255,255,255,0.08) 25%, transparent 25%),
+        linear-gradient(-45deg, rgba(255,255,255,0.08) 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, rgba(255,255,255,0.08) 75%),
+        linear-gradient(-45deg, transparent 75%, rgba(255,255,255,0.08) 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0px;
+    }
+    #stage-wrap:fullscreen { width: 100vw; height: 100vh; border-radius: 0; border: none; }
+    .float-status {
+      position: absolute; top: 12px; left: 12px; display: flex; align-items: center; gap: 8px;
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: rgba(0,0,0,0.72); border: 1px solid rgba(255,255,255,0.14); backdrop-filter: blur(8px);
+    }
+    .fft-hud {
+      position: absolute; top: 12px; right: 12px; display: flex; align-items: flex-end; gap: 3px;
+      height: 30px; padding: 6px 10px; border-radius: 999px;
+      background: rgba(0,0,0,0.72); border: 1px solid rgba(255,255,255,0.14);
+    }
+    .fft-bar { width: 4px; height: 4px; border-radius: 3px; background: var(--accent); transition: height 50ms; }
+    .subtitle {
+      position: absolute; bottom: 14px; left: 18px; right: 18px; text-align: center; pointer-events: none;
+    }
+    .subtitle span {
+      display: inline-block; padding: 7px 14px; border-radius: 10px; font-size: 13px;
+      background: rgba(0,0,0,0.78); border: 1px solid rgba(255,255,255,0.12);
+    }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+    .card {
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px;
+      padding: 14px; display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-title { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+    .meter-track { width: 72px; height: 8px; border-radius: 999px; background: #090d16; border: 1px solid var(--border); overflow: hidden; }
+    .meter-fill { height: 100%; width: 0%; background: var(--primary); transition: width 60ms; }
+    .hidden { display: none !important; }
+    #btn-unhide { position: absolute; top: 12px; right: 12px; opacity: .45; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="header">
+      <div>
+        <h1 class="title"><span class="dot"></span><span id="app-title">ANGKASA 3D AI — Realistic Eagle Commander (Charon)</span></h1>
+        <p class="sub">Three.js 3D PBR Sinematik · Suara Asli Charon (24 kHz) · Mic 16 kHz · FFT Lip-Sync · Orb FFT · Import .GLB · Auto-Sleep 3:00</p>
+      </div>
+      <div class="row">
+        <span id="timer-badge" class="pill">Timer 03:00</span>
+        <input id="glb-file-input" type="file" accept=".glb,.gltf" hidden />
+        <button id="btn-import-glb" type="button">Import .GLB</button>
+        <button id="btn-fullscreen" class="primary" type="button">Fullscreen (F)</button>
+        <button id="btn-hud" type="button">Sembunyikan HUD (H)</button>
+      </div>
+    </div>
+
+    <div id="stage-wrap">
+      <div id="stage-host"></div>
+      <div id="floating-status" class="float-status">
+        <span id="state-dot" class="dot" style="background:#38bdf8;"></span>
+        <span id="state-text">SIAP · Masukkan API Key lalu klik "Mulai Sesi Mic (3:00)"</span>
+      </div>
+      <div id="fft-hud" class="fft-hud">
+        <span style="font-size:10px;color:#cbd5e1;margin-right:4px;align-self:center;font-family:monospace;">FFT</span>
+        <span class="fft-bar"></span><span class="fft-bar"></span><span class="fft-bar"></span><span class="fft-bar"></span>
+        <span class="fft-bar"></span><span class="fft-bar"></span><span class="fft-bar"></span><span class="fft-bar"></span>
+      </div>
+      <div id="subtitle-box" class="subtitle">
+        <span id="subtitle-text">Drag kiri/kanan untuk putar 3D 360° · Masukkan Gemini API Key lalu klik "Mulai Sesi Mic (3:00)" untuk suara asli Charon!</span>
+      </div>
+      <button id="btn-unhide" class="hidden" type="button">HUD (H)</button>
+    </div>
+
+    <div id="controls-panel" class="grid">
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <span class="card-title">Sesi Gemini 4 Live (Charon) · 3 Menit</span>
+          <div class="row" style="gap:6px;">
+            <span style="font-size:11px;color:var(--muted);">Mic</span>
+            <div class="meter-track"><div id="mic-bar" class="meter-fill"></div></div>
+          </div>
+        </div>
+
+        <div class="row">
+          <button id="btn-power" class="primary" type="button">Mulai Sesi Mic (3:00)</button>
+          <button id="btn-sleep" type="button">Matikan (Sleep)</button>
+          <button id="btn-display" type="button">Visual: Elang 3D Gagah (V)</button>
+        </div>
+
+        <form id="chat-form" class="row" style="flex-wrap:nowrap;">
+          <button id="btn-chat-mic" type="button" class="active">Mic: ON</button>
+          <input id="chat-input" type="text" style="flex:1;min-width:0;" placeholder="Ketik pesan ke Charon atau bicara langsung lewat Mic..." />
+          <button type="submit" class="primary">Kirim</button>
+        </form>
+
+        <div class="row">
+          <button id="btn-bg" type="button">BG: Proyektor Hitam (B)</button>
+          <button id="btn-mirror" type="button">Mirror: OFF (M)</button>
+          <button id="btn-ring" type="button">Ring: ON (P)</button>
+          <label class="row" style="font-size:11px;color:var(--muted);gap:6px;">
+            Skala <input id="sl-scale" type="range" min="0.65" max="1.45" step="0.05" value="1.0" style="width:76px;padding:0;" />
+          </label>
+        </div>
+
+        <div class="row">
+          <button data-pose="welcome" class="pose-btn" type="button">Welcome</button>
+          <button data-pose="pointing" class="pose-btn" type="button">Pointing</button>
+          <button data-pose="thinking" class="pose-btn" type="button">Thinking</button>
+          <button data-pose="thumbs_up" class="pose-btn" type="button">Ready</button>
+          <button data-pose="stand" class="pose-btn" type="button">Sikap Siaga</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <span class="card-title">API Key &amp; Data Persona (Tersimpan di Browser)</span>
+          <span id="key-badge" style="font-size:11px;color:var(--warn);">Key Belum Disimpan</span>
+        </div>
+
+        <div class="row" style="flex-wrap:nowrap;">
+          <input id="inp-api-key" type="password" style="flex:1;min-width:0;" placeholder="Tempel Gemini API Key (AQ.xxx / AIza...)..." />
+          <button id="btn-save-key" class="primary" type="button">Simpan Key</button>
+        </div>
+
+        <div class="row">
+          <select id="sel-preset" style="flex:1;">
+            <option value="commander">Preset: Komandan Elang Berwibawa</option>
+            <option value="assistant">Preset: Asisten Profesional</option>
+            <option value="presenter">Preset: Presenter Acara Teknologi</option>
+          </select>
+          <input id="inp-persona-name" type="text" value="Angkasa" style="width:125px;" placeholder="Nama Persona" />
+          <input id="inp-voice" type="text" value="Charon" style="width:90px;" title="Suara Gemini 4 Live" />
+        </div>
+
+        <textarea id="inp-persona-prompt" rows="3" placeholder="Data Persona / System Prompt..."></textarea>
+
+        <div class="row" style="justify-content:flex-end;">
+          <button id="btn-save-persona" type="button">Simpan Data Persona</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script type="module" src="/src/projector/projectorApp.js"></script>
+</body>
+</html>
