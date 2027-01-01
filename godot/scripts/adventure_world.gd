@@ -17,6 +17,7 @@ const ARENA_RADIUS := 27.0
 func _ready() -> void:
 	_build_ground()
 	_build_flora()
+	_build_details()
 	_build_ruins()
 	_build_crystal()
 	_build_camp()
@@ -92,6 +93,66 @@ func _build_flora() -> void:
 		rock.radius = 0.6
 		rock.height = 0.9
 		_put(rock, _mat(Color(0.42, 0.42, 0.4)), Vector3(cos(a) * r, 0.2, sin(a) * r), Vector3(1, 0.7, 1.2))
+
+func _build_details() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 21
+	var grass_mat := _mat(Color(0.3, 0.5, 0.24), 0.9)
+	var grass_mat2 := _mat(Color(0.36, 0.56, 0.28), 0.9)
+	for i in 140:
+		var a := rng.randf() * TAU
+		var r := 3.0 + rng.randf() * 23.0
+		var p := Vector3(cos(a) * r, 0, sin(a) * r)
+		if p.distance_to(cage_pos) < 4 or p.distance_to(crystal_pos) < 3:
+			continue
+		var blade := CylinderMesh.new()
+		blade.top_radius = 0.0
+		blade.bottom_radius = 0.12
+		blade.height = 0.5
+		var mi := _put(blade, grass_mat if i % 2 else grass_mat2, p + Vector3(0, 0.22, 0), Vector3(1, 0.7 + rng.randf() * 0.8, 1), Vector3(0, rng.randf() * 360, rng.randf_range(-12, 12)))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var flower_colors := [Color(0.95, 0.5, 0.6), Color(0.98, 0.85, 0.3), Color(0.7, 0.5, 0.95), Color(0.95, 0.95, 0.95)]
+	for i in 46:
+		var a := rng.randf() * TAU
+		var r := 5.0 + rng.randf() * 20.0
+		var p := Vector3(cos(a) * r, 0, sin(a) * r)
+		if p.distance_to(cage_pos) < 4:
+			continue
+		var stem := CylinderMesh.new()
+		stem.top_radius = 0.02
+		stem.bottom_radius = 0.03
+		stem.height = 0.4
+		_put(stem, _mat(Color(0.25, 0.45, 0.2)), p + Vector3(0, 0.2, 0))
+		var bloom := SphereMesh.new()
+		bloom.radius = 0.12
+		bloom.height = 0.2
+		var fm := _put(bloom, _mat(flower_colors[i % flower_colors.size()], 0.6), p + Vector3(0, 0.45, 0))
+		fm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var pond_pos := Vector3(-9, 0, -12)
+	var pond := CylinderMesh.new()
+	pond.top_radius = 3.2
+	pond.bottom_radius = 3.6
+	pond.height = 0.2
+	_put(pond, _mat(Color(0.2, 0.5, 0.6), 0.1, Color(0.15, 0.5, 0.6), 0.5), pond_pos + Vector3(0, 0.02, 0))
+	var pond_light := OmniLight3D.new()
+	pond_light.light_color = Color(0.3, 0.7, 0.8)
+	pond_light.light_energy = 0.8
+	pond_light.omni_range = 6
+	pond_light.position = pond_pos + Vector3(0, 0.6, 0)
+	add_child(pond_light)
+	for i in 12:
+		var a := rng.randf() * TAU
+		var r := 10.0 + rng.randf() * 14.0
+		var p := Vector3(cos(a) * r, 0, sin(a) * r)
+		var stem := CylinderMesh.new()
+		stem.top_radius = 0.06
+		stem.bottom_radius = 0.08
+		stem.height = 0.3
+		_put(stem, _mat(Color(0.9, 0.88, 0.8)), p + Vector3(0, 0.15, 0))
+		var cap := SphereMesh.new()
+		cap.radius = 0.18
+		cap.height = 0.2
+		_put(cap, _mat(Color(0.85, 0.3, 0.25), 0.5, Color(0.8, 0.3, 0.2), 0.4), p + Vector3(0, 0.32, 0), Vector3(1, 0.6, 1))
 
 func _build_ruins() -> void:
 	for i in 6:

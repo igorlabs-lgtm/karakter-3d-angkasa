@@ -3,6 +3,7 @@ extends Node3D
 ## Shift lari, Space lompat / lompat-ganda glide, drag orbit, wheel zoom, 1/2/3 skill.
 
 signal skill_used(id: String)
+signal basic_attack()
 signal hp_changed(hp: float)
 
 const GLB_PATH := "res://assets/angkasa.glb"
@@ -14,12 +15,14 @@ const JUMP := 9.5
 var hp := 100.0
 var max_hp := 100.0
 var yaw := 0.0
-var pitch := -0.18
-var distance := 7.0
+var pitch := 1.02
+var distance := 15.0
 var facing := 0.0
 var _vel_y := 0.0
 var _jumps := 0
 var _dragging := false
+var _shake := 0.0
+var _basic_cd := 0.0
 var _cooldowns := {"gust": 0.0, "dive": 0.0, "screech": 0.0}
 var _cd_max := {"gust": 2.5, "dive": 4.0, "screech": 6.0}
 var _model: Node3D
@@ -92,6 +95,16 @@ func try_skill(id: String) -> bool:
 	skill_used.emit(id)
 	return true
 
+func try_basic() -> bool:
+	if _basic_cd > 0.0:
+		return false
+	_basic_cd = 0.55
+	basic_attack.emit()
+	return true
+
+func add_shake(amount: float) -> void:
+	_shake = minf(1.0, _shake + amount)
+
 func damage(amount: float) -> void:
 	hp = maxf(0.0, hp - amount)
 	hp_changed.emit(hp)
@@ -112,16 +125,18 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_LEFT, MOUSE_BUTTON_RIGHT:
 				_dragging = event.pressed
 			MOUSE_BUTTON_WHEEL_UP:
-				distance = clampf(distance - 0.5, 3.5, 12.0)
+				distance = clampf(distance - 1.2, 6.0, 30.0)
 			MOUSE_BUTTON_WHEEL_DOWN:
-				distance = clampf(distance + 0.5, 3.5, 12.0)
+				distance = clampf(distance + 1.2, 6.0, 30.0)
 	elif event is InputEventMouseMotion and _dragging:
 		yaw -= event.relative.x * 0.005
-		pitch = clampf(pitch - event.relative.y * 0.004, -0.7, 0.35)
+		pitch = clampf(pitch - event.relative.y * 0.004, 0.25, 1.35)
 
 func _physics_process(delta: float) -> void:
 	for k in _cooldowns:
 		_cooldowns[k] = maxf(0.0, _cooldowns[k] - delta)
+	_basic_cd = maxf(0.0, _basic_cd - delta)
+	_shake = maxf(0.0, _shake - delta * 2.2)
 
 	var input := Vector2.ZERO
 	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
@@ -212,7 +227,9 @@ func _animate(delta: float, on_ground: bool) -> void:
 func _update_camera() -> void:
 	if _camera == null:
 		return
-	var target := position + Vector3(0, 1.4, 0)
+	var target := position + Vector3(0, 1.2, 0)
 	var off := Vector3(sin(yaw) * cos(pitch), sin(pitch), cos(yaw) * cos(pitch)) * distance
+	if _shake > 0.0:
+		off += Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * _shake * 0.5
 	_camera.position = target + off
 	_camera.look_at(target, Vector3.UP)

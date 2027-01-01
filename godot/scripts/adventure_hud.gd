@@ -3,6 +3,7 @@ extends CanvasLayer
 ## panel AI (key + tombol bicara + teks + subtitle), dan layar akhir.
 
 signal skill_pressed(id: String)
+signal basic_pressed()
 signal ai_talk_pressed()
 signal ai_text_submitted(text: String)
 signal ai_key_saved(key: String)
@@ -27,11 +28,18 @@ var _end_title: Label
 var _end_body: Label
 var _skill_btns := {}
 var _skill_fills := {}
+var _minimap: Control
+var _mm_player := Vector3.ZERO
+var _mm_dots := []
+var _mm_cage := Vector3.ZERO
+var _mm_egg := Vector3.ZERO
+var _mm_rescue := 0
 
 func _ready() -> void:
 	layer = 10
 	_build_top_left()
 	_build_boss()
+	_build_minimap()
 	_build_bottom()
 	_build_card()
 	_build_ai_panel()
@@ -79,8 +87,8 @@ func _build_top_left() -> void:
 
 func _build_boss() -> void:
 	var m := MarginContainer.new()
-	m.set_anchors_preset(Control.PRESET_TOP_RIGHT)
-	m.add_theme_constant_override("margin_right", 16)
+	m.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
+	m.grow_horizontal = Control.GROW_DIRECTION_BOTH
 	m.add_theme_constant_override("margin_top", 16)
 	add_child(m)
 	_boss_wrap = VBoxContainer.new()
@@ -98,6 +106,46 @@ func _build_boss() -> void:
 	v.add_child(_boss_bar)
 	_boss_wrap.visible = false
 
+func _build_minimap() -> void:
+	var m := MarginContainer.new()
+	m.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	m.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	m.add_theme_constant_override("margin_right", 16)
+	m.add_theme_constant_override("margin_top", 16)
+	add_child(m)
+	var p := _panel()
+	m.add_child(p)
+	_minimap = Control.new()
+	_minimap.custom_minimum_size = Vector2(150, 150)
+	_minimap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_minimap.draw.connect(_draw_minimap)
+	p.add_child(_minimap)
+
+func update_minimap(player_pos: Vector3, dots: Array, cage: Vector3, egg: Vector3, rescue: int) -> void:
+	_mm_player = player_pos
+	_mm_dots = dots
+	_mm_cage = cage
+	_mm_egg = egg
+	_mm_rescue = rescue
+	if _minimap:
+		_minimap.queue_redraw()
+
+func _draw_minimap() -> void:
+	var c := _minimap.size / 2.0
+	var scale := (_minimap.size.x / 2.0 - 6.0) / 30.0
+	_minimap.draw_circle(c, _minimap.size.x / 2.0 - 2.0, Color(0.08, 0.14, 0.1, 0.9))
+	_minimap.draw_arc(c, _minimap.size.x / 2.0 - 3.0, 0, TAU, 48, Color(0.4, 0.7, 0.5, 0.7), 1.5)
+	var to2 := func(p: Vector3) -> Vector2: return c + Vector2(p.x, p.z) * scale
+	if _mm_rescue < 2:
+		_minimap.draw_circle(to2.call(_mm_cage), 4.0, Color(0.9, 0.8, 0.3))
+	if _mm_rescue < 2:
+		_minimap.draw_circle(to2.call(_mm_egg), 3.0, Color(0.95, 0.95, 0.8))
+	for d in _mm_dots:
+		var r := 4.5 if d.get("boss", false) else 3.0
+		_minimap.draw_circle(to2.call(d["pos"]), r, d["color"])
+	_minimap.draw_circle(to2.call(_mm_player), 4.0, Color(0.4, 1.0, 0.85))
+	_minimap.draw_circle(to2.call(_mm_player), 6.0, Color(0.4, 1.0, 0.85, 0.3))
+
 func _build_bottom() -> void:
 	var m := MarginContainer.new()
 	m.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
@@ -108,6 +156,11 @@ func _build_bottom() -> void:
 	var h := HBoxContainer.new()
 	h.add_theme_constant_override("separation", 10)
 	m.add_child(h)
+	var atk := Button.new()
+	atk.text = "F Serang"
+	atk.custom_minimum_size = Vector2(96, 44)
+	atk.pressed.connect(func(): basic_pressed.emit())
+	h.add_child(atk)
 	for id in ["gust", "dive", "screech"]:
 		var b := Button.new()
 		b.text = {"gust": "1 Hembusan", "dive": "2 Tukik", "screech": "3 Pekik"}[id]

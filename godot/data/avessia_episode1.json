@@ -6,7 +6,7 @@
   "stages": [
     {
       "id": "clear_poachers",
-      "objective": "Kalahkan 3 pemburu yang menjelajah sanctuary",
+      "objective": "Kalahkan 5 pemburu (2 pelempar jauh) yang menjelajah sanctuary",
       "card": {
         "title": "Tahukah kamu?",
         "body": "Kakatua adalah burung yang sangat cerdas dan bisa hidup puluhan tahun. Menangkap mereka dari alam liar membuat hutan kehilangan penyebar biji penting."
@@ -53,7 +53,7 @@
       }
     }
   ],
-  "poachers": 3,
+  "poachers": 5,
   "boss_hp": 220,
   "poacher_hp": 60,
   "player_hp": 100

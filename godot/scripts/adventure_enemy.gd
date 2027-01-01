@@ -6,6 +6,7 @@ signal died(enemy: Node)
 signal attacked_player(damage: float)
 
 var is_boss := false
+var ranged := false
 var hp := 60.0
 var max_hp := 60.0
 var speed := 3.4
@@ -24,9 +25,10 @@ var _body_mat: StandardMaterial3D
 var _root: Node3D
 var _player: Node3D
 
-func setup(player: Node3D, boss: bool, spawn: Vector3, cfg_hp: float) -> void:
+func setup(player: Node3D, boss: bool, spawn: Vector3, cfg_hp: float, is_ranged := false) -> void:
 	_player = player
 	is_boss = boss
+	ranged = is_ranged
 	_spawn = spawn
 	position = spawn
 	hp = cfg_hp
@@ -36,6 +38,11 @@ func setup(player: Node3D, boss: bool, spawn: Vector3, cfg_hp: float) -> void:
 		aggro = 16.0
 		attack_range = 2.6
 		attack_damage = 16.0
+	elif ranged:
+		speed = 2.8
+		aggro = 13.0
+		attack_range = 8.0
+		attack_damage = 7.0
 	_build()
 	_patrol_target = spawn
 
@@ -45,12 +52,19 @@ func _mat(c: Color) -> StandardMaterial3D:
 	m.roughness = 0.8
 	return m
 
+func _base_color() -> Color:
+	if is_boss:
+		return Color(0.35, 0.2, 0.16)
+	if ranged:
+		return Color(0.28, 0.4, 0.24)
+	return Color(0.4, 0.32, 0.22)
+
 func _build() -> void:
 	_root = Node3D.new()
 	add_child(_root)
 	var s := 1.6 if is_boss else 1.0
 	_root.scale = Vector3(s, s, s)
-	_body_mat = _mat(Color(0.35, 0.2, 0.16) if is_boss else Color(0.4, 0.32, 0.22))
+	_body_mat = _mat(_base_color())
 	var body := CylinderMesh.new()
 	body.top_radius = 0.4
 	body.bottom_radius = 0.5
@@ -98,6 +112,17 @@ func _build() -> void:
 	nmi.position = Vector3(0, 1.2, -0.5)
 	nmi.scale = Vector3(1, 1, 0.4)
 	_root.add_child(nmi)
+	if ranged:
+		var sling := CylinderMesh.new()
+		sling.top_radius = 0.05
+		sling.bottom_radius = 0.06
+		sling.height = 1.0
+		var smi := MeshInstance3D.new()
+		smi.mesh = sling
+		smi.material_override = _mat(Color(0.3, 0.22, 0.12))
+		smi.position = Vector3(0.55, 1.3, 0.3)
+		smi.rotation_degrees = Vector3(20, 0, -15)
+		_root.add_child(smi)
 
 func hit(dmg: float, stun: float) -> void:
 	if _dead:
@@ -127,7 +152,7 @@ func _physics_process(delta: float) -> void:
 		return
 	_atk_cd = maxf(0.0, _atk_cd - delta)
 	_flash = maxf(0.0, _flash - delta)
-	_body_mat.albedo_color = Color(1, 0.4, 0.4) if _flash > 0 else (Color(0.35, 0.2, 0.16) if is_boss else Color(0.4, 0.32, 0.22))
+	_body_mat.albedo_color = Color(1, 0.4, 0.4) if _flash > 0 else _base_color()
 	if _stun > 0.0:
 		_stun -= delta
 		_state = "stunned"
@@ -137,13 +162,24 @@ func _physics_process(delta: float) -> void:
 	var dist := to_player.length()
 	if dist < aggro:
 		_state = "chase"
-		if dist > attack_range:
-			position += to_player.normalized() * speed * delta
-			_face(to_player)
-		elif _atk_cd <= 0.0:
-			_atk_cd = 1.3
-			_state = "attack"
-			attacked_player.emit(attack_damage)
+		_face(to_player)
+		if ranged:
+			if dist > attack_range:
+				position += to_player.normalized() * speed * delta
+			elif dist < attack_range * 0.5:
+				position -= to_player.normalized() * speed * 0.7 * delta
+			elif _atk_cd <= 0.0:
+				_atk_cd = 1.6
+				_state = "attack"
+				var V := preload("res://scripts/adventure_vfx.gd")
+				V.projectile(get_parent(), position, _player.position, Color(0.85, 0.95, 0.35), 0.4, func(): attacked_player.emit(attack_damage))
+		else:
+			if dist > attack_range:
+				position += to_player.normalized() * speed * delta
+			elif _atk_cd <= 0.0:
+				_atk_cd = 1.3
+				_state = "attack"
+				attacked_player.emit(attack_damage)
 	else:
 		_state = "patrol"
 		_patrol_t -= delta
