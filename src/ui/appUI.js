@@ -220,9 +220,9 @@ function buildDesignTab(state) {
 
     <article class="panel-card">
       <p class="section-eyebrow">Section 11 · World Integration</p>
-      <h2 class="section-title">7 Wilayah Aeravia</h2>
+      <h2 class="section-title">7 Wilayah Avessia</h2>
       <div class="material-list">
-        ${CHARACTER_IDENTITY.aeraviaRegions
+        ${CHARACTER_IDENTITY.avessiaRegions
           .map(
             (reg, i) => `
           <div class="material-row" style="cursor:default;">
@@ -480,7 +480,7 @@ function buildAnimateTab(state) {
     { val: 1.5, label: '150% Stylized Bounce' },
   ];
   const speechLines = [
-    { label: 'Sapa', text: 'Halo! Aku Angkasa. Siap menjelajahi tujuh wilayah Aeravia bersamaku?' },
+    { label: 'Sapa', text: 'Halo! Aku Angkasa. Siap menjelajahi tujuh wilayah Avessia bersamaku?' },
     { label: 'Semangat', text: 'Ayo, sayapku sudah tidak sabar! Kita terbang ke Cloudspire Peaks hari ini.' },
     { label: 'Ragu', text: 'Hmm... kompas ini menunjukkan arah reruntuhan di Sunveil Dunes.' },
   ];
@@ -531,7 +531,7 @@ function buildAnimateTab(state) {
       <h3 class="subsection-title">Otak AI (Google AI Studio · Gemini)</h3>
       <p class="body-text">Tempel API key dari <strong>aistudio.google.com/apikey</strong>. Key hanya disimpan di browser ini (localStorage) dan tidak pernah ikut ke repo atau commit. Setelah terisi, Angkasa menyusun jawabannya sendiri lalu mengucapkannya dengan lip-sync paruh, gesture sayap per kata, dan ekspresi mata.</p>
       <div class="ai-row">
-        <input class="ai-input" id="gemini-key" type="password" maxlength="160" placeholder="AIza..." autocomplete="off" spellcheck="false" />
+        <input class="ai-input" id="gemini-key" type="password" maxlength="160" placeholder="Tempel API key AI Studio" autocomplete="off" spellcheck="false" />
         <button class="mini-btn" id="btn-gemini-save">Simpan Key</button>
         <button class="mini-btn" id="btn-gemini-clear">Hapus</button>
       </div>

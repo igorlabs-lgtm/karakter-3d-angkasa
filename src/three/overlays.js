@@ -252,7 +252,7 @@ export function createAbilityVfxSystem() {
   dashGroup.visible = false;
   group.add(dashGroup);
 
-  // 4. EXPLORER INSTINCT: Floating holographic Aeravia compass ring + beacon arrow
+  // 4. EXPLORER INSTINCT: Floating holographic Avessia compass ring + beacon arrow
   const instinctGroup = new THREE.Group();
   const compassRing = new THREE.Mesh(
     new THREE.TorusGeometry(1.12, 0.025, 8, 48),

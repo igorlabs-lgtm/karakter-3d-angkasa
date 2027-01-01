@@ -17,12 +17,12 @@ export const CHARACTER_IDENTITY = {
   camera: 'Third-Person Perspective',
   motto: 'ANGKASA – LITTLE WINGS, BIG ADVENTURES.',
   description:
-    'Angkasa adalah seekor burung elang muda yang ceria, pemberani, cerdas, aktif, dan penuh rasa ingin tahu. Dirancang sebagai sahabat petualangan yang ramah dan mudah dikenali di seluruh tujuh wilayah Aeravia.',
+    'Angkasa adalah seekor burung elang muda yang ceria, pemberani, cerdas, aktif, dan penuh rasa ingin tahu. Dirancang sebagai sahabat petualangan yang ramah dan mudah dikenali di seluruh tujuh wilayah Avessia.',
   visionNote:
     'Angkasa bukan elang yang menakutkan. Angkasa adalah sahabat petualangan yang selalu membawa semangat, rasa ingin tahu, keberanian, dan keceriaan.',
   traits: [
     { name: 'Friendly', id: 'Ramah & hangat kepada semua teman' },
-    { name: 'Curious', id: 'Rasa ingin tahu tinggi pada misteri Aeravia' },
+    { name: 'Curious', id: 'Rasa ingin tahu tinggi pada misteri Avessia' },
     { name: 'Brave', id: 'Berani menghadapi rintangan baru' },
     { name: 'Adventurous', id: 'Selalu siap menjelajahi 7 wilayah' },
     { name: 'Intelligent', id: 'Cerdas memecahkan teka-teki kuno' },
@@ -30,14 +30,14 @@ export const CHARACTER_IDENTITY = {
     { name: 'Helpful', id: 'Senang membantu teman & NPC' },
     { name: 'Optimistic', id: 'Membawa semangat positif dalam misi' },
   ],
-  aeraviaRegions: [
+  avessiaRegions: [
     { name: 'Emerald Canopy', theme: 'Hutan tropis purba & jembatan akar', costume: 'Jungle Guardian' },
     { name: 'Sunveil Dunes', theme: 'Gurun emas & reruntuhan kompas', costume: 'Desert Adventurer' },
     { name: 'Cloudspire Peaks', theme: 'Pulau melayang & arus angin', costume: 'Sky Pilot' },
     { name: 'Frostwing Glacier', theme: 'Puncak es & gua kristal', costume: 'Arctic Explorer' },
     { name: 'Tidecrest Archipelago', theme: 'Kepulauan biru & terumbu kuno', costume: 'Ocean Explorer' },
     { name: 'Dawncrest Citadel', theme: 'Kota langit & menara cahaya', costume: 'Golden Eagle' },
-    { name: 'Heart of Aeravia', theme: 'Sanctuary kuno penjaga dunia', costume: 'Ancient Guardian' },
+    { name: 'Heart of Avessia', theme: 'Sanctuary kuno penjaga dunia', costume: 'Ancient Guardian' },
   ],
 };
 
@@ -208,7 +208,7 @@ export const COSTUME_PRESETS = [
     id: 'classic',
     name: 'Classic Explorer',
     tag: 'Unlockable #1',
-    region: 'Aeravia Basecamp',
+    region: 'Avessia Basecamp',
     description: 'Gaya ekspedisi klasik dengan lencana kompas kuningan di dada.',
     colors: {
       hoodie: '#6E8F2E',
@@ -341,8 +341,8 @@ export const COSTUME_PRESETS = [
     id: 'ancient',
     name: 'Ancient Guardian',
     tag: 'Unlockable #8',
-    region: 'Heart of Aeravia',
-    description: 'Jubah penjaga kuno dengan amulet kristal rune Aeravia.',
+    region: 'Heart of Avessia',
+    description: 'Jubah penjaga kuno dengan amulet kristal rune Avessia.',
     colors: {
       hoodie: '#3D7A5A',
       hat: '#5A6B3C',
@@ -408,7 +408,7 @@ export const EXPRESSIONS = [
     id: 'thinking',
     name: 'Thinking',
     category: 'Official',
-    desc: 'Fokus menganalisis teka-teki & peta Aeravia.',
+    desc: 'Fokus menganalisis teka-teki & peta Avessia.',
     params: { browAngleL: -0.22, browAngleR: 0.08, browLiftL: 0.035, browLiftR: -0.01, lidTopL: 0.12, lidTopR: 0.0, lidBotL: 0.12, lidBotR: 0.08, beakOpen: 0.02, pupilScale: 0.96, headPitch: 0.06, headRoll: -0.09, badge: null },
   },
   {
@@ -516,7 +516,7 @@ export const ANIMATION_LIBRARY = [
   { id: 'celebrating', name: 'Celebrating', category: 'Personality', stateNode: 'idle', defaultExpr: 'victory', desc: 'Melompat kecil merayakan penemuan artefak.' },
   // Adventure & Flight
   { id: 'takeoff', name: 'Take Off', category: 'Adventure', stateNode: 'glide', defaultExpr: 'determined', desc: 'Tolakan kaki & kepakan lebar awal lepas landas.' },
-  { id: 'glide', name: 'Gliding', category: 'Adventure', stateNode: 'glide', defaultExpr: 'happy', desc: 'Melayang tenang di atas arus angin Aeravia.' },
+  { id: 'glide', name: 'Gliding', category: 'Adventure', stateNode: 'glide', defaultExpr: 'happy', desc: 'Melayang tenang di atas arus angin Avessia.' },
   { id: 'fly', name: 'Flying', category: 'Adventure', stateNode: 'fly', defaultExpr: 'determined', desc: 'Kepakan elang kuat dengan rentang sayap 2.8 HU.' },
   { id: 'dive', name: 'Dive', category: 'Adventure', stateNode: 'dive', defaultExpr: 'determined', desc: 'Menukik cepat aerodinamis dengan sayap merapat.' },
   { id: 'airBrake', name: 'Air Brake', category: 'Adventure', stateNode: 'landing', defaultExpr: 'surprised', desc: 'Membuka penuh sayap & ekor untuk mengerem udara.' },
@@ -581,7 +581,7 @@ export const SPECIAL_ABILITIES = [
     id: 'explorerInstinct',
     name: 'Explorer Instinct',
     subtitle: 'Kompas Naluri Penjelajah',
-    desc: 'Memproyeksikan cincin kompas Aeravia & penanda arah menuju objek penting dan rahasia terdekat.',
+    desc: 'Memproyeksikan cincin kompas Avessia & penanda arah menuju objek penting dan rahasia terdekat.',
     color: '#7EA832',
   },
 ];
@@ -696,7 +696,7 @@ export const PRODUCTION_PRIORITIES = [
   { step: 7, title: 'Flight animation', status: 'Prototype', note: 'Take Off, Gliding, Flying, Dive, Air Brake & Feather Dash.' },
   { step: 8, title: 'Gameplay integration', status: 'Next', note: 'Ekspor .glb ke Godot 4.x dengan CharacterBody3D & AnimationTree.' },
   { step: 9, title: 'Optimization', status: 'Next', note: 'Baking texture atlas & validasi LOD0/LOD1/LOD2 di perangkat Android.' },
-  { step: 10, title: 'Final quality review', status: 'Planned', note: 'Uji keterbacaan siluet di seluruh 7 wilayah Aeravia.' },
+  { step: 10, title: 'Final quality review', status: 'Planned', note: 'Uji keterbacaan siluet di seluruh 7 wilayah Avessia.' },
 ];
 
 export const SHEET_REGIONS = [

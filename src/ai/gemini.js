@@ -6,7 +6,9 @@
  */
 
 const KEY_STORE = 'angkasa.gemini.key';
-const MODEL = 'gemini-2.5-flash';
+// gemini-2.5-flash is closed to new API keys; the lite 3.5 model answers in ~0.5s, which is
+// what a talking character needs. Full gemini-3.5-flash spent 28-107s thinking per reply.
+const MODEL = 'gemini-3.5-flash-lite';
 
 const PERSONA = [
   'Kamu adalah Angkasa, anak elang penjelajah berusia 9 tahun dari "Guardians of the Lost World".',
@@ -76,7 +78,7 @@ export async function askAngkasa(question, { signal } = {}) {
   const body = {
     contents: [{ role: 'user', parts: [{ text: clean }] }],
     systemInstruction: { parts: [{ text: PERSONA }] },
-    generationConfig: { temperature: 0.95, maxOutputTokens: 160, thinkingConfig: { thinkingBudget: 0 } },
+    generationConfig: { temperature: 0.95, maxOutputTokens: 160, thinkingConfig: { thinkingLevel: 'low' } },
   };
 
   let res;
@@ -87,7 +89,8 @@ export async function askAngkasa(question, { signal } = {}) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     });
-    // Older/edge models reject thinkingBudget; retry once without it rather than failing the chat.
+    // Some models reject thinkingLevel (and 3.x rejects thinkingBudget: 0); retry once without
+    // the thinking config rather than failing the chat.
     if (res.status === 400 && body.generationConfig.thinkingConfig) {
       delete body.generationConfig.thinkingConfig;
       res = await fetch(endpoint(key), {

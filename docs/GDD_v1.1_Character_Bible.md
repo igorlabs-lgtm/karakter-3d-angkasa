@@ -84,17 +84,17 @@ Angkasa adalah seekor burung elang muda yang memiliki kepribadian ceria, pembera
 
 ---
 
-## 7. Unlockable Costumes (7 Wilayah Aeravia)
+## 7. Unlockable Costumes (7 Wilayah Avessia)
 
 1. **Explorer Outfit** *(Default Skin)*
-2. **Classic Explorer** *(Aeravia Basecamp)*
+2. **Classic Explorer** *(Avessia Basecamp)*
 3. **Sky Pilot** *(Cloudspire Peaks)*
 4. **Jungle Guardian** *(Emerald Canopy)*
 5. **Desert Adventurer** *(Sunveil Dunes)*
 6. **Arctic Explorer** *(Frostwing Glacier)*
 7. **Ocean Explorer** *(Tidecrest Archipelago)*
 8. **Golden Eagle** *(Dawncrest Citadel)*
-9. **Ancient Guardian** *(Heart of Aeravia)*
+9. **Ancient Guardian** *(Heart of Avessia)*
 
 ---
 
