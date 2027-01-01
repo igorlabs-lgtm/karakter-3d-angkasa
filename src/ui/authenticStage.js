@@ -8,6 +8,10 @@
  * - 2.4 HU Proportion Guide overlay & pure Silhouette Readability Test
  * - Animated 2D canvas VFX for all 5 Special Gameplay Abilities & costume aura motes
  */
+import { buildAngkasaCharacter } from '../three/angkasaModel.js';
+import { createAngkasaMaterials } from '../three/materials.js';
+import { applyBodyAnimation } from '../three/animations.js';
+import { EXPRESSIONS } from '../data/gddData.js';
 import { TURNAROUND_SPRITES, POSE_SPRITES, EXPRESSION_SPRITES } from '../data/spriteAssets.js';
 
 const TURNTABLE_SLOTS = [
@@ -66,6 +70,44 @@ function loadImage(src) {
   });
 }
 
+
+// ---- 2.5D puppet driven by the real 3D rig solver (headless) ----
+const PUPPET_LOCOMOTION = new Set(['walk', 'run', 'sprint']);
+let puppetRig = null;
+function getPuppetRig() {
+  if (!puppetRig) {
+    puppetRig = buildAngkasaCharacter(createAngkasaMaterials(), { sphere: 6, cyl: 6, torus: 6, radial: 6 });
+  }
+  return puppetRig;
+}
+function readPuppetPose(animId, t, dt, exprId) {
+  const rig = getPuppetRig();
+  const expr = EXPRESSIONS.find((e) => e.id === exprId) || EXPRESSIONS[0];
+  applyBodyAnimation(rig, animId, expr.params, t, dt);
+  const leg = (l) => {
+    const a1 = l.rotation.x;
+    const a2 = a1 + l.kneePivot.rotation.x;
+    const a3 = a2 + l.anklePivot.rotation.x;
+    return {
+      a1, a2, a3,
+      z: -(0.17 * Math.sin(a1) + 0.2 * Math.sin(a2)),
+      y: l.position.y - (0.17 * Math.cos(a1) + 0.2 * Math.cos(a2)),
+    };
+  };
+  return {
+    hipsY: rig.hips.position.y,
+    rootY: rig.root.position.y,
+    rootRotX: rig.root.rotation.x,
+    rootRotZ: rig.root.rotation.z,
+    lean: rig.spine.rotation.x + rig.hips.rotation.x + rig.root.rotation.x,
+    sway: rig.spine.rotation.z + rig.hips.rotation.z + rig.root.rotation.z,
+    headX: rig.headPivot.rotation.x,
+    headY: rig.headPivot.rotation.y,
+    legL: leg(rig.legPivots.left),
+    legR: leg(rig.legPivots.right),
+  };
+}
+
 export function createAuthenticStage(hostEl, onAngleChange) {
   const canvas = document.createElement('canvas');
   canvas.style.width = '100%';
@@ -110,6 +152,7 @@ export function createAuthenticStage(hostEl, onAngleChange) {
   const state = {
     visible: true,
     angleIndex: 1, // Default: 3/4 Front
+    puppetAnimId: null, // When set, the 2.5D puppet is driven by the SAME solver as the 3D rig
     poseAnimId: null, // When set, displays official Action Pose cutout
     expressionId: 'happy',
     showExprPip: false,
@@ -258,7 +301,7 @@ export function createAuthenticStage(hostEl, onAngleChange) {
     dragLean = Math.max(-1, Math.min(1, dragAccum / 48));
 
     if (Math.abs(dragAccum) >= 42) {
-      state.poseAnimId = null;
+      state.poseAnimId = null; state.puppetAnimId = null;
       const step = dragAccum > 0 ? -1 : 1;
       state.angleIndex = (state.angleIndex + step + TURNTABLE_SLOTS.length) % TURNTABLE_SLOTS.length;
       dragAccum = 0;
@@ -307,6 +350,76 @@ export function createAuthenticStage(hostEl, onAngleChange) {
   let turnSpringVel = 0;
   let lastAngleIndex = state.angleIndex;
 
+  function drawPuppet(drawImg, spriteKey, mirror, dw, dh, iw, ih, scale, cx, baseY, rawDt) {
+    const id = state.puppetAnimId;
+    const pose = readPuppetPose(id, elapsed, rawDt, state.expressionId);
+    const spInt = state.springIntensity;
+    const k = ih / 400; // sprite px per reference px
+    const ppu = 210 * k; // sprite px per rig unit
+    const side = spriteKey === 'turn_side';
+    const dir = 1;
+    ctx.save();
+    ctx.translate(cx, baseY + 6);
+    if (mirror) ctx.scale(-1, 1);
+    ctx.scale(scale, scale);
+    // sprite space: origin at feet-center, y up negative
+    const offX = -iw * 0.5, offY = -ih;
+    const bodyDy = -((pose.hipsY - 0.72) + pose.rootY) * ppu;
+    const lean = pose.lean * dir;
+    const swayAmt = pose.sway;
+
+    const drawBody = (clipBottom) => {
+      const strips = 28;
+      for (let i = 0; i < strips; i++) {
+        const f0 = i / strips, f1 = (i + 1) / strips;
+        const sy = Math.floor(f0 * ih);
+        if (clipBottom && sy > clipBottom) break;
+        const sh = Math.max(1, Math.ceil((f1 - f0) * ih) + 1);
+        const h = 1 - f0; // 0 feet .. 1 head
+        const dx = side
+          ? Math.pow(h, 1.35) * lean * ih * 0.42 * spInt + (h > 0.7 ? pose.headX * ih * 0.05 * (h - 0.7) * 3 : 0)
+          : Math.pow(h, 1.2) * swayAmt * ih * 0.5 * spInt + (h > 0.7 ? pose.headY * ih * 0.04 : 0);
+        ctx.drawImage(drawImg, 0, sy, iw, sh, offX + dx, offY + sy + bodyDy, iw, sh + 1);
+      }
+    };
+
+    if (side) {
+      const hipPivX = iw * 0.5, hipPivY = 292 * k, footTop = 326 * k;
+      const drawLeg = (L, shade) => {
+        const tx = L.z * ppu;
+        const ty = -(L.y - 0.08) * ppu;
+        ctx.save();
+        if (shade < 1) ctx.filter = `brightness(${shade})`;
+        ctx.beginPath();
+        ctx.rect(offX - 40, offY + footTop, iw + 80, ih - footTop + 4);
+        ctx.clip();
+        ctx.translate(offX + hipPivX + tx, offY + ih - 24 * k + ty);
+        ctx.rotate(L.a3 * 0.85);
+        ctx.translate(-(hipPivX), -(ih - 24 * k));
+        ctx.drawImage(drawImg, 0, 0);
+        ctx.restore();
+      };
+      // feet drawn first (behind shorts): far leg darker
+      drawLeg(pose.legR, 0.78);
+      drawLeg(pose.legL, 1);
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(offX - 60, offY - 80, iw + 120, footTop + 80 + bodyDy + 2);
+      ctx.clip();
+      drawBody(Math.floor(footTop + 6));
+      ctx.restore();
+    } else {
+      // Front / 3-4 / back: whole-body secondary motion (bounce, crouch squash, lean, flight pitch)
+      const squash = 1 + (pose.hipsY - 0.72) * 0.55;
+      ctx.translate(0, -pose.rootY * ppu * 0.6);
+      ctx.rotate(pose.rootRotZ * 0.8);
+      ctx.translate(0, 0);
+      ctx.scale(1, Math.max(0.6, Math.min(1.12, squash)) * Math.max(0.55, Math.cos(pose.rootRotX * 0.6)));
+      drawBody(null);
+    }
+    ctx.restore();
+  }
+
   function draw(now) {
     rafId = requestAnimationFrame(draw);
     const rawDt = Math.min(0.033, (now - lastNow) / 1000);
@@ -326,7 +439,7 @@ export function createAuthenticStage(hostEl, onAngleChange) {
     if (state.autoRotate && !dragging) {
       nextAutoTurn -= dt;
       if (nextAutoTurn <= 0) {
-        state.poseAnimId = null;
+        state.poseAnimId = null; state.puppetAnimId = null;
         state.angleIndex = (state.angleIndex + 1) % TURNTABLE_SLOTS.length;
         nextAutoTurn = 0.68;
         if (onAngleChange) onAngleChange(TURNTABLE_SLOTS[state.angleIndex].label);
@@ -471,7 +584,12 @@ export function createAuthenticStage(hostEl, onAngleChange) {
     let spriteKey = '';
     let mirror = false;
 
-    if (state.poseAnimId && images[`pose_${state.poseAnimId}`]) {
+    if (state.puppetAnimId && !PUPPET_LOCOMOTION.has(state.puppetAnimId) && images[TURNTABLE_SLOTS[state.angleIndex].key]) {
+      const slot = TURNTABLE_SLOTS[state.angleIndex];
+      spriteKey = slot.key; mirror = slot.mirror; rawImg = images[spriteKey];
+    } else if (state.puppetAnimId) {
+      spriteKey = 'turn_side'; rawImg = images[spriteKey];
+    } else if (state.poseAnimId && images[`pose_${state.poseAnimId}`]) {
       spriteKey = `pose_${state.poseAnimId}`;
       rawImg = images[spriteKey];
     } else {
@@ -481,6 +599,7 @@ export function createAuthenticStage(hostEl, onAngleChange) {
       rawImg = images[spriteKey];
     }
 
+    let rawImgDone = false;
     if (rawImg) {
       const drawImg = getProcessedSprite(spriteKey, rawImg);
       const iw = drawImg.width;
@@ -489,12 +608,18 @@ export function createAuthenticStage(hostEl, onAngleChange) {
       const dw = iw * scale;
       const dh = ih * scale;
 
+      if (state.puppetAnimId) {
+        drawPuppet(drawImg, spriteKey, mirror, dw, dh, iw, ih, scale, cx, baseY, rawDt);
+        rawImgDone = true;
+      }
       const isJump = state.poseAnimId === 'jump' || state.poseAnimId === 'doubleJump';
       const isRun = state.poseAnimId === 'run' || state.poseAnimId === 'sprint';
       const spInt = state.springIntensity;
 
       ctx.save();
-      if (isJump || isRun) {
+      if (rawImgDone) {
+        // puppet already drawn
+      } else if (isJump || isRun) {
         const bounce = isJump ? -Math.abs(Math.sin(elapsed * 3.8)) * 28 : -Math.abs(Math.sin(elapsed * 7.5)) * 12;
         const squash = isJump ? 1 + Math.cos(elapsed * 7.6) * 0.03 * spInt : 1;
         ctx.translate(cx, baseY + 6 + bounce);
@@ -657,7 +782,7 @@ export function createAuthenticStage(hostEl, onAngleChange) {
       syncExprPip();
     },
     setCameraPreset(presetId) {
-      state.poseAnimId = null;
+      state.poseAnimId = null; state.puppetAnimId = null;
       const map = { front: 0, threeQuarter: 1, side: 2, back: 4, top: 0 };
       if (presetId in map) {
         state.angleIndex = map[presetId];
@@ -669,10 +794,17 @@ export function createAuthenticStage(hostEl, onAngleChange) {
       }
     },
     setAnimation(animId) {
-      if (POSE_SPRITES[animId]) {
+      state.poseAnimId = null; state.puppetAnimId = null;
+      state.puppetAnimId = null;
+      if (animId === 'idle') return;
+      if (PUPPET_LOCOMOTION.has(animId)) {
+        state.puppetAnimId = animId;
+        state.angleIndex = 2; // side view shows the stride clearly
+        if (onAngleChange) onAngleChange(TURNTABLE_SLOTS[2].label);
+      } else if (POSE_SPRITES[animId]) {
         state.poseAnimId = animId;
       } else {
-        state.poseAnimId = null;
+        state.puppetAnimId = animId; // procedural rig solver drives generic puppet motion
       }
     },
     setExpression(expressionId) {
@@ -694,8 +826,8 @@ export function createAuthenticStage(hostEl, onAngleChange) {
     },
     setAbility(abilityId) {
       state.abilityId = abilityId;
-      if (abilityId === 'featherDash') state.poseAnimId = 'run';
-      else if (abilityId === 'eagleFlight') state.poseAnimId = 'jump';
+      if (abilityId === 'featherDash') { state.poseAnimId = null; state.puppetAnimId = null; this.setAnimation('sprint'); }
+      else if (abilityId === 'eagleFlight') { state.poseAnimId = null; state.puppetAnimId = null; this.setAnimation('fly'); }
     },
     setAutoRotate(enabled) {
       state.autoRotate = enabled;

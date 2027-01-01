@@ -173,36 +173,31 @@ export function applyFacialExpression(rig, exprParams, rawT, blinkFactor, dt = 0
  * phase: 0..2PI where 0..PI is swing forward, PI..2PI is planted stance pushing backward.
  */
 function solveStrideLeg(phase, ampHip, maxKneeSwing, isRun) {
-  const s = Math.sin(phase);
-  const c = Math.cos(phase);
-
-  // Hip swings smoothly backward during stance and snaps forward slightly faster in swing
-  const hipX = -c * ampHip;
-
-  let kneeX = 0;
-  let ankleX = 0;
-  let toesX = 0;
-
-  if (s > 0) {
-    // Swing phase: lift knee crisp, curl toes to clear floor
-    const swingBell = Math.pow(s, 0.82);
-    kneeX = swingBell * maxKneeSwing;
-    ankleX = -hipX * 0.35 - kneeX * 0.3 + 0.25 * swingBell;
-    toesX = 0.28 * swingBell + (isRun ? 0.16 : 0);
+  // STANCE: sin(phase) >= 0 -> foot planted, hip sweeps front -> back (hipX -amp -> +amp).
+  // SWING: sin(phase) < 0 -> foot lifts, knee flexes, leg recovers back -> front.
+  const norm = ((phase % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+  const hipX = -Math.cos(phase) * ampHip;
+  let kneeX = 0, ankleX = 0, toesX = 0;
+  if (norm <= Math.PI) {
+    const sp = (1 - Math.cos(norm)) / 2; // stance progress 0..1
+    kneeX = isRun ? Math.sin(sp * Math.PI) * 0.42 : Math.sin(Math.min(1, sp * 2.2) * Math.PI) * 0.16;
+    ankleX = -(hipX + kneeX) * 0.78;
+    const push = clamp((sp - 0.68) / 0.32, 0, 1);
+    ankleX += push * (isRun ? 0.48 : 0.32);
+    toesX = -0.14 * (1 - clamp(sp * 4, 0, 1)) + push * (isRun ? 0.38 : 0.24);
   } else {
-    // Stance phase: subtle weight-acceptance knee dip after contact (cos>0), push-off extension at end
-    const stanceU = clamp((c + 1) * 0.5, 0, 1); // 1 at contact, 0 at push-off
-    const weightDip = Math.sin(stanceU * Math.PI) * (isRun ? 0.28 : 0.14);
-    kneeX = weightDip;
-    // Counter-rotate ankle so foot stays flat against floor during mid-stance
-    ankleX = -hipX * 0.72 - kneeX * 0.65;
-    // Toe push-off curl right before lifting off
-    const pushOff = clamp((0.35 - stanceU) / 0.35, 0, 1);
-    toesX = -pushOff * (isRun ? 0.36 : 0.22);
-    ankleX += pushOff * (isRun ? 0.42 : 0.24);
+    const u = (norm - Math.PI) / Math.PI; // swing progress 0..1
+    const bell = Math.sin(u * Math.PI);
+    kneeX = Math.pow(bell, 0.78) * maxKneeSwing;
+    ankleX = -0.18 * bell - (u > 0.75 ? 0.22 * ((u - 0.75) / 0.25) : 0);
+    toesX = 0.26 * bell - (u > 0.8 ? 0.14 * ((u - 0.8) / 0.2) : 0);
   }
-
   return { hipX, kneeX, ankleX, toesX };
+}
+
+/** Vertical reach of a leg chain from hip to sole (for ground pinning). */
+function legReach(l) {
+  return 0.17 * Math.cos(l.hipX) + 0.20 * Math.cos(l.hipX + l.kneeX) + 0.08 * Math.cos(l.hipX + l.kneeX + l.ankleX);
 }
 
 /**
@@ -300,21 +295,24 @@ export function applyBodyAnimation(rig, animId, exprParams, rawT, rawDt) {
     }
 
     case 'walk': {
-      const p = t * 5.0;
+      const p = t * 5.2;
       const l = solveStrideLeg(p, 0.44, 0.58, false);
       const r = solveStrideLeg(p + Math.PI, 0.44, 0.58, false);
       // Planted leg double-bounce bob (2 bounces per full gait cycle)
       const doubleBounce = Math.abs(Math.sin(p));
-      target.hipsY = 0.695 + doubleBounce * 0.048;
-      target.hipsX = Math.cos(p) * 0.032; // Lateral shift over stance leg
-      target.hipsRotZ = Math.cos(p) * 0.055;
-      target.hipsRotY = Math.cos(p) * 0.09;
-      target.spineRotY = -Math.cos(p) * 0.13; // Counter-rotation
+      target.hipsX = -Math.sin(p) * 0.032; // Lateral shift over stance leg
+      target.hipsRotZ = -Math.sin(p) * 0.048;
+      target.hipsRotY = Math.cos(p) * 0.10;
+      target.spineRotY = -Math.cos(p) * 0.14; // Counter-rotation
+      target.spineRotZ = Math.sin(p) * 0.035;
       target.spineRotX = 0.065 + doubleBounce * 0.02;
+      target.groundPin = true;
       target.legL = { ...l, hipZ: -0.02 };
       target.legR = { ...r, hipZ: 0.02 };
-      target.wingLShX = -Math.cos(p) * 0.34;
-      target.wingRShX = Math.cos(p) * 0.34;
+      target.wingLShX = Math.cos(p) * 0.36; // opposite to same-side leg
+      target.wingRShX = -Math.cos(p) * 0.36;
+      target.wingLForeX = Math.min(0, target.wingLShX) * 0.45;
+      target.wingRForeX = Math.min(0, target.wingRShX) * 0.45;
       target.wingLShZ = -0.18;
       target.wingRShZ = 0.18;
       target.wingLForeZ = -0.08 + Math.max(0, -Math.cos(p)) * 0.08;
@@ -327,22 +325,26 @@ export function applyBodyAnimation(rig, animId, exprParams, rawT, rawDt) {
     case 'run':
     case 'sprint': {
       const isSprint = animId === 'sprint';
-      const spd = isSprint ? 10.6 : 8.2;
+      const spd = isSprint ? 10.4 : 8.2;
       const p = t * spd;
       const l = solveStrideLeg(p, isSprint ? 0.86 : 0.72, isSprint ? 1.05 : 0.9, true);
       const r = solveStrideLeg(p + Math.PI, isSprint ? 0.86 : 0.72, isSprint ? 1.05 : 0.9, true);
-      const lift = Math.abs(Math.sin(p));
-      target.hipsY = 0.67 + lift * (isSprint ? 0.115 : 0.095);
-      target.hipsX = Math.cos(p) * 0.04;
-      target.rootRotX = isSprint ? 0.25 : 0.16;
-      target.hipsRotZ = Math.cos(p) * 0.075;
-      target.hipsRotY = Math.cos(p) * 0.14;
-      target.spineRotY = -Math.cos(p) * 0.2;
+      target.hipsX = -Math.sin(p) * 0.038;
+      target.rootRotX = 0;
+      target.spineRotX = isSprint ? 0.28 : 0.19;
+      target.hipsRotX = isSprint ? 0.08 : 0.05;
+      target.hipsRotZ = -Math.sin(p) * 0.065;
+      target.hipsRotY = Math.cos(p) * 0.16;
+      target.spineRotY = -Math.cos(p) * 0.22;
+      target.groundPin = true;
+      target.aerialLift = Math.max(0, Math.cos(2 * p - 0.3)) * (isSprint ? 0.075 : 0.055);
       target.headRotX += isSprint ? -0.2 : -0.13;
       target.legL = { ...l, hipZ: -0.025 };
       target.legR = { ...r, hipZ: 0.025 };
-      target.wingLShX = isSprint ? 0.56 : -Math.cos(p) * 0.6;
-      target.wingRShX = isSprint ? 0.56 : Math.cos(p) * 0.6;
+      target.wingLShX = isSprint ? 0.58 + Math.sin(2 * p) * 0.08 : Math.cos(p) * 0.62;
+      target.wingRShX = isSprint ? 0.58 + Math.sin(2 * p) * 0.08 : -Math.cos(p) * 0.62;
+      target.wingLForeX = isSprint ? 0 : Math.min(0, target.wingLShX) * 0.55 - 0.15;
+      target.wingRForeX = isSprint ? 0 : Math.min(0, target.wingRShX) * 0.55 - 0.15;
       target.wingLShZ = isSprint ? -0.45 : -0.32;
       target.wingRShZ = isSprint ? 0.45 : 0.32;
       target.wingLForeZ = -0.28;
@@ -664,8 +666,20 @@ export function applyBodyAnimation(rig, animId, exprParams, rawT, rawDt) {
     root.rotation.y = lerp(root.rotation.y, 0, k);
   }
 
-  hips.position.x = lerp(hips.position.x, target.hipsX, k);
-  hips.position.y = lerp(hips.position.y, target.hipsY, k);
+  const groundedAnims = ['idle','walk','run','sprint','landing','welcome','pointing','thinkingPose','thumbsUp','waving','sleepAnim'];
+  const locomotion = animId === 'walk' || animId === 'run' || animId === 'sprint';
+  if (target.groundPin || (groundedAnims.includes(animId) && !locomotion)) {
+    const reach = Math.max(legReach(target.legL), legReach(target.legR));
+    target.hipsY = reach + 0.27 + (target.aerialLift || 0);
+  }
+  if (locomotion) {
+    hips.position.x = target.hipsX;
+    hips.position.y = target.hipsY;
+    hips.rotation.y = target.hipsRotY;
+    hips.rotation.z = target.hipsRotZ;
+  }
+  hips.position.x = lerp(hips.position.x, target.hipsX, locomotion ? 1 : k);
+  hips.position.y = lerp(hips.position.y, target.hipsY, locomotion ? 1 : k);
   hips.rotation.x = lerp(hips.rotation.x, target.hipsRotX, k);
   hips.rotation.y = lerp(hips.rotation.y, target.hipsRotY, k);
   hips.rotation.z = lerp(hips.rotation.z, target.hipsRotZ, k);
@@ -724,9 +738,22 @@ export function applyBodyAnimation(rig, animId, exprParams, rawT, rawDt) {
   }
 
   // Apply articulated Hip -> Knee -> Ankle -> Toes angles
+  // Legs follow the pelvis so the feet stay anchored to the body
+  if (groundedAnims.includes(animId)) {
+    const hy = hips.rotation.y, hz = hips.rotation.z;
+    legPivots.left.position.set(hips.position.x - 0.205 * Math.cos(hy), hips.position.y - 0.27 - 0.205 * Math.sin(hz), 0.205 * Math.sin(hy));
+    legPivots.right.position.set(hips.position.x + 0.205 * Math.cos(hy), hips.position.y - 0.27 + 0.205 * Math.sin(hz), -0.205 * Math.sin(hy));
+  }
+  if (!groundedAnims.includes(animId)) {
+    for (const [leg, sx] of [[legPivots.left, -0.205], [legPivots.right, 0.205]]) {
+      leg.position.x = lerp(leg.position.x, sx, k);
+      leg.position.y = lerp(leg.position.y, 0.45, k);
+      leg.position.z = lerp(leg.position.z, 0, k);
+    }
+  }
   const legRate = animId === 'run' || animId === 'sprint' ? 18 : 14;
-  setLegTargets(legPivots.left, target.legL.hipX, target.legL.hipZ, target.legL.kneeX, target.legL.ankleX, target.legL.toesX, clamp(k * 1.15, 0.08, 1));
-  setLegTargets(legPivots.right, target.legR.hipX, target.legR.hipZ, target.legR.kneeX, target.legR.ankleX, target.legR.toesX, clamp(k * 1.15, 0.08, 1));
+  setLegTargets(legPivots.left, target.legL.hipX, target.legL.hipZ, target.legL.kneeX, target.legL.ankleX, target.legL.toesX, locomotion ? 1 : clamp(k * 1.15, 0.08, 1));
+  setLegTargets(legPivots.right, target.legR.hipX, target.legR.hipZ, target.legR.kneeX, target.legR.ankleX, target.legR.toesX, locomotion ? 1 : clamp(k * 1.15, 0.08, 1));
 
   // Wings & Progressive Feather-Tip Lag
   const { left: wL, right: wR } = wingPivots;
