@@ -2,6 +2,8 @@ import './styles/index.css';
 import { createAngkasaViewer } from './three/viewer.js';
 import { renderAppShell, buildTabHtml } from './ui/appUI.js';
 import { COSTUME_PRESETS, ANIMATION_LIBRARY } from './data/gddData.js';
+import { askAngkasa, loadApiKey, saveApiKey, clearApiKey } from './ai/gemini.js';
+import { cloudEnabled, savePreset, listPresets, uploadExport, logShowcase } from './cloud/supabase.js';
 
 const defaultCostume = COSTUME_PRESETS[0];
 
@@ -28,6 +30,8 @@ const appState = {
   timeScale: 1.0,
   springIntensity: 1.0,
   realism: 1.0,
+  aiKeySet: !!loadApiKey(),
+  aiBusy: false,
 };
 
 const appEl = document.getElementById('app');
@@ -215,7 +219,65 @@ function bindTabContentEvents() {
     });
   }
 
-  // Live Biomechanics Controls (Time Scale Slow-Mo & Spring Physics Intensity)
+  // Supabase: saved look-dev presets + .GLB storage uploads
+  const cloudStatus = document.getElementById('cloud-status');
+  function setCloudStatus(text, on = true) {
+    if (!cloudStatus) return;
+    cloudStatus.textContent = text;
+    cloudStatus.classList.toggle('active', on);
+  }
+
+  const cloudSaveBtn = document.getElementById('btn-cloud-save-preset');
+  if (cloudSaveBtn) {
+    cloudSaveBtn.addEventListener('click', async () => {
+      setCloudStatus('Menyimpan preset ke Supabase...', true);
+      const res = await savePreset({
+        name: `Preset ${new Date().toLocaleString('id-ID')}`,
+        lod: appState.lod,
+        colors: appState.customColors,
+        accessory: appState.accessory,
+        vfx: appState.vfx,
+        animId: appState.animId,
+        expressionId: appState.expressionId,
+      });
+      setCloudStatus(res.ok ? 'Preset tersimpan di Supabase.' : CLOUD_NOTES[res.reason] || `Gagal (${res.reason}).`, res.ok);
+    });
+  }
+
+  const cloudLoadBtn = document.getElementById('btn-cloud-load-preset');
+  if (cloudLoadBtn) {
+    cloudLoadBtn.addEventListener('click', async () => {
+      setCloudStatus('Mengambil preset terakhir...', true);
+      const res = await listPresets(1);
+      if (!res.ok) {
+        setCloudStatus(CLOUD_NOTES[res.reason] || `Gagal (${res.reason}).`, false);
+        return;
+      }
+      const row = (res.data || [])[0];
+      if (!row) {
+        setCloudStatus('Belum ada preset tersimpan.', false);
+        return;
+      }
+      applyCloudPreset(row);
+      setCloudStatus(`Preset "${row.name}" dimuat.`, true);
+    });
+  }
+
+  const cloudUploadBtn = document.getElementById('btn-cloud-upload-glb');
+  if (cloudUploadBtn) {
+    cloudUploadBtn.addEventListener('click', () => {
+      setCloudStatus('Mengekspor lalu mengunggah .GLB...', true);
+      viewer.exportGlb(
+        async ({ blob, fileName }) => {
+          const res = await uploadExport(blob, fileName);
+          setCloudStatus(res.ok ? `Terkirim ke storage: ${res.path}` : CLOUD_NOTES[res.reason] || 'Unggah gagal.', res.ok);
+        },
+        () => setCloudStatus('Gagal mengekspor .GLB.', false),
+        { download: false }
+      );
+    });
+  }
+
   tabContentHost.querySelectorAll('[data-timescale]').forEach((btn) => {
     btn.addEventListener('click', () => {
       appState.timeScale = parseFloat(btn.dataset.timescale);
@@ -237,17 +299,6 @@ function bindTabContentEvents() {
   // Speech lip-sync + human-motion realism layer
   const speechInput = document.getElementById('speech-text');
 
-  function speakLine(text) {
-    const clean = (text || '').trim();
-    if (!clean) {
-      showToast('Tulis kalimat dulu.');
-      return;
-    }
-    if (appState.viewMode !== 'rig3d') setViewMode('rig3d');
-    const voiced = viewer.speak(clean, { rate: 1, pitch: 1.2 });
-    showToast(voiced ? 'Angkasa berbicara...' : 'Browser tanpa speechSynthesis — animasi paruh tetap jalan.');
-  }
-
   const sayBtn = document.getElementById('btn-speech-say');
   if (sayBtn) sayBtn.addEventListener('click', () => speakLine(speechInput ? speechInput.value : ''));
 
@@ -261,6 +312,51 @@ function bindTabContentEvents() {
       speakLine(line);
     });
   });
+
+  // Google AI Studio key + free-form question that Angkasa answers out loud
+  const keyInput = document.getElementById('gemini-key');
+  const keyStatus = document.getElementById('gemini-status');
+
+  function setKeyStatus(on) {
+    appState.aiKeySet = on;
+    if (!keyStatus) return;
+    keyStatus.classList.toggle('active', on);
+    keyStatus.textContent = on
+      ? 'Key tersimpan di browser ini — Angkasa bisa berpikir.'
+      : 'Belum ada key — Angkasa hanya bicara dari teks yang kamu tulis.';
+  }
+
+  const saveKeyBtn = document.getElementById('btn-gemini-save');
+  if (saveKeyBtn) {
+    saveKeyBtn.addEventListener('click', () => {
+      if (saveApiKey(keyInput ? keyInput.value : '')) {
+        if (keyInput) keyInput.value = '';
+        setKeyStatus(true);
+        showToast('Key Gemini disimpan di browser ini.');
+      } else {
+        showToast('Key kosong, atau storage browser diblokir.');
+      }
+    });
+  }
+
+  const clearKeyBtn = document.getElementById('btn-gemini-clear');
+  if (clearKeyBtn) {
+    clearKeyBtn.addEventListener('click', () => {
+      clearApiKey();
+      if (keyInput) keyInput.value = '';
+      setKeyStatus(false);
+      showToast('Key dihapus dari browser ini.');
+    });
+  }
+
+  const askInput = document.getElementById('ai-question');
+  const askBtn = document.getElementById('btn-ai-ask');
+  if (askBtn) askBtn.addEventListener('click', () => askAndSpeak(askInput ? askInput.value : ''));
+  if (askInput) {
+    askInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') askAndSpeak(askInput.value);
+    });
+  }
 
   tabContentHost.querySelectorAll('[data-realism]').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -440,6 +536,211 @@ document.getElementById('btn-export-glb').addEventListener('click', () => {
     () => showToast(`Berhasil diunduh: Angkasa_Explorer_${appState.lod}.glb`),
     () => showToast('Gagal mengekspor .GLB — coba ulangi.')
   );
+});
+
+function speakLine(text) {
+  const clean = (text || '').trim();
+  if (!clean) {
+    showToast('Tulis kalimat dulu.');
+    return;
+  }
+  if (appState.viewMode !== 'rig3d') setViewMode('rig3d');
+  const voiced = viewer.speak(clean, { rate: 1, pitch: 1.2 });
+  showToast(voiced ? 'Angkasa berbicara...' : 'Browser tanpa speechSynthesis — animasi paruh tetap jalan.');
+}
+
+const CLOUD_NOTES = {
+  disabled: 'Belum terhubung ke Supabase (isi .env.local dulu).',
+  network: 'Tidak bisa menghubungi Supabase — cek koneksi.',
+  denied: 'Akses ditolak RLS — cek anon key dan policy owner studio-local.',
+  missing: 'Table/bucket belum ada — jalankan supabase/migrations/0001_angkasa_studio.sql.',
+  empty: 'Model belum terbentuk, tidak ada yang diunggah.',
+};
+
+const CLOUD_COLOR_KEYS = {
+  hoodie: 'hoodie',
+  hat: 'hat',
+  suspender: 'suspender',
+  shorts: 'shorts',
+  belt: 'belt',
+  gogglesFrame: 'gogglesFrame',
+  gogglesLens: 'gogglesLens',
+  accent: 'accessoryAccent',
+};
+
+function applyCloudPreset(row) {
+  const colors = row.colors && typeof row.colors === 'object' ? row.colors : {};
+  Object.entries(colors).forEach(([key, hex]) => {
+    const part = CLOUD_COLOR_KEYS[key];
+    if (!part || typeof hex !== 'string') return;
+    viewer.setPartColor(part, hex);
+    appState.customColors[key] = hex;
+  });
+  if (row.lod) {
+    appState.lod = row.lod;
+    viewer.setLod(row.lod);
+  }
+  if (row.accessory) {
+    appState.accessory = row.accessory;
+    viewer.setAccessory(row.accessory);
+  }
+  if (row.vfx) {
+    appState.vfx = row.vfx;
+    viewer.setVfx(row.vfx);
+  }
+  if (row.anim_id) {
+    appState.animId = row.anim_id;
+    viewer.setAnimation(row.anim_id);
+  }
+  if (row.expression_id) {
+    appState.expressionId = row.expression_id;
+    viewer.setExpression(row.expression_id);
+  }
+  renderActiveTab();
+}
+
+const AI_FAILURE_NOTES = {  'no-key': 'Simpan API key Google AI Studio dulu di kolom Key.',
+  empty: 'Tulis pertanyaan dulu.',
+  network: 'Tidak bisa menghubungi Google — cek koneksi atau pemblokir jaringan.',
+  'bad-key': 'API key ditolak Google — cek lagi di aistudio.google.com/apikey.',
+  quota: 'Kuota AI habis atau terlalu sering bertanya — coba sebentar lagi.',
+  'empty-answer': 'Google mengembalikan jawaban kosong.',
+};
+
+let aiAbort = null;
+
+async function askAndSpeak(question, { silent = false } = {}) {
+  const clean = (question || '').trim();
+  if (!clean) {
+    if (!silent) showToast(AI_FAILURE_NOTES.empty);
+    return;
+  }
+  if (!loadApiKey()) {
+    speakLine(clean);
+    return;
+  }
+  if (appState.aiBusy) return;
+
+  appState.aiBusy = true;
+  if (!silent) showToast('Angkasa berpikir...');
+  if (aiAbort) aiAbort.abort();
+  aiAbort = new AbortController();
+
+  const res = await askAngkasa(clean, { signal: aiAbort.signal });
+  appState.aiBusy = false;
+
+  if (!res.ok) {
+    if (!silent) showToast(AI_FAILURE_NOTES[res.reason] || `AI gagal menjawab (${res.reason}).`);
+    return;
+  }
+  if (res.expression) {
+    appState.expressionId = res.expression;
+    viewer.setExpression(res.expression);
+  }
+  speakLine(res.text);
+}
+
+// ---------------------------------------------------------------------------
+// Layar Lebar (kiosk): fullscreen, zero text chrome, tap = Angkasa reacts
+// ---------------------------------------------------------------------------
+const KIOSK_LINES = [
+  'Halo! Aku Angkasa, penjelajah langit.',
+  'Sayapku sudah siap, ayo terbang!',
+  'Kamu suka mendaki juga?',
+  'Angin hari ini lembut sekali.',
+  'Jangan ragu, coba lihat ke atas.',
+  'Keluarga itu seperti sayap, selalu menjagamu.',
+];
+
+const KIOSK_TOPICS = [
+  'langit dan awan di atas pegunungan',
+  'sayapnya yang baru saja ia regangkan',
+  'petualangan mencari dunia yang hilang',
+  'teman baru yang baru saja datang',
+  'kompas tua pemberian kakeknya',
+  'sarapan pagi sebelum terbang',
+];
+
+const kioskBtn = document.getElementById('btn-kiosk');
+const kioskExitBtn = document.getElementById('kiosk-exit');
+let kioskOn = false;
+let kioskCursorTimer = 0;
+let kioskTurn = 0;
+let kioskStartedAt = 0;
+let kioskUsedAi = false;
+
+function showKioskChrome() {
+  document.body.classList.remove('kiosk-cursor-idle');
+  clearTimeout(kioskCursorTimer);
+  kioskCursorTimer = setTimeout(() => {
+    if (kioskOn) document.body.classList.add('kiosk-cursor-idle');
+  }, 2600);
+}
+
+function setKiosk(on) {
+  if (on === kioskOn) return;
+  kioskOn = on;
+  document.body.classList.toggle('kiosk', on);
+  document.body.classList.toggle('kiosk-cursor-idle', on);
+  if (kioskExitBtn) kioskExitBtn.hidden = !on;
+  if (on) {
+    kioskStartedAt = performance.now();
+    kioskUsedAi = false;
+    if (document.documentElement.requestFullscreen) {
+      document.documentElement.requestFullscreen().catch(() => {
+        // Fullscreen blocked: stay in the windowed kiosk layout instead.
+      });
+    }
+    showKioskChrome();
+  } else {
+    if (cloudEnabled) logShowcase((performance.now() - kioskStartedAt) / 1000, kioskUsedAi);
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {});
+    }
+  }
+  window.dispatchEvent(new Event('resize'));
+}
+
+kioskBtn.addEventListener('click', () => setKiosk(!kioskOn));
+kioskExitBtn.addEventListener('click', () => setKiosk(false));
+
+document.addEventListener('fullscreenchange', () => {
+  if (!document.fullscreenElement && kioskOn) setKiosk(false);
+});
+
+document.addEventListener('keydown', (e) => {
+  if (kioskOn && e.key === 'Escape') setKiosk(false);
+});
+
+document.addEventListener('mousemove', () => {
+  if (kioskOn) showKioskChrome();
+});
+
+// A tap is a short, near-stationary press; OrbitControls drags must not trigger speech.
+let tapX = 0;
+let tapY = 0;
+let tapAt = 0;
+
+threeHost.addEventListener('pointerdown', (e) => {
+  tapX = e.clientX;
+  tapY = e.clientY;
+  tapAt = performance.now();
+});
+
+threeHost.addEventListener('pointerup', (e) => {
+  if (!kioskOn) return;
+  const moved = Math.hypot(e.clientX - tapX, e.clientY - tapY);
+  if (moved > 8 || performance.now() - tapAt > 450) return;
+  kioskTurn += 1;
+  if (!loadApiKey()) {
+    speakLine(KIOSK_LINES[kioskTurn % KIOSK_LINES.length]);
+    return;
+  }
+  const topic = KIOSK_TOPICS[kioskTurn % KIOSK_TOPICS.length];
+  kioskUsedAi = true;
+  askAndSpeak(`Penonton di layar lebar baru saja mengetukmu. Beri satu reaksi spontan dan singkat tentang ${topic}.`, {
+    silent: true,
+  });
 });
 
 // Initial tab render

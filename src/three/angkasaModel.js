@@ -466,6 +466,7 @@ export function buildAngkasaCharacter(materials, segs = { sphere: 32, cyl: 24, t
     shoulderPivot.add(sleeve);
 
     const forePivot = new THREE.Group();
+    forePivot.name = side < 0 ? 'Wing_Fore_Left' : 'Wing_Fore_Right';
     forePivot.position.set(side * 0.165, -0.145, 0.0);
     shoulderPivot.add(forePivot);
 
@@ -513,6 +514,7 @@ export function buildAngkasaCharacter(materials, segs = { sphere: 32, cyl: 24, t
     // "Mitten hand": a rounded palm plus splayed finger-feathers at the wing tip, so the
     // wing reads as a hand when it is raised to gesture rather than as a pure flight surface.
     const handPivot = new THREE.Group();
+    handPivot.name = side < 0 ? 'Wing_Hand_Left' : 'Wing_Hand_Right';
     handPivot.position.set(side * 0.095, -0.295, 0.035);
     forePivot.add(handPivot);
 
@@ -685,6 +687,7 @@ export function buildAngkasaCharacter(materials, segs = { sphere: 32, cyl: 24, t
   beakGroup.add(mouthBack);
 
   const lowerJawPivot = new THREE.Group();
+  lowerJawPivot.name = 'Beak_Lower_Jaw';
   lowerJawPivot.position.set(0, -0.045, 0.015);
   beakGroup.add(lowerJawPivot);
 

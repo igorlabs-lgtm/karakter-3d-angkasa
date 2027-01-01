@@ -526,19 +526,22 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
         onStatsUpdate({ lod: currentLod, ...rig.stats });
       }
     },
-    exportGlb(onDone, onError) {
+    exportGlb(onDone, onError, { download = true } = {}) {
       const exporter = new GLTFExporter();
+      const fileName = `Angkasa_Explorer_${currentLod}.glb`;
       exporter.parse(
         customGlbRoot || rig.root,
         (result) => {
           const blob = new Blob([result], { type: 'model/gltf-binary' });
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = `Angkasa_Explorer_${currentLod}.glb`;
-          a.click();
-          setTimeout(() => URL.revokeObjectURL(url), 1000);
-          if (onDone) onDone();
+          if (download) {
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = fileName;
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+          }
+          if (onDone) onDone({ blob, fileName });
         },
         (err) => {
           if (onError) onError(err);

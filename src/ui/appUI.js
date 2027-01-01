@@ -20,6 +20,7 @@ import {
 } from '../data/gddData.js';
 
 import { modelSheetUrl } from '../data/spriteAssets.js';
+import { cloudInfo } from '../cloud/supabase.js';
 
 const TABS = [
   { id: 'design', label: 'Desain & Sheet' },
@@ -42,6 +43,9 @@ export function renderAppShell(container) {
       </div>
       <div class="header-actions">
         <input id="glb-file-input" type="file" accept=".glb,.gltf" hidden />
+        <button id="btn-kiosk" class="btn-icon" type="button" title="Layar Lebar Tanpa Teks" aria-label="Layar Lebar Tanpa Teks">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M16 3h3a2 2 0 0 1 2 2v3"/><path d="M8 21H5a2 2 0 0 1-2-2v-3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>
+        </button>
         <button id="btn-import-glb" class="btn-secondary" type="button" title="Import sculpted .glb/.gltf model (Blender / Hunyuan3D / Tripo3D)">
           Import .GLB
         </button>
@@ -65,6 +69,9 @@ export function renderAppShell(container) {
 
         <div id="viewport-frame" class="viewport-frame">
           <div id="three-canvas-host"></div>
+          <button id="kiosk-exit" class="kiosk-exit" type="button" title="Keluar Layar Lebar" aria-label="Keluar Layar Lebar" hidden>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>
+          </button>
           <div id="glb-drop-overlay" class="glb-drop-overlay">
             <div>
               <strong>Lepaskan file .GLB / .GLTF di sini</strong>
@@ -339,6 +346,7 @@ function buildPaletteTab() {
 }
 
 function buildCustomizeTab(state) {
+  const cloud = cloudInfo();
   return `
     <article class="panel-card">
       <p class="section-eyebrow">Section 8 · Character Customization</p>
@@ -418,6 +426,24 @@ function buildCustomizeTab(state) {
       <div style="margin-top:12px;">
         <button id="btn-reset-costume" class="btn-secondary" type="button">Reset ke Default Explorer Outfit</button>
       </div>
+    </article>
+
+    <article class="panel-card">
+      <p class="section-eyebrow">Cloud · Supabase</p>
+      <h2 class="section-title">Preset Look-Dev &amp; Storage Model</h2>
+      <p class="body-text">${
+        cloud.enabled
+          ? `Terhubung ke <strong>${cloud.note}</strong> — bucket <code>rig-exports</code>, baris tersekat pada owner <code>studio-local</code> lewat Row Level Security.`
+          : 'Belum terhubung. Jalankan SQL di <code>supabase/migrations</code>, lalu isi <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_ANON_KEY</code> di file <code>.env.local</code> dan start ulang <code>npm run dev</code>.'
+      }</p>
+      <div class="ai-row">
+        <button class="mini-btn" id="btn-cloud-save-preset" type="button" ${cloud.enabled ? '' : 'disabled'}>Simpan Preset</button>
+        <button class="mini-btn" id="btn-cloud-load-preset" type="button" ${cloud.enabled ? '' : 'disabled'}>Muat Preset Terakhir</button>
+        <button class="mini-btn" id="btn-cloud-upload-glb" type="button" ${cloud.enabled ? '' : 'disabled'}>Unggah .GLB ke Storage</button>
+      </div>
+      <p class="ai-status ${cloud.enabled ? 'active' : ''}" id="cloud-status">${
+        cloud.enabled ? 'Siap sinkron.' : 'Mode lokal: preset hanya hidup di halaman ini.'
+      }</p>
     </article>
   `;
 }
@@ -500,6 +526,21 @@ function buildAnimateTab(state) {
         ${speechLines
           .map((ln, i) => `<button class="mini-btn" data-speech-line="${i}" data-speech-text="${ln.text}" id="speech-line-${i}">${ln.label}</button>`)
           .join('')}
+      </div>
+
+      <h3 class="subsection-title">Otak AI (Google AI Studio · Gemini)</h3>
+      <p class="body-text">Tempel API key dari <strong>aistudio.google.com/apikey</strong>. Key hanya disimpan di browser ini (localStorage) dan tidak pernah ikut ke repo atau commit. Setelah terisi, Angkasa menyusun jawabannya sendiri lalu mengucapkannya dengan lip-sync paruh, gesture sayap per kata, dan ekspresi mata.</p>
+      <div class="ai-row">
+        <input class="ai-input" id="gemini-key" type="password" maxlength="160" placeholder="AIza..." autocomplete="off" spellcheck="false" />
+        <button class="mini-btn" id="btn-gemini-save">Simpan Key</button>
+        <button class="mini-btn" id="btn-gemini-clear">Hapus</button>
+      </div>
+      <p class="ai-status ${state.aiKeySet ? 'active' : ''}" id="gemini-status">
+        ${state.aiKeySet ? 'Key tersimpan di browser ini — Angkasa bisa berpikir.' : 'Belum ada key — Angkasa hanya bicara dari teks yang kamu tulis.'}
+      </p>
+      <div class="ai-row">
+        <input class="ai-input" id="ai-question" maxlength="180" placeholder="Tanya Angkasa sesuatu..." autocomplete="off" />
+        <button class="mini-btn" id="btn-ai-ask">Tanya &amp; Bicarakan</button>
       </div>
 
       <h3 class="subsection-title">Intensitas Gerakan Humanis</h3>

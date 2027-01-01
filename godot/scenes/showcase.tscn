@@ -1,0 +1,54 @@
+[gd_scene load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://scripts/showcase.gd" id="1"]
+
+[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_angkasa"]
+sky_top_color = Color(0.36, 0.56, 0.82, 1)
+sky_horizon_color = Color(0.86, 0.88, 0.8, 1)
+ground_bottom_color = Color(0.14, 0.17, 0.14, 1)
+ground_horizon_color = Color(0.86, 0.88, 0.8, 1)
+
+[sub_resource type="Sky" id="Sky_angkasa"]
+sky_material = SubResource("ProceduralSkyMaterial_angkasa")
+
+[sub_resource type="Environment" id="Environment_angkasa"]
+background_mode = 2
+sky = SubResource("Sky_angkasa")
+tonemap_mode = 2
+glow_enabled = true
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_stage"]
+albedo_color = Color(0.23, 0.27, 0.24, 1)
+roughness = 0.78
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_stage"]
+material = SubResource("StandardMaterial3D_stage")
+top_radius = 1.7
+bottom_radius = 1.75
+height = 0.1
+
+[node name="Showcase" type="Node3D"]
+script = ExtResource("1")
+
+[node name="CameraPivot" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.22, 0)
+
+[node name="Camera3D" type="Camera3D" parent="CameraPivot"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.16, 4.35)
+fov = 36.0
+
+[node name="KeyLight" type="DirectionalLight3D" parent="."]
+light_energy = 1.6
+shadow_enabled = true
+
+[node name="FillLight" type="DirectionalLight3D" parent="."]
+light_energy = 0.45
+
+[node name="RimLight" type="DirectionalLight3D" parent="."]
+light_energy = 0.7
+light_color = Color(1, 0.9, 0.72, 1)
+
+[node name="Stage" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.05, 0)
+mesh = SubResource("CylinderMesh_stage")
+cast_shadow = 0
