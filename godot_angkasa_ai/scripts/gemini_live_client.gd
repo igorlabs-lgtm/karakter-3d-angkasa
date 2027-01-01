@@ -286,10 +286,15 @@ func _handle_server_message(msg: Dictionary) -> void:
 	if msg.has("setupComplete"):
 		_is_connecting = false
 		_is_ready = true
+		if _out_player and not _out_player.playing:
+			_out_player.play()
+			_out_playback = _out_player.get_stream_playback() as AudioStreamGeneratorPlayback
 		if mic_enabled and not _mic_player.playing:
 			_mic_player.play()
 		emit_signal("connected_to_live")
 		emit_signal("listening_state_changed", mic_enabled)
+		# Trigger immediate warm spoken greeting with Charon's voice
+		send_text_message("Sapa pengguna secara singkat dan ramah sebagai Angkasa!")
 		return
 
 	if msg.has("toolCall"):

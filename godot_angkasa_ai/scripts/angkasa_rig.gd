@@ -270,15 +270,21 @@ func _build_character() -> void:
 	beak_hook.height = 0.14
 	_add_mesh(upper_beak_pivot, beak_hook, mat_beak_tip, Vector3(0, -0.02, 0.21), Vector3(135, 0, 0))
 
+	# Dark inner mouth cavity so beak opening is clearly readable on projectors
+	var mouth_cav := SphereMesh.new()
+	mouth_cav.radius = 0.085
+	mouth_cav.height = 0.12
+	_add_mesh(head_pivot, mouth_cav, mat_leather, Vector3(0, 0.255, 0.43), Vector3.ZERO, Vector3(1.0, 0.72, 0.85))
+
 	lower_beak_pivot = Node3D.new()
 	lower_beak_pivot.name = "LowerBeak"
 	lower_beak_pivot.position = Vector3(0, 0.24, 0.38)
 	head_pivot.add_child(lower_beak_pivot)
 
 	var l_beak := SphereMesh.new()
-	l_beak.radius = 0.10
+	l_beak.radius = 0.105
 	l_beak.height = 0.14
-	_add_mesh(lower_beak_pivot, l_beak, mat_beak, Vector3(0, -0.02, 0.09), Vector3.ZERO, Vector3(1.0, 0.60, 1.35))
+	_add_mesh(lower_beak_pivot, l_beak, mat_beak, Vector3(0, -0.02, 0.10), Vector3.ZERO, Vector3(1.05, 0.62, 1.40))
 
 	# --- AVIATOR HAT + BRASS GOGGLES + SPRING EAR-FLAPS ---
 	var hat_dome := SphereMesh.new()
@@ -567,14 +573,14 @@ func _animate_body_and_wings(delta: float) -> void:
 			r_wing_z = 0.52
 			r_wing_x = -0.45
 		AIState.SPEAKING:
-			target_y = 0.02 + breath * 0.02 + smoothed_amp * 0.065
-			target_pitch = -0.04 - smoothed_amp * 0.05
-			target_roll = sin(_t * 2.8) * (0.04 + smoothed_amp * 0.06)
-			var flap := sin(_t * 6.5) * smoothed_amp * 0.42
-			l_wing_z = -0.26 - smoothed_amp * 0.28 + flap
-			r_wing_z = 0.26 + smoothed_amp * 0.28 - flap
-			l_wing_x = -smoothed_amp * 0.25
-			r_wing_x = -smoothed_amp * 0.25
+			target_y = 0.03 + breath * 0.025 + smoothed_amp * 0.10
+			target_pitch = -0.06 - smoothed_amp * 0.10
+			target_roll = sin(_t * 3.2) * (0.06 + smoothed_amp * 0.10)
+			var flap := sin(_t * 8.5) * smoothed_amp * 0.58
+			l_wing_z = -0.34 - smoothed_amp * 0.42 + flap
+			r_wing_z = 0.34 + smoothed_amp * 0.42 - flap * 0.85
+			l_wing_x = -0.10 - smoothed_amp * 0.38
+			r_wing_x = -0.10 - smoothed_amp * 0.38
 
 	# Gesture overrides
 	match gesture:
@@ -591,8 +597,13 @@ func _animate_body_and_wings(delta: float) -> void:
 			l_wing_z = -0.35
 			r_wing_z = 0.35
 
-	var k := clampf(delta * 8.0, 0.0, 1.0)
+	var k := clampf(delta * 10.0, 0.0, 1.0)
 	body_root.position.y = lerpf(body_root.position.y, target_y, k)
+	# Expressive squash-and-stretch while talking or celebrating
+	var stretch := 1.0 + smoothed_amp * 0.065
+	var squash := 1.0 / sqrt(stretch)
+	body_root.scale = body_root.scale.lerp(Vector3(squash, stretch, squash), k)
+
 	torso_pivot.rotation.x = lerpf(torso_pivot.rotation.x, target_pitch, k)
 	torso_pivot.rotation.z = lerpf(torso_pivot.rotation.z, target_roll, k)
 	left_wing_pivot.rotation.z = lerpf(left_wing_pivot.rotation.z, l_wing_z, k)
@@ -602,8 +613,8 @@ func _animate_body_and_wings(delta: float) -> void:
 
 	# Feather tip secondary flex
 	if left_wing_tip and right_wing_tip:
-		left_wing_tip.rotation.z = lerpf(left_wing_tip.rotation.z, -l_wing_z * 0.28, k)
-		right_wing_tip.rotation.z = lerpf(right_wing_tip.rotation.z, -r_wing_z * 0.28, k)
+		left_wing_tip.rotation.z = lerpf(left_wing_tip.rotation.z, -l_wing_z * 0.32, k)
+		right_wing_tip.rotation.z = lerpf(right_wing_tip.rotation.z, -r_wing_z * 0.32, k)
 
 
 func _animate_head_and_face(delta: float) -> void:
@@ -617,36 +628,36 @@ func _animate_head_and_face(delta: float) -> void:
 			target_pitch = 0.26 + sin(_t * 1.3) * 0.04
 			target_roll = 0.12
 		AIState.LISTENING:
-			target_yaw = sin(_t * 0.9) * 0.08
-			target_pitch = -0.05
-			target_roll = 0.14
+			target_yaw = sin(_t * 0.9) * 0.10
+			target_pitch = -0.06
+			target_roll = 0.16
 		AIState.THINKING:
-			target_yaw = -0.18
-			target_pitch = -0.16
-			target_roll = -0.12
+			target_yaw = -0.20
+			target_pitch = -0.18
+			target_roll = -0.14
 		AIState.SPEAKING:
-			target_yaw = sin(_t * 1.9) * 0.16
-			target_pitch = -0.03 + sin(_t * 5.2) * smoothed_amp * 0.08
-			target_roll = sin(_t * 1.5) * 0.10
+			target_yaw = sin(_t * 2.2) * (0.18 + smoothed_amp * 0.10)
+			target_pitch = -0.04 + sin(_t * 6.5) * smoothed_amp * 0.13
+			target_roll = sin(_t * 1.8) * (0.12 + smoothed_amp * 0.08)
 
 	if gesture == "nod":
 		target_pitch += sin(_t * 12.0) * 0.22
 	elif gesture == "tilt_head":
 		target_roll = 0.28
 
-	var k := clampf(delta * 9.0, 0.0, 1.0)
+	var k := clampf(delta * 10.0, 0.0, 1.0)
 	head_pivot.rotation.y = lerpf(head_pivot.rotation.y, target_yaw, k)
 	head_pivot.rotation.x = lerpf(head_pivot.rotation.x, target_pitch, k)
 	head_pivot.rotation.z = lerpf(head_pivot.rotation.z, target_roll, k)
 
-	# Real-time Lip-Sync on Lower & Upper Beak
+	# Bold Real-Time Lip-Sync on Lower & Upper Beak
 	var mouth_open := 0.0
 	if ai_state == AIState.SPEAKING:
-		mouth_open = clampf(smoothed_amp * 1.65, 0.0, 1.0)
+		mouth_open = clampf(smoothed_amp * 1.95, 0.0, 1.0)
 	elif expression == "surprised" or expression == "laughing":
-		mouth_open = 0.35
-	lower_beak_pivot.rotation.x = lerpf(lower_beak_pivot.rotation.x, mouth_open * 0.52, clampf(delta * 24.0, 0.0, 1.0))
-	upper_beak_pivot.rotation.x = lerpf(upper_beak_pivot.rotation.x, -mouth_open * 0.10, clampf(delta * 24.0, 0.0, 1.0))
+		mouth_open = 0.45
+	lower_beak_pivot.rotation.x = lerpf(lower_beak_pivot.rotation.x, mouth_open * 0.82, clampf(delta * 26.0, 0.0, 1.0))
+	upper_beak_pivot.rotation.x = lerpf(upper_beak_pivot.rotation.x, -mouth_open * 0.18, clampf(delta * 26.0, 0.0, 1.0))
 
 	# Natural Blinking & Sleepy Eyelids
 	_blink_timer -= delta
