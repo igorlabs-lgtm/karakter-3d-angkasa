@@ -27,3 +27,6 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Model hasil ekspor yang diunduh ke proyek Godot (besar, ada di Supabase Storage)
+godot/assets/

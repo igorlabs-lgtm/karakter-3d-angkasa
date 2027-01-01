@@ -24,6 +24,16 @@ cp ~/Downloads/Angkasa_Explorer_LOD0.glb godot/assets/angkasa.glb
 Nama file harus `angkasa.glb` (dikonfigurasi di `godot/scripts/showcase.gd`, konstanta
 `GLB_PATH`). Godot akan mengimpornya otomatis saat folder dibuka pertama kali.
 
+Kalau cloud Supabase sudah disambungkan, file ini bisa langsung diambil dari Storage —
+tombol **Unggah .GLB ke Storage** mengirim `studio-local/Angkasa_Explorer_LOD0.glb`:
+
+```bash
+curl -o godot/assets/angkasa.glb \
+  https://<ref-proyek>.supabase.co/storage/v1/object/public/rig-exports/studio-local/Angkasa_Explorer_LOD0.glb
+```
+
+Folder `godot/assets/` di-gitignore: modelnya hidup di Supabase, tidak perlu ikut ke repo.
+
 ## 3. Buka proyek
 
 Godot 4.3+ → **Project Manager** → **Import** → pilih `godot/project.godot` → **Run**.
