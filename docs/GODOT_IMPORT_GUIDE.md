@@ -4,9 +4,9 @@ Folder [`godot/`](../godot) berisi proyek Godot 4 siap pakai untuk **mode Layar 
 (kiosk tanpa teks). Proyek ini **tidak** membawa model — modelnya diekspor dari web studio,
 jadi satu sumber kebenaran tetap rig prosedural di `src/three/`.
 
-> Catatan jujur: file ini ditulis tanpa menjalankan Godot di mesin ini (engine-nya tidak
-> terpasang). Struktur scene & skrip mengikuti API Godot 4.3; kalau editor-mu menolak satu
-> properti, koreksinya biasanya satu baris dan editor akan langsung memperbaikinya.
+> Sudah diuji di **Godot 4.8-stable (win64, portable)**: GLB terimpor, semua node
+> sendi ditemukan, tap/drag/wheel dan animasi paruh-sayap lolos cek headless, dan render
+> layar penuh tampil dengan langit + bayangan. Cache `godot/.godot/` di-gitignore.
 
 ## 1. Ekspor model dari web studio
 

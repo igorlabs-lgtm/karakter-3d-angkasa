@@ -30,6 +30,9 @@ height = 0.1
 [node name="Showcase" type="Node3D"]
 script = ExtResource("1")
 
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_angkasa")
+
 [node name="CameraPivot" type="Node3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.22, 0)
 

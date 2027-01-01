@@ -30,3 +30,5 @@ dist-ssr
 
 # Model hasil ekspor yang diunduh ke proyek Godot (besar, ada di Supabase Storage)
 godot/assets/
+# Cache impor Godot (dibuat ulang otomatis saat proyek dibuka)
+godot/.godot/
