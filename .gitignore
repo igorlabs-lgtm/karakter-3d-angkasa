@@ -32,3 +32,6 @@ dist-ssr
 godot/assets/
 # Cache impor Godot (dibuat ulang otomatis saat proyek dibuka)
 godot/.godot/
+
+# Hasil export game (exe/apk)
+godot/build/

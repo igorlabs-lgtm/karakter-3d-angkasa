@@ -82,28 +82,50 @@ Kalau platform tidak punya voice, animasi paruh tetap jalan dari `data/kiosk_lin
   Godot pun cukup animasikan node kelopak yang sama (atau buat `Animation` di Blender lalu
   ekspor ulang).
 
-## 7. Export ke Windows & Android (sudah disiapkan preset)
+## 7. Export ke Windows & Android (keduanya sudah terbukti build)
 
-File `godot/export_presets.cfg` sudah berisi dua preset siap pakai:
-**Windows Desktop** (`build/windows/Angkasa_Avessia.exe`) dan **Android (APK)**
-(`build/android/Angkasa_Avessia.apk`, package `com.igorlabs.angkasaavessia`,
-izin internet + rekam suara sudah aktif untuk Gemini Live & mic).
+File `godot/export_presets.cfg` berisi dua preset siap pakai:
+**Windows Desktop** → `godot/build/windows/Angkasa_Avessia.exe` (±100 MB, PCK tertanam,
+satu file tinggal klik) dan **Android (APK)** → `godot/build/android/Angkasa_Avessia.apk`
+(±26 MB, sudah **signed**, package `com.igorlabs.angkasaavessia`, minSdk 24 / targetSdk 36,
+arsitektur `arm64-v8a`, izin `INTERNET` + `RECORD_AUDIO` + `ACCESS_NETWORK_STATE` aktif
+untuk Gemini Live dan mic). Folder `godot/build/` di-gitignore.
 
-Langkah build (sekali saja, butuh template ~1,1 GB — bisa dihapus lagi):
+Yang dibutuhkan Godot **4.8** (semuanya bisa portabel, cukup dihapus satu folder setelah selesai):
 
-1. **Unduh export template**: buka Godot → **Editor → Manage Export Templates →
-   Download and Install** (atau taruh `4.8.stable` di
-   `%APPDATA%/Godot/export_templates/`).
-2. **PC**: **Project → Export → Windows Desktop → Export Project** → pilih lokasi
-   `.exe`. Hasilnya satu file + `.pck` (atau pilih *Embed PCK* supaya satu file).
-3. **Android APK**: perlu Android SDK + Java (atau centang **Use Gradle Build** dan
-   unduh source template Android). Tanpa itu pun preset tetap terbaca; build APK
-   dilakukan lewat menu Export yang sama. Arsitektur `arm64-v8a`, orientasi
-   landscape, fullscreen immersif sudah diset.
+| Komponen | Versi | Catatan |
+| --- | --- | --- |
+| Export template | `4.8.stable` | `%APPDATA%/Godot/export_templates/4.8.stable/` (isi folder `templates/` dari `.tpz`, ±1,35 GB unduhan) |
+| Android SDK | `build-tools;36.1.0` + `platforms;android-36` + `platform-tools` | versi 34 **ditolak** Godot 4.8 dengan pesan `Unable to find Android SDK package 'build-tools/36.1.0'` |
+| JDK | 17 | diset lewat Editor Settings → Export → Android → Java SDK Path |
+| Keystore | debug + release | disimpan **di luar repo**; isi kolom `keystore/*` di preset hanya saat build, lalu kosongkan lagi sebelum commit |
 
-Tanpa template, jalankan `godot --headless --export-debug "Windows Desktop" ...`
-untuk memverifikasi preset (akan berhenti di pesan "No export template found",
-artinya preset valid).
+Jalankan dari shell (variannya `_console.exe` supaya log terlihat):
+
+```bash
+# sekali saja: impor ulang aset setelah mengaktifkan ETC2/ASTC
+Godot_v4.8-stable_win64_console.exe --headless --path godot --import
+
+Godot_v4.8-stable_win64_console.exe --headless --path godot \
+  --export-release "Windows Desktop" "$PWD/godot/build/windows/Angkasa_Avessia.exe"
+
+JAVA_HOME=/path/jdk-17 Godot_v4.8-stable_win64_console.exe --headless --path godot \
+  --export-release "Android (APK)" "$PWD/godot/build/android/Angkasa_Avessia.apk"
+```
+
+Dua jebakan yang sudah ditemui:
+
+1. **ETC2/ASTC wajib aktif** untuk export Android — sudah dinyalakan di
+   `project.godot` (`textures/vram_compression/import_etc2_astc=true`). Tanpa itu build
+   APK berhenti dengan pesan "ETC2/ASTC texture compression is required".
+2. Build Android pakai template APK siap pakai (bukan Gradle), jadi tidak perlu Gradle
+   wrapper; `apksigner` dari build-tools yang dipakai untuk menandatangani.
+
+Cepat untuk memastikan hasil build hidup: `Angkasa_Avessia.exe --headless --quit-after 40`
+(seharusnya keluar tanpa `SCRIPT ERROR`), dan
+`aapt dump xmltree Angkasa_Avessia.apk AndroidManifest.xml | grep permission` untuk cek izin.
+Peringatan `No project icon specified` hanya berarti ikon launcher masih bawaan Godot.
+
 
 ## 8. Petualangan Avessia — Episode 1 (scene utama)
 
