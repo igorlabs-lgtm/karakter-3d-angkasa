@@ -2,37 +2,47 @@ extends Node3D
 
 ## Main Controller for ANGKASA 3D AI Projector Edition
 ## Orchestrates:
-## - Transparent / Pure-Black Projector rendering & calibration (mirror, scale, Y-offset, exposure)
-## - Gemini 4 Live (voice: Charon) bidirectional voice & expression sync
-## - Hard 3-minute (180s) auto-shutoff sleep timer to protect API quota
-## - Auto-hiding HUD (press H or corner button) for clean projection
+## - Real-time FFT lip-sync (AudioEffectSpectrumAnalyzer) & live Mic input meter
+## - Display Mode Toggle: 3D Character Angkasa OR No-3D Hologram FFT Orb
+## - Transparent / Pure-Black Projector rendering, Mirror Flip, Calibration & Fullscreen button
+## - Hard 3-minute (180s) Mic Session Auto-Sleep Timer
+## - Custom Data Persona Editor (Name, Presets, System Prompt -> Gemini 4 Live Charon)
 ## - Supabase angkasa-studio preset sync & session logging
 
 @onready var world_env: WorldEnvironment = $WorldEnvironment
 @onready var camera: Camera3D = $Camera3D
 @onready var stage_pivot: Node3D = $StagePivot
 @onready var angkasa_rig: AngkasaRig = $StagePivot/AngkasaRig
+@onready var fft_orb: FftOrbVisualizer = $StagePivot/FftOrb
 @onready var gemini_client: GeminiLiveClient = $GeminiLiveClient
 @onready var supabase_client: SupabaseClient = $SupabaseClient
 
-# HUD references (built cleanly in code for crisp responsive layout across PC & Android)
 var hud_layer: CanvasLayer
 var hud_panel: PanelContainer
 var corner_toggle_btn: Button
 var status_label: Label
 var timer_label: Label
+var mic_meter: ProgressBar
 var subtitle_label: Label
 var btn_power: Button
 var btn_mic: Button
+var btn_display_mode: Button
 var btn_bg_mode: Button
 var btn_mirror: Button
 var btn_pedestal: Button
+var btn_fullscreen: Button
+var btn_persona: Button
 var btn_settings: Button
 var input_text: LineEdit
+
+# Settings & Persona Modal
 var settings_panel: PanelContainer
 var edit_api_key: LineEdit
 var edit_voice: LineEdit
 var edit_timeout: SpinBox
+var edit_persona_name: LineEdit
+var opt_persona_preset: OptionButton
+var edit_persona_prompt: TextEdit
 var edit_sb_url: LineEdit
 var edit_sb_key: LineEdit
 var slider_scale: HSlider
@@ -57,13 +67,13 @@ func _ready() -> void:
 	_connect_signals()
 	_apply_projector_settings()
 
-	# Sync latest Angkasa costume preset from Supabase angkasa-studio
 	supabase_client.configure(str(cfg.get("supabase_url", "")), str(cfg.get("supabase_key", "")))
 	if supabase_client.is_configured():
 		supabase_client.fetch_latest_preset()
 
 	angkasa_rig.set_ai_state(AngkasaRig.AIState.SLEEPING)
-	_update_status_ui("SIAP · Tekan 'Bangunkan Angkasa' (Sesi 3:00)", Color(0.75, 0.85, 0.95))
+	fft_orb.set_state_color(Color(0.35, 0.50, 0.85))
+	_update_status_ui("SIAP · Klik 'Sesi Mic (3:00)' untuk berbicara", Color(0.75, 0.85, 0.95))
 	_update_timer_label()
 
 
@@ -74,6 +84,8 @@ func _connect_signals() -> void:
 	gemini_client.speaking_state_changed.connect(_on_speaking_changed)
 	gemini_client.listening_state_changed.connect(_on_listening_changed)
 	gemini_client.speech_amplitude_changed.connect(_on_speech_amplitude)
+	gemini_client.fft_bands_updated.connect(_on_fft_bands_updated)
+	gemini_client.mic_level_changed.connect(_on_mic_level_changed)
 	gemini_client.expression_requested.connect(_on_expression_requested)
 	gemini_client.ai_transcript_received.connect(_on_ai_transcript)
 	gemini_client.user_transcript_received.connect(_on_user_transcript)
@@ -86,7 +98,6 @@ func _process(delta: float) -> void:
 		session_remaining -= delta
 		session_elapsed += delta
 		_update_timer_label()
-
 		if session_remaining <= 0.0:
 			_shutdown_session("auto_timeout_3min")
 
@@ -99,13 +110,15 @@ func _process(delta: float) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
 		var k := (event as InputEventKey).keycode
-		if input_text and input_text.has_focus():
+		if (input_text and input_text.has_focus()) or (settings_panel and settings_panel.visible):
 			return
 		match k:
 			KEY_H:
 				_toggle_hud()
 			KEY_B:
 				_cycle_projector_mode()
+			KEY_V:
+				_toggle_display_mode()
 			KEY_M:
 				_toggle_mirror()
 			KEY_P:
@@ -115,7 +128,6 @@ func _unhandled_input(event: InputEvent) -> void:
 			KEY_SPACE:
 				_toggle_power()
 
-	# Drag horizontally to rotate Angkasa 360 degrees for projector alignment
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton
 		if mb.button_index == MOUSE_BUTTON_LEFT:
@@ -138,7 +150,7 @@ func _toggle_power() -> void:
 func _start_ai_session() -> void:
 	var api_key := str(cfg.get("gemini_api_key", "")).strip_edges()
 	if api_key.is_empty():
-		_update_status_ui("API Key belum diisi — buka Settings", Color(1.0, 0.55, 0.35))
+		_update_status_ui("API Key belum diisi — buka Persona & Settings", Color(1.0, 0.55, 0.35))
 		settings_panel.visible = true
 		return
 
@@ -146,15 +158,18 @@ func _start_ai_session() -> void:
 	session_elapsed = 0.0
 	session_running = false
 
-	_update_status_ui("Menghubungkan Gemini 4 Live (Charon)...", Color(0.45, 0.85, 1.0))
+	_update_status_ui("Menghubungkan Gemini 4 Live (%s)..." % str(cfg.get("gemini_voice", "Charon")), Color(0.45, 0.85, 1.0))
 	angkasa_rig.set_ai_state(AngkasaRig.AIState.THINKING)
+	fft_orb.set_state_color(Color(0.68, 0.45, 1.0))
 	btn_power.text = "Menghubungkan..."
 	btn_power.disabled = true
 
 	gemini_client.start_session(
 		api_key,
 		str(cfg.get("gemini_model", "gemini-4-live")),
-		str(cfg.get("gemini_voice", "Charon"))
+		str(cfg.get("gemini_voice", "Charon")),
+		str(cfg.get("persona_name", "Angkasa")),
+		str(cfg.get("persona_prompt", ConfigLoader.DEFAULT_PERSONA_PROMPT))
 	)
 
 
@@ -164,12 +179,15 @@ func _shutdown_session(reason: String) -> void:
 	session_remaining = float(cfg.get("session_timeout_seconds", 180.0))
 	gemini_client.stop_session(reason)
 	angkasa_rig.set_ai_state(AngkasaRig.AIState.SLEEPING)
+	fft_orb.set_state_color(Color(0.35, 0.50, 0.85))
 	btn_power.disabled = false
-	btn_power.text = "Bangunkan Angkasa (3:00)"
+	btn_power.text = "Sesi Mic (3:00)"
+	if mic_meter:
+		mic_meter.value = 0.0
 
 	if reason == "auto_timeout_3min":
-		_update_status_ui("Auto-Sleep 3 Menit aktif · Hemat kuota AI", Color(0.68, 0.78, 1.0))
-		_show_subtitle("Angkasa beristirahat sejenak (Auto-Sleep 3 menit). Sentuh 'Bangunkan' untuk lanjut.")
+		_update_status_ui("Auto-Sleep 3 Menit · Mic & AI dimatikan", Color(0.68, 0.78, 1.0))
+		_show_subtitle("Sesi 3 menit selesai. Klik 'Sesi Mic (3:00)' untuk mulai lagi.")
 	else:
 		_update_status_ui("Sesi dihentikan · Mode Istirahat", Color(0.75, 0.82, 0.90))
 
@@ -185,8 +203,9 @@ func _on_gemini_connected() -> void:
 	btn_power.text = "Matikan Sesi"
 	angkasa_rig.set_ai_state(AngkasaRig.AIState.LISTENING)
 	angkasa_rig.trigger_gesture("wave", 1.8)
-	_update_status_ui("AKTIF · Gemini 4 Live (Charon) Mendengarkan", Color(0.35, 1.0, 0.65))
-	_show_subtitle("Angkasa siap! Silakan bicara langsung atau ketik pesan.")
+	fft_orb.set_state_color(Color(0.15, 0.85, 1.0))
+	var pname := str(cfg.get("persona_name", "Angkasa"))
+	_update_status_ui("MIC AKTIF · %s (%s) Mendengarkan" % [pname, str(cfg.get("gemini_voice", "Charon"))], Color(0.35, 1.0, 0.65))
 
 
 func _on_gemini_disconnected(reason: String) -> void:
@@ -196,8 +215,9 @@ func _on_gemini_disconnected(reason: String) -> void:
 		if elapsed_sec >= 2 and supabase_client.is_configured():
 			supabase_client.log_ai_session(elapsed_sec, "godot-projector-ai")
 	btn_power.disabled = false
-	btn_power.text = "Bangunkan Angkasa (3:00)"
+	btn_power.text = "Sesi Mic (3:00)"
 	angkasa_rig.set_ai_state(AngkasaRig.AIState.SLEEPING)
+	fft_orb.set_state_color(Color(0.35, 0.50, 0.85))
 	if reason != "auto_timeout_3min" and reason != "manual_stop":
 		_update_status_ui("Terputus (%s) · Siap disambungkan lagi" % reason, Color(1.0, 0.75, 0.35))
 
@@ -205,7 +225,7 @@ func _on_gemini_disconnected(reason: String) -> void:
 func _on_gemini_error(message: String) -> void:
 	session_running = false
 	btn_power.disabled = false
-	btn_power.text = "Bangunkan Angkasa (3:00)"
+	btn_power.text = "Sesi Mic (3:00)"
 	angkasa_rig.set_ai_state(AngkasaRig.AIState.SLEEPING)
 	_update_status_ui(message, Color(1.0, 0.42, 0.42))
 
@@ -215,10 +235,12 @@ func _on_speaking_changed(is_speaking: bool) -> void:
 		return
 	if is_speaking:
 		angkasa_rig.set_ai_state(AngkasaRig.AIState.SPEAKING)
-		_update_status_ui("BERBICARA · Suara Charon", Color(1.0, 0.84, 0.32))
+		fft_orb.set_state_color(Color(1.0, 0.78, 0.22))
+		_update_status_ui("BERBICARA (FFT Lip-Sync) · %s" % str(cfg.get("gemini_voice", "Charon")), Color(1.0, 0.84, 0.32))
 	else:
 		angkasa_rig.set_ai_state(AngkasaRig.AIState.LISTENING)
-		_update_status_ui("MENDENGARKAN · Gemini 4 Live", Color(0.35, 0.95, 1.0))
+		fft_orb.set_state_color(Color(0.15, 0.85, 1.0))
+		_update_status_ui("MIC MENDENGARKAN · Gemini 4 Live", Color(0.35, 0.95, 1.0))
 
 
 func _on_listening_changed(is_listening: bool) -> void:
@@ -230,6 +252,17 @@ func _on_speech_amplitude(amp: float) -> void:
 	angkasa_rig.set_speech_amplitude(amp)
 
 
+func _on_fft_bands_updated(low: float, mid: float, high: float, spectrum: PackedFloat32Array) -> void:
+	angkasa_rig.set_fft_bands(low, mid, high)
+	fft_orb.set_fft_spectrum(spectrum)
+
+
+func _on_mic_level_changed(level: float) -> void:
+	fft_orb.set_mic_level(level)
+	if mic_meter:
+		mic_meter.value = level * 100.0
+
+
 func _on_expression_requested(expr: String, gest: String) -> void:
 	angkasa_rig.set_expression(expr)
 	if not gest.is_empty() and gest != "none":
@@ -237,7 +270,7 @@ func _on_expression_requested(expr: String, gest: String) -> void:
 
 
 func _on_ai_transcript(text: String) -> void:
-	_show_subtitle("Angkasa: %s" % text)
+	_show_subtitle("%s: %s" % [str(cfg.get("persona_name", "Angkasa")), text])
 
 
 func _on_user_transcript(text: String) -> void:
@@ -267,7 +300,7 @@ func _update_timer_label() -> void:
 	var secs := maxi(0, int(ceilf(session_remaining)))
 	var mins := secs / 60
 	var rem := secs % 60
-	timer_label.text = "Auto-Sleep %02d:%02d" % [mins, rem]
+	timer_label.text = "Timer %02d:%02d" % [mins, rem]
 	if session_running and secs <= 20:
 		timer_label.add_theme_color_override("font_color", Color(1.0, 0.65, 0.25))
 	elif session_running:
@@ -276,7 +309,7 @@ func _update_timer_label() -> void:
 		timer_label.add_theme_color_override("font_color", Color(0.75, 0.80, 0.88))
 
 
-# --- PROJECTOR & TRANSPARENCY CONTROLS ---
+# --- PROJECTOR, DISPLAY MODE & FULLSCREEN ---
 
 func _apply_projector_settings() -> void:
 	var mode := str(cfg.get("projector_mode", "transparent"))
@@ -307,6 +340,13 @@ func _apply_projector_settings() -> void:
 			if btn_bg_mode:
 				btn_bg_mode.text = "BG: Studio"
 
+	# Toggle 3D Character vs No-3D Hologram FFT Orb
+	var use_3d := str(cfg.get("display_mode", "3d")) == "3d"
+	angkasa_rig.visible = use_3d
+	fft_orb.visible = not use_3d
+	if btn_display_mode:
+		btn_display_mode.text = "Visual: Karakter 3D" if use_3d else "Visual: Orb FFT (No 3D)"
+
 	var mirror := bool(cfg.get("mirror_flip", false))
 	var s := float(cfg.get("char_scale", 1.0))
 	stage_pivot.scale = Vector3(-s if mirror else s, s, s)
@@ -320,6 +360,13 @@ func _apply_projector_settings() -> void:
 		btn_mirror.text = "Mirror: ON" if mirror else "Mirror: OFF"
 	if btn_pedestal:
 		btn_pedestal.text = "Ring: ON" if bool(cfg.get("show_pedestal", true)) else "Ring: OFF"
+
+
+func _toggle_display_mode() -> void:
+	var cur := str(cfg.get("display_mode", "3d"))
+	cfg["display_mode"] = "orb_fft" if cur == "3d" else "3d"
+	_apply_projector_settings()
+	ConfigLoader.save_user_config(cfg)
 
 
 func _cycle_projector_mode() -> void:
@@ -350,8 +397,12 @@ func _toggle_fullscreen() -> void:
 	var cur := DisplayServer.window_get_mode()
 	if cur == DisplayServer.WINDOW_MODE_FULLSCREEN:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+		if btn_fullscreen:
+			btn_fullscreen.text = "Fullscreen"
 	else:
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+		if btn_fullscreen:
+			btn_fullscreen.text = "Keluar Fullscreen"
 
 
 func _toggle_hud() -> void:
@@ -364,14 +415,13 @@ func _toggle_hud() -> void:
 	corner_toggle_btn.modulate.a = 0.28 if not hud_visible else 0.85
 
 
-# --- MINIMAL, PRO PROJECTOR HUD ---
+# --- HUD & PERSONA SETTINGS ---
 
 func _build_hud() -> void:
 	hud_layer = CanvasLayer.new()
 	hud_layer.name = "ProjectorHUD"
 	add_child(hud_layer)
 
-	# Subtle top-right toggle button (fades to 28% opacity when HUD hidden for pure projection)
 	corner_toggle_btn = Button.new()
 	corner_toggle_btn.text = "Sembunyikan HUD (H)"
 	corner_toggle_btn.set_anchors_preset(Control.PRESET_TOP_RIGHT)
@@ -382,31 +432,29 @@ func _build_hud() -> void:
 	corner_toggle_btn.pressed.connect(_toggle_hud)
 	hud_layer.add_child(corner_toggle_btn)
 
-	# Floating Subtitle (centered bottom above panel)
 	subtitle_label = Label.new()
 	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	subtitle_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	subtitle_label.offset_left = 48
 	subtitle_label.offset_right = -48
-	subtitle_label.offset_top = -185
-	subtitle_label.offset_bottom = -132
+	subtitle_label.offset_top = -195
+	subtitle_label.offset_bottom = -138
 	subtitle_label.add_theme_font_size_override("font_size", 18)
 	subtitle_label.add_theme_color_override("font_color", Color(0.98, 0.98, 1.0))
 	subtitle_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
 	subtitle_label.add_theme_constant_override("outline_size", 5)
 	hud_layer.add_child(subtitle_label)
 
-	# Bottom Control Bar
 	hud_panel = PanelContainer.new()
 	hud_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
 	hud_panel.offset_left = 18
 	hud_panel.offset_right = -18
-	hud_panel.offset_top = -124
+	hud_panel.offset_top = -130
 	hud_panel.offset_bottom = -14
 
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.05, 0.07, 0.11, 0.76)
+	style.bg_color = Color(0.05, 0.07, 0.11, 0.78)
 	style.border_color = Color(0.28, 0.55, 0.75, 0.35)
 	style.set_border_width_all(1)
 	style.set_corner_radius_all(14)
@@ -418,7 +466,7 @@ func _build_hud() -> void:
 	vbox.add_theme_constant_override("separation", 8)
 	hud_panel.add_child(vbox)
 
-	# Row 1: Status + Countdown + Main Buttons
+	# Row 1: Status + Mic Meter + Timer + Core Buttons
 	var row1 := HBoxContainer.new()
 	row1.add_theme_constant_override("separation", 8)
 	vbox.add_child(row1)
@@ -428,12 +476,20 @@ func _build_hud() -> void:
 	status_label.add_theme_font_size_override("font_size", 14)
 	row1.add_child(status_label)
 
+	mic_meter = ProgressBar.new()
+	mic_meter.min_value = 0.0
+	mic_meter.max_value = 100.0
+	mic_meter.show_percentage = false
+	mic_meter.custom_minimum_size = Vector2(76, 14)
+	mic_meter.tooltip_text = "Level Suara Mikrofon"
+	row1.add_child(mic_meter)
+
 	timer_label = Label.new()
 	timer_label.add_theme_font_size_override("font_size", 14)
 	row1.add_child(timer_label)
 
 	btn_power = Button.new()
-	btn_power.text = "Bangunkan Angkasa (3:00)"
+	btn_power.text = "Sesi Mic (3:00)"
 	btn_power.pressed.connect(_toggle_power)
 	row1.add_child(btn_power)
 
@@ -441,6 +497,11 @@ func _build_hud() -> void:
 	btn_mic.text = "Mic: ON"
 	btn_mic.pressed.connect(func(): gemini_client.set_mic_enabled(not gemini_client.mic_enabled))
 	row1.add_child(btn_mic)
+
+	btn_display_mode = Button.new()
+	btn_display_mode.text = "Visual: Karakter 3D"
+	btn_display_mode.pressed.connect(_toggle_display_mode)
+	row1.add_child(btn_display_mode)
 
 	btn_bg_mode = Button.new()
 	btn_bg_mode.text = "BG: Transparan"
@@ -457,18 +518,23 @@ func _build_hud() -> void:
 	btn_pedestal.pressed.connect(_toggle_pedestal)
 	row1.add_child(btn_pedestal)
 
-	btn_settings = Button.new()
-	btn_settings.text = "Settings"
-	btn_settings.pressed.connect(func(): settings_panel.visible = not settings_panel.visible)
-	row1.add_child(btn_settings)
+	btn_fullscreen = Button.new()
+	btn_fullscreen.text = "Fullscreen"
+	btn_fullscreen.pressed.connect(_toggle_fullscreen)
+	row1.add_child(btn_fullscreen)
 
-	# Row 2: Text Prompt Fallback + Projector Scale / Y / Brightness
+	btn_persona = Button.new()
+	btn_persona.text = "Persona & Settings"
+	btn_persona.pressed.connect(func(): settings_panel.visible = not settings_panel.visible)
+	row1.add_child(btn_persona)
+
+	# Row 2: Text Input + Projector Calibration Sliders
 	var row2 := HBoxContainer.new()
 	row2.add_theme_constant_override("separation", 10)
 	vbox.add_child(row2)
 
 	input_text = LineEdit.new()
-	input_text.placeholder_text = "Ketik pesan ke Angkasa (opsional jika tanpa mic) lalu tekan Enter..."
+	input_text.placeholder_text = "Ketik pesan ke AI (opsional) lalu tekan Enter..."
 	input_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	input_text.text_submitted.connect(func(txt: String):
 		if not session_running:
@@ -487,7 +553,7 @@ func _build_hud() -> void:
 	slider_scale.max_value = 1.6
 	slider_scale.step = 0.05
 	slider_scale.value = float(cfg.get("char_scale", 1.0))
-	slider_scale.custom_minimum_size = Vector2(90, 0)
+	slider_scale.custom_minimum_size = Vector2(85, 0)
 	slider_scale.value_changed.connect(func(v: float):
 		cfg["char_scale"] = v
 		_apply_projector_settings()
@@ -502,7 +568,7 @@ func _build_hud() -> void:
 	slider_y.max_value = 0.6
 	slider_y.step = 0.04
 	slider_y.value = float(cfg.get("char_y_offset", 0.0))
-	slider_y.custom_minimum_size = Vector2(90, 0)
+	slider_y.custom_minimum_size = Vector2(85, 0)
 	slider_y.value_changed.connect(func(v: float):
 		cfg["char_y_offset"] = v
 		_apply_projector_settings()
@@ -517,7 +583,7 @@ func _build_hud() -> void:
 	slider_exposure.max_value = 1.8
 	slider_exposure.step = 0.05
 	slider_exposure.value = float(cfg.get("exposure", 1.15))
-	slider_exposure.custom_minimum_size = Vector2(80, 0)
+	slider_exposure.custom_minimum_size = Vector2(75, 0)
 	slider_exposure.value_changed.connect(func(v: float):
 		cfg["exposure"] = v
 		_apply_projector_settings()
@@ -531,59 +597,104 @@ func _build_settings_modal(base_style: StyleBoxFlat) -> void:
 	settings_panel = PanelContainer.new()
 	settings_panel.visible = false
 	settings_panel.set_anchors_preset(Control.PRESET_CENTER)
-	settings_panel.offset_left = -240
-	settings_panel.offset_right = 240
-	settings_panel.offset_top = -190
-	settings_panel.offset_bottom = 190
+	settings_panel.offset_left = -280
+	settings_panel.offset_right = 280
+	settings_panel.offset_top = -255
+	settings_panel.offset_bottom = 255
 	var modal_style := base_style.duplicate() as StyleBoxFlat
-	modal_style.bg_color = Color(0.06, 0.08, 0.12, 0.94)
+	modal_style.bg_color = Color(0.06, 0.08, 0.12, 0.96)
 	settings_panel.add_theme_stylebox_override("panel", modal_style)
 	hud_layer.add_child(settings_panel)
 
+	var scroll := ScrollContainer.new()
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	settings_panel.add_child(scroll)
+
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 8)
-	settings_panel.add_child(v)
+	v.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	v.add_theme_constant_override("separation", 7)
+	scroll.add_child(v)
 
 	var title := Label.new()
-	title.text = "Pengaturan Gemini 4 Live & Supabase"
+	title.text = "Pengaturan Data Persona, Gemini 4 Live & Supabase"
 	title.add_theme_font_size_override("font_size", 16)
 	v.add_child(title)
 
+	# --- DATA PERSONA SECTION ---
+	var lp0 := Label.new()
+	lp0.text = "Preset Persona Cepat:"
+	v.add_child(lp0)
+	opt_persona_preset = OptionButton.new()
+	var preset_keys := ["explorer", "assistant", "presenter", "teacher"]
+	var cur_preset := str(cfg.get("persona_preset", "explorer"))
+	for i in range(preset_keys.size()):
+		var k: String = preset_keys[i]
+		opt_persona_preset.add_item(str(ConfigLoader.PERSONA_PRESETS[k]["label"]), i)
+		opt_persona_preset.set_item_metadata(i, k)
+		if k == cur_preset:
+			opt_persona_preset.select(i)
+	opt_persona_preset.item_selected.connect(func(idx: int):
+		var key: String = str(opt_persona_preset.get_item_metadata(idx))
+		if ConfigLoader.PERSONA_PRESETS.has(key):
+			edit_persona_name.text = str(ConfigLoader.PERSONA_PRESETS[key]["name"])
+			edit_persona_prompt.text = str(ConfigLoader.PERSONA_PRESETS[key]["prompt"])
+	)
+	v.add_child(opt_persona_preset)
+
+	var lp1 := Label.new()
+	lp1.text = "Nama Persona AI:"
+	v.add_child(lp1)
+	edit_persona_name = LineEdit.new()
+	edit_persona_name.text = str(cfg.get("persona_name", "Angkasa"))
+	v.add_child(edit_persona_name)
+
+	var lp2 := Label.new()
+	lp2.text = "Data Persona / System Prompt (identitas, tugas, gaya bicara):"
+	v.add_child(lp2)
+	edit_persona_prompt = TextEdit.new()
+	edit_persona_prompt.custom_minimum_size = Vector2(0, 96)
+	edit_persona_prompt.wrap_mode = TextEdit.LINE_WRAPPING_BOUNDARY
+	edit_persona_prompt.text = str(cfg.get("persona_prompt", ConfigLoader.DEFAULT_PERSONA_PROMPT))
+	v.add_child(edit_persona_prompt)
+
+	# --- GEMINI 4 LIVE & TIMER ---
 	var l1 := Label.new()
-	l1.text = "Gemini API Key (disimpan lokal di perangkat):"
+	l1.text = "Gemini API Key (tersimpan lokal di perangkat):"
 	v.add_child(l1)
 	edit_api_key = LineEdit.new()
 	edit_api_key.secret = true
 	edit_api_key.text = str(cfg.get("gemini_api_key", ""))
 	v.add_child(edit_api_key)
 
-	var l2 := Label.new()
-	l2.text = "Suara Gemini 4 Live (default: Charon):"
-	v.add_child(l2)
-	edit_voice = LineEdit.new()
-	edit_voice.text = str(cfg.get("gemini_voice", "Charon"))
-	v.add_child(edit_voice)
+	var row_vt := HBoxContainer.new()
+	row_vt.add_theme_constant_override("separation", 10)
+	v.add_child(row_vt)
 
-	var l3 := Label.new()
-	l3.text = "Auto-Sleep Timer (detik — default 180 = 3 menit):"
-	v.add_child(l3)
+	var lv := Label.new()
+	lv.text = "Suara:"
+	row_vt.add_child(lv)
+	edit_voice = LineEdit.new()
+	edit_voice.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit_voice.text = str(cfg.get("gemini_voice", "Charon"))
+	row_vt.add_child(edit_voice)
+
+	var lt := Label.new()
+	lt.text = "Timer (detik):"
+	row_vt.add_child(lt)
 	edit_timeout = SpinBox.new()
 	edit_timeout.min_value = 30
 	edit_timeout.max_value = 1800
 	edit_timeout.step = 30
 	edit_timeout.value = float(cfg.get("session_timeout_seconds", 180.0))
-	v.add_child(edit_timeout)
+	row_vt.add_child(edit_timeout)
 
+	# --- SUPABASE ---
 	var l4 := Label.new()
-	l4.text = "Supabase URL (angkasa-studio):"
+	l4.text = "Supabase URL & Key (angkasa-studio):"
 	v.add_child(l4)
 	edit_sb_url = LineEdit.new()
 	edit_sb_url.text = str(cfg.get("supabase_url", ""))
 	v.add_child(edit_sb_url)
-
-	var l5 := Label.new()
-	l5.text = "Supabase Publishable Key:"
-	v.add_child(l5)
 	edit_sb_key = LineEdit.new()
 	edit_sb_key.secret = true
 	edit_sb_key.text = str(cfg.get("supabase_key", ""))
@@ -600,8 +711,13 @@ func _build_settings_modal(base_style: StyleBoxFlat) -> void:
 	btns.add_child(btn_close)
 
 	var btn_save := Button.new()
-	btn_save.text = "Simpan"
+	btn_save.text = "Simpan Persona & Pengaturan"
 	btn_save.pressed.connect(func():
+		cfg["persona_name"] = edit_persona_name.text.strip_edges() if not edit_persona_name.text.strip_edges().is_empty() else "Angkasa"
+		cfg["persona_prompt"] = edit_persona_prompt.text.strip_edges()
+		var sel_idx := opt_persona_preset.selected
+		if sel_idx >= 0:
+			cfg["persona_preset"] = str(opt_persona_preset.get_item_metadata(sel_idx))
 		cfg["gemini_api_key"] = edit_api_key.text.strip_edges()
 		cfg["gemini_voice"] = edit_voice.text.strip_edges() if not edit_voice.text.strip_edges().is_empty() else "Charon"
 		cfg["session_timeout_seconds"] = float(edit_timeout.value)
@@ -615,6 +731,6 @@ func _build_settings_modal(base_style: StyleBoxFlat) -> void:
 			session_remaining = float(cfg["session_timeout_seconds"])
 			_update_timer_label()
 		settings_panel.visible = false
-		_update_status_ui("Pengaturan tersimpan", Color(0.45, 1.0, 0.72))
+		_update_status_ui("Persona '%s' & pengaturan tersimpan" % str(cfg["persona_name"]), Color(0.45, 1.0, 0.72))
 	)
 	btns.add_child(btn_save)

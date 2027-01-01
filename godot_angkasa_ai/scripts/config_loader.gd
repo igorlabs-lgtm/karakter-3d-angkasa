@@ -8,6 +8,38 @@ const DEFAULT_VOICE := "Charon"
 const DEFAULT_TIMEOUT_SECONDS := 180.0
 const DEFAULT_SUPABASE_URL := "https://pbwrofsbzkwtfttdrurn.supabase.co"
 
+const DEFAULT_PERSONA_NAME := "Angkasa"
+const DEFAULT_PERSONA_PROMPT := (
+	"Kamu adalah ANGKASA, karakter elang muda petualang yang pintar, hangat, ramah, ekspresif, "
+	+ "dan interaktif yang tampil melalui proyektor hologram. "
+	+ "Berbicaralah secara alami dalam Bahasa Indonesia (atau ikuti bahasa lawan bicara), "
+	+ "ringkas (2-4 kalimat per giliran agar percakapan hidup), cerdas, dan penuh semangat. "
+	+ "Setiap kali emosi atau ekspresimu berubah, panggil fungsi set_angkasa_expression."
+)
+
+const PERSONA_PRESETS := {
+	"explorer": {
+		"label": "Angkasa Petualang (Default)",
+		"name": "Angkasa",
+		"prompt": DEFAULT_PERSONA_PROMPT,
+	},
+	"assistant": {
+		"label": "Asisten Pintar Profesional",
+		"name": "Angkasa AI",
+		"prompt": "Kamu adalah asisten AI holografis profesional yang cerdas, sopan, to-the-point, dan solutif. Jawab dalam Bahasa Indonesia secara jelas dan ringkas (2-3 kalimat).",
+	},
+	"presenter": {
+		"label": "MC / Presenter Acara & Booth",
+		"name": "Angkasa Host",
+		"prompt": "Kamu adalah presenter holografis yang energik, ramah, dan antusias menyambut pengunjung pameran/acara. Sapa dengan hangat, jawab pertanyaan dengan menarik, dan selalu ajak berinteraksi.",
+	},
+	"teacher": {
+		"label": "Mentor Edukasi Ramah Anak",
+		"name": "Kak Angkasa",
+		"prompt": "Kamu adalah guru dan sahabat belajar yang sabar, ceria, dan suka menjelaskan sains & pengetahuan dengan contoh sederhana yang menyenangkan untuk anak-anak dan keluarga.",
+	},
+}
+
 
 static func load_config() -> Dictionary:
 	var cfg := {
@@ -15,9 +47,13 @@ static func load_config() -> Dictionary:
 		"gemini_model": DEFAULT_MODEL,
 		"gemini_voice": DEFAULT_VOICE,
 		"session_timeout_seconds": DEFAULT_TIMEOUT_SECONDS,
+		"persona_name": DEFAULT_PERSONA_NAME,
+		"persona_preset": "explorer",
+		"persona_prompt": DEFAULT_PERSONA_PROMPT,
 		"supabase_url": DEFAULT_SUPABASE_URL,
 		"supabase_key": "",
 		"projector_mode": "transparent", # "transparent" | "projector_black" | "studio"
+		"display_mode": "3d", # "3d" | "orb_fft" (tanpa karakter 3D)
 		"mirror_flip": false,
 		"show_pedestal": true,
 		"char_scale": 1.0,
@@ -25,16 +61,12 @@ static func load_config() -> Dictionary:
 		"exposure": 1.15,
 	}
 
-	# 1. OS environment variables
 	_merge_from_env(cfg)
-
-	# 2. Local .env.local inside project (Editor) or beside executable (Exported)
 	_merge_from_dotenv(cfg, "res://.env.local")
 	var exe_dir := OS.get_executable_path().get_base_dir()
 	if not exe_dir.is_empty():
 		_merge_from_dotenv(cfg, exe_dir.path_join(".env.local"))
 
-	# 3. Saved user:// config (highest priority — works on Android & PC)
 	var file := ConfigFile.new()
 	if file.load(USER_CFG_PATH) == OK:
 		var saved_key: String = str(file.get_value("api", "gemini_api_key", "")).strip_edges()
@@ -43,13 +75,20 @@ static func load_config() -> Dictionary:
 		cfg["gemini_model"] = str(file.get_value("api", "gemini_model", cfg["gemini_model"]))
 		cfg["gemini_voice"] = str(file.get_value("api", "gemini_voice", cfg["gemini_voice"]))
 		cfg["session_timeout_seconds"] = float(file.get_value("api", "session_timeout_seconds", cfg["session_timeout_seconds"]))
+
+		cfg["persona_name"] = str(file.get_value("persona", "name", cfg["persona_name"]))
+		cfg["persona_preset"] = str(file.get_value("persona", "preset", cfg["persona_preset"]))
+		cfg["persona_prompt"] = str(file.get_value("persona", "prompt", cfg["persona_prompt"]))
+
 		var saved_sb_url: String = str(file.get_value("supabase", "url", "")).strip_edges()
 		if not saved_sb_url.is_empty():
 			cfg["supabase_url"] = saved_sb_url
 		var saved_sb_key: String = str(file.get_value("supabase", "key", "")).strip_edges()
 		if not saved_sb_key.is_empty():
 			cfg["supabase_key"] = saved_sb_key
+
 		cfg["projector_mode"] = str(file.get_value("projector", "mode", cfg["projector_mode"]))
+		cfg["display_mode"] = str(file.get_value("projector", "display_mode", cfg["display_mode"]))
 		cfg["mirror_flip"] = bool(file.get_value("projector", "mirror_flip", cfg["mirror_flip"]))
 		cfg["show_pedestal"] = bool(file.get_value("projector", "show_pedestal", cfg["show_pedestal"]))
 		cfg["char_scale"] = float(file.get_value("projector", "char_scale", cfg["char_scale"]))
@@ -65,9 +104,16 @@ static func save_user_config(cfg: Dictionary) -> void:
 	file.set_value("api", "gemini_model", str(cfg.get("gemini_model", DEFAULT_MODEL)))
 	file.set_value("api", "gemini_voice", str(cfg.get("gemini_voice", DEFAULT_VOICE)))
 	file.set_value("api", "session_timeout_seconds", float(cfg.get("session_timeout_seconds", DEFAULT_TIMEOUT_SECONDS)))
+
+	file.set_value("persona", "name", str(cfg.get("persona_name", DEFAULT_PERSONA_NAME)))
+	file.set_value("persona", "preset", str(cfg.get("persona_preset", "explorer")))
+	file.set_value("persona", "prompt", str(cfg.get("persona_prompt", DEFAULT_PERSONA_PROMPT)))
+
 	file.set_value("supabase", "url", str(cfg.get("supabase_url", DEFAULT_SUPABASE_URL)).strip_edges())
 	file.set_value("supabase", "key", str(cfg.get("supabase_key", "")).strip_edges())
+
 	file.set_value("projector", "mode", str(cfg.get("projector_mode", "transparent")))
+	file.set_value("projector", "display_mode", str(cfg.get("display_mode", "3d")))
 	file.set_value("projector", "mirror_flip", bool(cfg.get("mirror_flip", false)))
 	file.set_value("projector", "show_pedestal", bool(cfg.get("show_pedestal", true)))
 	file.set_value("projector", "char_scale", float(cfg.get("char_scale", 1.0)))

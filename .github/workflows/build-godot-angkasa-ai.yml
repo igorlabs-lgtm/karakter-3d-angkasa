@@ -46,7 +46,7 @@ jobs:
             -keyalg RSA -keysize 2048 -validity 10000 \
             -dname "CN=Android Debug,O=Android,C=US" || true
 
-          cat <<EOF > ~/.config/godot/editor_settings-4.3.tres
+          cat <<EOF > ~/.config/godot/editor_settings-4.tres
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/java_sdk_path = "${JAVA_HOME}"
@@ -55,6 +55,7 @@ jobs:
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
           EOF
+          cp ~/.config/godot/editor_settings-4.tres ~/.config/godot/editor_settings-4.3.tres
 
       - name: Import & Validate Godot Project
         working-directory: godot_angkasa_ai
@@ -67,6 +68,12 @@ jobs:
           mkdir -p build/windows
           godot --headless --export-release "Windows Desktop" build/windows/AngkasaAI-Projector.exe
 
+      - name: Upload Windows Projector Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AngkasaAI-Projector-Windows
+          path: godot_angkasa_ai/build/windows/
+
       - name: Export Android APK
         working-directory: godot_angkasa_ai
         run: |
@@ -78,9 +85,3 @@ jobs:
         with:
           name: AngkasaAI-Projector-Android-APK
           path: godot_angkasa_ai/build/android/AngkasaAI-Projector.apk
-
-      - name: Upload Windows Projector Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: AngkasaAI-Projector-Windows
-          path: godot_angkasa_ai/build/windows/

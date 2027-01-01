@@ -63,6 +63,12 @@ var gesture: String = "none"
 var gesture_timer: float = 0.0
 var speech_amp: float = 0.0
 var smoothed_amp: float = 0.0
+var fft_low: float = 0.0
+var fft_mid: float = 0.0
+var fft_high: float = 0.0
+var _sm_low: float = 0.0
+var _sm_mid: float = 0.0
+var _sm_high: float = 0.0
 
 # Time & secondary spring state
 var _t: float = 0.0
@@ -493,6 +499,12 @@ func set_speech_amplitude(amp: float) -> void:
 	speech_amp = clampf(amp, 0.0, 1.0)
 
 
+func set_fft_bands(low: float, mid: float, high: float) -> void:
+	fft_low = clampf(low, 0.0, 1.0)
+	fft_mid = clampf(mid, 0.0, 1.0)
+	fft_high = clampf(high, 0.0, 1.0)
+
+
 func set_pedestal_visible(v: bool) -> void:
 	if halo_ring:
 		halo_ring.visible = v
@@ -650,14 +662,23 @@ func _animate_head_and_face(delta: float) -> void:
 	head_pivot.rotation.x = lerpf(head_pivot.rotation.x, target_pitch, k)
 	head_pivot.rotation.z = lerpf(head_pivot.rotation.z, target_roll, k)
 
-	# Bold Real-Time Lip-Sync on Lower & Upper Beak
+	# Smooth FFT-Driven Lip-Sync (Low=jaw drop, Mid=mouth width, High=sibilant upper lift)
+	var fk := clampf(delta * 20.0, 0.0, 1.0)
+	_sm_low = lerpf(_sm_low, fft_low, fk)
+	_sm_mid = lerpf(_sm_mid, fft_mid, fk)
+	_sm_high = lerpf(_sm_high, fft_high, fk)
+
 	var mouth_open := 0.0
+	var mouth_wide := 1.0
 	if ai_state == AIState.SPEAKING:
-		mouth_open = clampf(smoothed_amp * 1.95, 0.0, 1.0)
+		var fft_drive := _sm_low * 0.72 + _sm_mid * 0.42
+		mouth_open = clampf(maxf(fft_drive * 1.15, smoothed_amp * 1.45), 0.0, 1.0)
+		mouth_wide = 1.0 + _sm_mid * 0.24
 	elif expression == "surprised" or expression == "laughing":
 		mouth_open = 0.45
-	lower_beak_pivot.rotation.x = lerpf(lower_beak_pivot.rotation.x, mouth_open * 0.82, clampf(delta * 26.0, 0.0, 1.0))
-	upper_beak_pivot.rotation.x = lerpf(upper_beak_pivot.rotation.x, -mouth_open * 0.18, clampf(delta * 26.0, 0.0, 1.0))
+	lower_beak_pivot.rotation.x = lerpf(lower_beak_pivot.rotation.x, mouth_open * 0.80, clampf(delta * 22.0, 0.0, 1.0))
+	lower_beak_pivot.scale.x = lerpf(lower_beak_pivot.scale.x, mouth_wide, clampf(delta * 18.0, 0.0, 1.0))
+	upper_beak_pivot.rotation.x = lerpf(upper_beak_pivot.rotation.x, -(mouth_open * 0.14 + _sm_high * 0.10), clampf(delta * 22.0, 0.0, 1.0))
 
 	# Natural Blinking & Sleepy Eyelids
 	_blink_timer -= delta

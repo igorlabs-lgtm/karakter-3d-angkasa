@@ -16,6 +16,8 @@ signal ai_transcript_received(text: String)
 signal speaking_state_changed(is_speaking: bool)
 signal listening_state_changed(is_listening: bool)
 signal speech_amplitude_changed(amplitude: float)
+signal fft_bands_updated(low: float, mid: float, high: float, spectrum: PackedFloat32Array)
+signal mic_level_changed(level: float)
 signal expression_requested(expression: String, gesture: String)
 
 const WS_BASE_URL := "wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent"
@@ -26,6 +28,8 @@ const CHUNK_SAMPLES_16K := 1600 # 100 ms per chunk
 var api_key: String = ""
 var model_name: String = "gemini-4-live"
 var voice_name: String = "Charon"
+var persona_name: String = "Angkasa"
+var persona_prompt: String = ""
 var mic_enabled: bool = true
 
 var _ws: WebSocketPeer = WebSocketPeer.new()
@@ -34,11 +38,12 @@ var _is_setup_sent: bool = false
 var _is_ready: bool = false
 var _is_ai_speaking: bool = false
 
-# Audio nodes
+# Audio nodes & FFT analyzer
 var _mic_player: AudioStreamPlayer
 var _capture_effect: AudioEffectCapture
 var _out_player: AudioStreamPlayer
 var _out_playback: AudioStreamGeneratorPlayback
+var _spectrum_instance: AudioEffectSpectrumAnalyzerInstance
 
 # Audio buffers
 var _mic_accum_16k: PackedByteArray = PackedByteArray()
@@ -57,14 +62,20 @@ func _ready() -> void:
 
 
 func _setup_audio_nodes() -> void:
-	# Output player (24 kHz PCM stream from Gemini 4 Live)
+	# Output player routed to AIVoice bus (has AudioEffectSpectrumAnalyzer for real-time FFT!)
 	_out_player = AudioStreamPlayer.new()
 	_out_player.name = "GeminiAudioOut"
 	var gen := AudioStreamGenerator.new()
 	gen.mix_rate = float(OUTPUT_SAMPLE_RATE)
 	gen.buffer_length = 0.5
 	_out_player.stream = gen
-	_out_player.bus = &"Master"
+	var ai_bus_idx := AudioServer.get_bus_index("AIVoice")
+	if ai_bus_idx >= 0:
+		_out_player.bus = &"AIVoice"
+		if AudioServer.get_bus_effect_count(ai_bus_idx) > 0:
+			_spectrum_instance = AudioServer.get_bus_effect_instance(ai_bus_idx, 0) as AudioEffectSpectrumAnalyzerInstance
+	else:
+		_out_player.bus = &"Master"
 	add_child(_out_player)
 
 	# Microphone capture player routed to muted "Record" bus
@@ -85,12 +96,20 @@ func is_session_active() -> bool:
 	return _is_connecting or _is_ready
 
 
-func start_session(p_api_key: String, p_model: String = "gemini-4-live", p_voice: String = "Charon") -> void:
+func start_session(
+	p_api_key: String,
+	p_model: String = "gemini-4-live",
+	p_voice: String = "Charon",
+	p_persona_name: String = "Angkasa",
+	p_persona_prompt: String = ""
+) -> void:
 	stop_session("restart")
 
 	api_key = p_api_key.strip_edges()
 	model_name = p_model.strip_edges() if not p_model.is_empty() else "gemini-4-live"
 	voice_name = p_voice.strip_edges() if not p_voice.is_empty() else "Charon"
+	persona_name = p_persona_name.strip_edges() if not p_persona_name.is_empty() else "Angkasa"
+	persona_prompt = p_persona_prompt.strip_edges()
 
 	if api_key.is_empty():
 		emit_signal("connection_error", "GEMINI_API_KEY belum diisi. Buka Settings untuk memasukkan API key.")
@@ -140,6 +159,8 @@ func stop_session(reason: String = "user_stopped") -> void:
 		_is_ai_speaking = false
 		emit_signal("speaking_state_changed", false)
 	emit_signal("speech_amplitude_changed", 0.0)
+	emit_signal("mic_level_changed", 0.0)
+	emit_signal("fft_bands_updated", 0.0, 0.0, 0.0, PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]))
 	emit_signal("listening_state_changed", false)
 
 	var st := _ws.get_ready_state()
@@ -163,6 +184,7 @@ func set_mic_enabled(enabled: bool) -> void:
 			_mic_player.stop()
 		if _capture_effect:
 			_capture_effect.clear_buffer()
+		emit_signal("mic_level_changed", 0.0)
 		emit_signal("listening_state_changed", false)
 
 
@@ -209,16 +231,15 @@ func _process(delta: float) -> void:
 					emit_signal("disconnected_from_live", close_reason if not close_reason.is_empty() else "closed_%d" % code)
 
 	_pump_audio_playback(delta)
+	_sample_fft_spectrum()
 
 
 func _send_setup_message() -> void:
-	var system_prompt := (
-		"Kamu adalah ANGKASA, karakter elang muda petualang 3D yang pintar, hangat, ramah, ekspresif, "
-		+ "dan interaktif yang ditampilkan secara holografis melalui proyektor 3D. "
-		+ "Berbicaralah secara alami dalam Bahasa Indonesia (atau ikuti bahasa lawan bicara), "
-		+ "ringkas (2-4 kalimat per giliran agar percakapan terasa hidup seperti teman nyata), cerdas, dan penuh semangat. "
-		+ "Setiap kali emosi atau ekspresimu berubah, panggil fungsi set_angkasa_expression agar wajah dan sayap 3D-mu ikut bereaksi."
-	)
+	var base_prompt := persona_prompt if not persona_prompt.is_empty() else (
+		"Kamu adalah %s, asisten karakter holografis yang pintar, hangat, ramah, ekspresif, dan interaktif. "
+		+ "Berbicaralah secara alami dalam Bahasa Indonesia (atau ikuti bahasa lawan bicara), ringkas (2-4 kalimat), cerdas, dan penuh semangat."
+	) % persona_name
+	var system_prompt := base_prompt + "\nSetiap kali emosi atau ekspresimu berubah, panggil fungsi set_angkasa_expression."
 
 	var setup_payload := {
 		"setup": {
@@ -449,6 +470,33 @@ func _pump_audio_playback(delta: float) -> void:
 	emit_signal("speech_amplitude_changed", normalized_amp)
 
 
+func _sample_fft_spectrum() -> void:
+	if _spectrum_instance == null:
+		return
+	if not _is_ai_speaking:
+		emit_signal("fft_bands_updated", 0.0, 0.0, 0.0, PackedFloat32Array([0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]))
+		return
+
+	# Extract 3 vocal FFT bands (Low=vowel jaw, Mid=formant width, High=sibilants)
+	var low_mag := _spectrum_instance.get_magnitude_for_frequency_range(120.0, 420.0).length()
+	var mid_mag := _spectrum_instance.get_magnitude_for_frequency_range(420.0, 1800.0).length()
+	var high_mag := _spectrum_instance.get_magnitude_for_frequency_range(1800.0, 5500.0).length()
+
+	var low := clampf((linear_to_db(maxf(low_mag, 0.0001)) + 52.0) / 42.0, 0.0, 1.0)
+	var mid := clampf((linear_to_db(maxf(mid_mag, 0.0001)) + 54.0) / 42.0, 0.0, 1.0)
+	var high := clampf((linear_to_db(maxf(high_mag, 0.0001)) + 58.0) / 42.0, 0.0, 1.0)
+
+	# 8-band spectrum for holographic FFT Orb & HUD bars
+	var edges := [100.0, 220.0, 420.0, 750.0, 1300.0, 2200.0, 3600.0, 5600.0, 8500.0]
+	var spec := PackedFloat32Array()
+	spec.resize(8)
+	for i in range(8):
+		var m := _spectrum_instance.get_magnitude_for_frequency_range(edges[i], edges[i + 1]).length()
+		spec[i] = clampf((linear_to_db(maxf(m, 0.0001)) + 56.0) / 44.0, 0.0, 1.0)
+
+	emit_signal("fft_bands_updated", low, mid, high, spec)
+
+
 func _process_microphone(_delta: float) -> void:
 	if not mic_enabled or _capture_effect == null:
 		return
@@ -461,15 +509,23 @@ func _process_microphone(_delta: float) -> void:
 	var step := src_rate / float(INPUT_SAMPLE_RATE)
 
 	var out_bytes := PackedByteArray()
+	var sum_sq: float = 0.0
+	var count_mono: int = 0
 	while _resample_phase < float(stereo_buf.size()):
 		var idx := int(_resample_phase)
 		var v := stereo_buf[idx]
 		var mono := clampf((v.x + v.y) * 0.5, -1.0, 1.0)
+		sum_sq += mono * mono
+		count_mono += 1
 		var s16 := int(roundf(mono * 32767.0))
 		out_bytes.append(s16 & 0xFF)
 		out_bytes.append((s16 >> 8) & 0xFF)
 		_resample_phase += step
 	_resample_phase -= float(stereo_buf.size())
+
+	if count_mono > 0:
+		var mic_rms := sqrt(sum_sq / float(count_mono))
+		emit_signal("mic_level_changed", clampf(mic_rms * 4.5, 0.0, 1.0))
 
 	if out_bytes.size() > 0:
 		_mic_accum_16k.append_array(out_bytes)
