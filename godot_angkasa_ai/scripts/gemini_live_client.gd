@@ -270,13 +270,13 @@ func _send_setup_message() -> void:
 								"properties": {
 									"expression": {
 										"type": "STRING",
-										"enum": ["happy", "excited", "thinking", "surprised", "curious", "laughing", "angry", "sleepy"],
+										"enum": ["happy", "excited", "thinking", "surprised", "curious", "laughing", "wink", "sad", "angry", "sleepy"],
 										"description": "Ekspresi wajah Angkasa"
 									},
 									"gesture": {
 										"type": "STRING",
-										"enum": ["none", "wave", "flap", "celebrate", "nod", "tilt_head", "bow"],
-										"description": "Gestur sayap atau kepala Angkasa"
+										"enum": ["none", "welcome", "wave", "pointing", "thinking", "thumbs_up", "celebrate", "nod", "tilt_head", "bow"],
+										"description": "Gestur tangan & tubuh humanoid Angkasa"
 									}
 								},
 								"required": ["expression"]
