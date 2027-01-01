@@ -510,7 +510,49 @@ export function buildAngkasaCharacter(materials, segs = { sphere: 32, cyl: 24, t
       primaryFeathers.push(fPivot);
     }
 
-    wingPivots[key] = { shoulderPivot, forePivot, primaryFeathers, side };
+    // "Mitten hand": a rounded palm plus splayed finger-feathers at the wing tip, so the
+    // wing reads as a hand when it is raised to gesture rather than as a pure flight surface.
+    const handPivot = new THREE.Group();
+    handPivot.position.set(side * 0.095, -0.295, 0.035);
+    forePivot.add(handPivot);
+
+    const palm = tagMesh(
+      new THREE.Mesh(new THREE.SphereGeometry(0.082, Math.max(10, Math.round(s * 0.55)), Math.max(8, Math.round(s * 0.45))), materials.wings),
+      'wings'
+    );
+    palm.scale.set(0.82, 0.94, 1.04);
+    palm.position.set(side * 0.008, 0.012, 0);
+    handPivot.add(palm);
+
+    const fingerGeo = createFeatherBladeGeometry(0.038, 0.12, 0.028, Math.max(7, Math.round(c * 0.42)));
+    const fingerFeathers = [];
+    for (let i = 0; i < 4; i++) {
+      const fPivot = new THREE.Group();
+      fPivot.position.set(side * 0.012, -0.045, -0.05 + i * 0.034);
+      const fMesh = tagMesh(new THREE.Mesh(fingerGeo, i % 2 === 0 ? materials.wings : materials.wingDark), 'wings');
+      fMesh.scale.set(1.0, 0.86 + Math.sin(((i + 0.7) / 4) * Math.PI) * 0.3, 1.0);
+      fPivot.add(fMesh);
+      fPivot.userData.baseX = (i - 1.5) * 0.24;
+      fPivot.userData.baseZ = -side * 0.12;
+      fPivot.rotation.x = fPivot.userData.baseX * 0.6;
+      fPivot.rotation.z = fPivot.userData.baseZ;
+      handPivot.add(fPivot);
+      fingerFeathers.push(fPivot);
+    }
+
+    const thumbPivot = new THREE.Group();
+    thumbPivot.position.set(side * 0.02, -0.015, 0.052);
+    const thumbMesh = tagMesh(new THREE.Mesh(fingerGeo, materials.wingDark), 'wings');
+    thumbMesh.scale.set(0.9, 0.62, 0.9);
+    thumbPivot.add(thumbMesh);
+    thumbPivot.userData.baseX = 0.62;
+    thumbPivot.userData.baseZ = -side * 0.5;
+    thumbPivot.rotation.x = thumbPivot.userData.baseX;
+    thumbPivot.rotation.z = thumbPivot.userData.baseZ;
+    handPivot.add(thumbPivot);
+    fingerFeathers.push(thumbPivot);
+
+    wingPivots[key] = { shoulderPivot, forePivot, handPivot, primaryFeathers, fingerFeathers, side };
   });
 
   // =========================================================================

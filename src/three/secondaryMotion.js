@@ -33,6 +33,7 @@ export function createSecondaryMotion() {
   };
 
   const featherSprings = { left: [], right: [] };
+  const fingerSprings = { left: [], right: [] };
   const applied = [];
   const rawPrev = { wingL: 0, wingR: 0, foreL: 0, foreR: 0, primed: false };
   let boundRig = null;
@@ -48,6 +49,8 @@ export function createSecondaryMotion() {
     boundRig = rig;
     featherSprings.left.length = 0;
     featherSprings.right.length = 0;
+    fingerSprings.left.length = 0;
+    fingerSprings.right.length = 0;
     rawPrev.primed = false;
   }
 
@@ -171,7 +174,6 @@ export function createSecondaryMotion() {
     // --- Feather tips trail the fore-wing instead of following a fixed sine ---
     [['left', wL], ['right', wR]].forEach(([key, wing]) => {
       const feathers = wing.primaryFeathers || [];
-      if (!feathers.length) return;
       const map = featherSprings[key];
       while (map.length < feathers.length) map.push(new Spring1D(0));
       const trail = key === 'left' ? lagL : lagR;
@@ -179,6 +181,15 @@ export function createSecondaryMotion() {
         const lag = map[idx].update(trail * (0.5 + idx * 0.16), d, 115 - idx * 7, 8.5) * inten;
         add(pf, 'rotation', 'x', lag * 0.5);
         add(pf, 'rotation', 'z', wing.side * lag * 0.35);
+      });
+
+      // The short finger feathers of the wing-tip hand trail last, like loose fingers.
+      const fingers = wing.fingerFeathers || [];
+      const fmap = fingerSprings[key];
+      while (fmap.length < fingers.length) fmap.push(new Spring1D(0));
+      fingers.forEach((ff, idx) => {
+        const lag = fmap[idx].update(trail * 0.62, d, 128 - idx * 6, 8) * inten;
+        add(ff, 'rotation', 'x', lag * 0.4);
       });
     });
   }

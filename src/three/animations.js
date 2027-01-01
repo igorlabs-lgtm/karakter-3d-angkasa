@@ -811,5 +811,10 @@ export function applyBodyAnimation(rig, animId, exprParams, rawT, rawDt) {
       pf.rotation.x = lerp(pf.rotation.x, spread * 0.65 + tipLag * 0.55, k);
       pf.rotation.z = lerp(pf.rotation.z, w.side * (0.12 + spread * 0.14 + tipLag * 0.45), k);
     });
+    // Finger feathers of the wing-tip "hand" splay open as the wing lifts, close when folded.
+    (w.fingerFeathers || []).forEach((ff) => {
+      const base = ff.userData.baseX || 0;
+      ff.rotation.x = lerp(ff.rotation.x, base * (0.72 + target.featherFan * 0.85), k);
+    });
   });
 }
