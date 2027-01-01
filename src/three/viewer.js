@@ -6,6 +6,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createAngkasaMaterials } from './materials.js';
 import { buildAngkasaCharacter } from './angkasaModel.js';
 import { applyBodyAnimation, applyFacialExpression, setMotionParams as setAnimMotionParams } from './animations.js';
+import { createSecondaryMotion } from './secondaryMotion.js';
+import { createSpeechLipSync } from './lipSync.js';
 import { createProportionGuide, createRigOverlay, createAbilityVfxSystem } from './overlays.js';
 import { EXPRESSIONS, LOD_SPECS } from '../data/gddData.js';
 
@@ -16,6 +18,10 @@ const CAMERA_PRESETS = {
   back: { pos: [0, 1.4, -5.15], target: [0, 1.18, 0] },
   top: { pos: [0.2, 5.1, 2.25], target: [0, 1.12, 0] },
 };
+
+function clampNumber(v, mn, mx) {
+  return Number.isFinite(v) ? Math.max(mn, Math.min(mx, v)) : mn;
+}
 
 export function createAngkasaViewer(hostEl, onStatsUpdate) {
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: false });
@@ -135,7 +141,11 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
     spotlightPart: null,
     spotlightUntil: 0,
     backdrop: 'studio',
+    realism: 1,
   };
+
+  const secondaryMotion = createSecondaryMotion();
+  const lipSync = createSpeechLipSync();
 
   // Smooth camera preset tween
   let camGoal = null;
@@ -219,8 +229,23 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
       }
 
       const expr = EXPRESSIONS.find((e) => e.id === state.expressionId) || EXPRESSIONS[0];
+      const vis = lipSync.sample(dt);
       applyBodyAnimation(rig, state.animId, expr.params, elapsed, dt);
-      applyFacialExpression(rig, expr.params, elapsed, blinkFactor, dt);
+      // Must run after the gait solve: it adds deltas, and the gait solve rewrites every
+      // primary transform from its own targets each frame.
+      secondaryMotion.update(
+        rig,
+        {
+          animId: state.animId,
+          time: elapsed,
+          cameraWorld: camera.position,
+          speech: vis.active ? vis.level : 0,
+          pulse: vis.pulse,
+          intensity: state.realism,
+        },
+        dt
+      );
+      applyFacialExpression(rig, expr.params, elapsed, blinkFactor, dt, vis);
       rigGizmo.update(rig);
     }
     vfxSystem.update(state.abilityId, elapsed);
@@ -272,6 +297,18 @@ export function createAngkasaViewer(hostEl, onStatsUpdate) {
     },
     setExpression(expressionId) {
       state.expressionId = expressionId;
+    },
+    speak(text, opts) {
+      return lipSync.speak(text, opts);
+    },
+    stopSpeech() {
+      lipSync.stop();
+    },
+    isSpeaking() {
+      return lipSync.isPlaying();
+    },
+    setRealism(value) {
+      state.realism = clampNumber(Number(value), 0, 2);
     },
     setMotionParams(params) {
       setAnimMotionParams(params);

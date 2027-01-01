@@ -455,6 +455,17 @@ function buildAnimateTab(state) {
     { val: 1.0, label: '100% Natural Avian' },
     { val: 1.5, label: '150% Stylized Bounce' },
   ];
+  const speechLines = [
+    { label: 'Sapa', text: 'Halo! Aku Angkasa. Siap menjelajahi tujuh wilayah Aeravia bersamaku?' },
+    { label: 'Semangat', text: 'Ayo, sayapku sudah tidak sabar! Kita terbang ke Cloudspire Peaks hari ini.' },
+    { label: 'Ragu', text: 'Hmm... kompas ini menunjukkan arah reruntuhan di Sunveil Dunes.' },
+  ];
+  const realismLevels = [
+    { val: 0, label: 'Mati' },
+    { val: 0.5, label: 'Ringan' },
+    { val: 1, label: 'Penuh' },
+    { val: 1.5, label: 'Ekspresif' },
+  ];
 
   return `
     <article class="panel-card">
@@ -482,11 +493,36 @@ function buildAnimateTab(state) {
           .join('')}
       </div>
 
+      <h3 class="subsection-title">Uji Bicara (Lip-Sync Paruh)</h3>
+      <p class="body-text">Tulis kalimat lalu klik <strong>Bicara</strong>. Paruh bawah, rahang atas, lidah, alis, dan kepala mengikuti suku kata suara browser. Hanya tampil di mode <strong>3D Rig Prototype</strong>.</p>
+      <textarea class="speech-input" id="speech-text" rows="3" maxlength="300" placeholder="Tulis kalimat untuk Angkasa...">${speechLines[0].text}</textarea>
+      <div class="region-btns" style="margin-top:8px;">
+        <button class="mini-btn" id="btn-speech-say">Bicara</button>
+        <button class="mini-btn" id="btn-speech-stop">Stop</button>
+        ${speechLines
+          .map((ln, i) => `<button class="mini-btn" data-speech-line="${i}" data-speech-text="${ln.text}" id="speech-line-${i}">${ln.label}</button>`)
+          .join('')}
+      </div>
+
+      <h3 class="subsection-title">Intensitas Gerakan Humanis</h3>
+      <div class="region-btns" style="margin-top:4px;">
+        ${realismLevels
+          .map(
+            (rl) =>
+              `<button class="mini-btn ${Math.abs((state.realism === undefined ? 1 : state.realism) - rl.val) < 0.01 ? 'active' : ''}" data-realism="${rl.val}" id="realism-${Math.round(rl.val * 100)}">${rl.label}</button>`
+          )
+          .join('')}
+      </div>
+
       <div class="bio-badges">
         <span class="bio-badge">4-Phase Foot IK</span>
         <span class="bio-badge">Figure-8 Wingbeat</span>
         <span class="bio-badge">Ear-Flap &amp; Tail Springs</span>
         <span class="bio-badge">Head Stabilization &amp; Eye Saccades</span>
+        <span class="bio-badge">Napas Asimetris</span>
+        <span class="bio-badge">Kontraposta Bobot Badan</span>
+        <span class="bio-badge">Kepala Mengikuti Kamera</span>
+        <span class="bio-badge">Sayap &amp; Bulu Susulan</span>
       </div>
     </article>
 

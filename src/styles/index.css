@@ -1342,6 +1342,27 @@ select {
   border-radius: 6px;
 }
 
+/* Speech Lip-Sync Text Input */
+.speech-input {
+  width: 100%;
+  min-height: 72px;
+  margin-top: 6px;
+  padding: 10px 12px;
+  resize: vertical;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.speech-input:focus {
+  outline: none;
+  border-color: var(--accent-forest);
+  box-shadow: 0 0 0 3px var(--accent-forest-soft);
+}
+
 /* Toast Notification */
 .toast {
   position: fixed;

@@ -29,6 +29,7 @@ const appState = {
   backdrop: 'studio',
   timeScale: 1.0,
   springIntensity: 1.0,
+  realism: 1.0,
 };
 
 const appEl = document.getElementById('app');
@@ -82,6 +83,7 @@ const authenticStage = createAuthenticStage(authenticHost, (angleLabel) => {
 
 function setViewMode(mode) {
   appState.viewMode = mode;
+  if (mode !== 'rig3d') viewer.stopSpeech();
   document.querySelectorAll('.mode-btn').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.mode === mode);
   });
@@ -272,6 +274,43 @@ function bindTabContentEvents() {
       authenticStage.setMotionParams({ springIntensity: appState.springIntensity });
       renderActiveTab();
       showToast(`Fisika pegas & inersia: ${Math.round(appState.springIntensity * 100)}%`);
+    });
+  });
+
+  // Speech lip-sync + human-motion realism layer
+  const speechInput = document.getElementById('speech-text');
+
+  function speakLine(text) {
+    const clean = (text || '').trim();
+    if (!clean) {
+      showToast('Tulis kalimat dulu.');
+      return;
+    }
+    if (appState.viewMode !== 'rig3d') setViewMode('rig3d');
+    const voiced = viewer.speak(clean, { rate: 1, pitch: 1.2 });
+    showToast(voiced ? 'Angkasa berbicara...' : 'Browser tanpa speechSynthesis — animasi paruh tetap jalan.');
+  }
+
+  const sayBtn = document.getElementById('btn-speech-say');
+  if (sayBtn) sayBtn.addEventListener('click', () => speakLine(speechInput ? speechInput.value : ''));
+
+  const stopSpeechBtn = document.getElementById('btn-speech-stop');
+  if (stopSpeechBtn) stopSpeechBtn.addEventListener('click', () => viewer.stopSpeech());
+
+  tabContentHost.querySelectorAll('[data-speech-line]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const line = btn.dataset.speechText || '';
+      if (speechInput) speechInput.value = line;
+      speakLine(line);
+    });
+  });
+
+  tabContentHost.querySelectorAll('[data-realism]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      appState.realism = parseFloat(btn.dataset.realism);
+      viewer.setRealism(appState.realism);
+      renderActiveTab();
+      showToast(`Gerakan humanis: ${Math.round(appState.realism * 100)}%`);
     });
   });
 
