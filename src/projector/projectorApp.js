@@ -1,22 +1,22 @@
-import { createRealisticProjectorStage } from './realisticEagle.js';
+import { createInggiProjectorStage } from './inggi3d.js';
 
 const PRESETS = {
-  commander: {
-    name: 'Angkasa',
+  inggi: {
+    name: 'Inggi',
     prompt:
-      'Kamu adalah ANGKASA, komandan elang holografis 3D yang gagah, berwibawa, cerdas, tenang, dan tajam. ' +
-      'Berbicaralah dalam Bahasa Indonesia yang elegan, ringkas (2-3 kalimat), dan penuh kharisma. ' +
-      'Panggil fungsi set_angkasa_expression setiap kali gesturmu berubah.',
+      'Kamu adalah INGGI, karakter burung biru 3D cewek anak-anak yang super ceria, aktif, lucu, manja, dan sedikit centil! ' +
+      'Berbicaralah dalam Bahasa Indonesia dengan gaya anak cewek yang ceria, ekspresif, ramah, sering menyapa dengan manis (misal "Haiii Kakak~!", "Ih seru banget tau!", "Hehehe~"), ' +
+      'ringkas (2-3 kalimat per giliran), dan penuh energi. Panggil fungsi set_angkasa_expression setiap kali ekspresi atau gesturmu berubah!',
   },
-  assistant: {
-    name: 'Angkasa AI',
+  sahabat: {
+    name: 'Inggi Sahabat',
     prompt:
-      'Kamu adalah asisten AI holografis profesional yang cerdas, sopan, dan solutif. Jawab singkat (2-3 kalimat) dalam Bahasa Indonesia.',
+      'Kamu adalah Inggi, sahabat belajar anak-anak yang ceria, manis, sabar, dan suka bercerita seru dalam Bahasa Indonesia.',
   },
-  presenter: {
-    name: 'Angkasa Host',
+  host: {
+    name: 'Inggi Host',
     prompt:
-      'Kamu adalah presenter holografis berwibawa yang menyambut tamu pameran dan acara teknologi dengan profesional dan memukau.',
+      'Kamu adalah Inggi, pembawa acara cilik holografis yang energik, centil, dan ramah menyambut semua pengunjung!',
   },
 };
 
@@ -31,14 +31,14 @@ const subtitleBox = document.getElementById('subtitle-box');
 const btnUnhide = document.getElementById('btn-unhide');
 const glbInput = document.getElementById('glb-file-input');
 
-const stage3D = createRealisticProjectorStage(stageHost);
+const stage3D = createInggiProjectorStage(stageHost);
 
 const state = {
   active: false,
   connected: false,
   micEnabled: true,
   remaining: 180,
-  displayMode: '3d', // '3d' | 'orb_fft' | 'glb'
+  displayMode: '3d',
   bgMode: 'projector_black',
   mirror: false,
   showRing: true,
@@ -46,9 +46,9 @@ const state = {
   fftLow: 0, fftMid: 0, fftHigh: 0,
   fft8: [0, 0, 0, 0, 0, 0, 0, 0],
   micLevel: 0,
-  personaName: localStorage.getItem('angkasa_persona_name') || 'Angkasa',
-  personaPrompt: localStorage.getItem('angkasa_persona_prompt') || PRESETS.commander.prompt,
-  voice: localStorage.getItem('angkasa_voice') || 'Charon',
+  personaName: localStorage.getItem('inggi_persona_name') || 'Inggi',
+  personaPrompt: localStorage.getItem('inggi_persona_prompt') || PRESETS.inggi.prompt,
+  voice: localStorage.getItem('inggi_voice') || 'Leda',
   apiKey: localStorage.getItem('angkasa_gemini_key') || '',
 };
 
@@ -213,7 +213,7 @@ async function startLiveSession() {
         model: 'models/gemini-4-live',
         generationConfig: {
           responseModalities: ['AUDIO'],
-          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: state.voice || 'Charon' } } },
+          speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: state.voice || 'Leda' } } },
         },
         systemInstruction: { parts: [{ text: state.personaPrompt }] },
         inputAudioTranscription: {},
@@ -221,12 +221,12 @@ async function startLiveSession() {
         tools: [{
           functionDeclarations: [{
             name: 'set_angkasa_expression',
-            description: 'Ubah gestur humanoid karakter 3D',
+            description: 'Ubah ekspresi dan gestur 3D Inggi',
             parameters: {
               type: 'OBJECT',
               properties: {
-                expression: { type: 'STRING', enum: ['focused', 'happy', 'thinking', 'curious', 'sleepy'] },
-                gesture: { type: 'STRING', enum: ['none', 'welcome', 'pointing', 'thinking', 'thumbs_up', 'celebrate'] },
+                expression: { type: 'STRING', enum: ['happy', 'excited', 'surprised', 'thinking', 'wink', 'laughing', 'sleepy'] },
+                gesture: { type: 'STRING', enum: ['none', 'welcome', 'pointing', 'jumping', 'thinking', 'thumbs_up', 'celebrate'] },
               },
               required: ['expression'],
             },
@@ -245,19 +245,21 @@ async function startLiveSession() {
       state.active = true;
       state.remaining = 180;
       stage3D.setAIState('LISTENING');
-      stage3D.setGesture('welcome', 2.4);
+      stage3D.setExpression('happy');
+      stage3D.setGesture('welcome', 2.6);
       document.getElementById('btn-power').textContent = 'Matikan Sesi';
       setStatus(`TERHUBUNG · Gemini 4 Live (${state.voice})`, '#22c55e');
       updateTimerUI();
       if (state.micEnabled) await startMicStream();
-      ws.send(JSON.stringify({ realtimeInput: { text: `Sapa pengguna dengan berwibawa dan singkat sebagai ${state.personaName}.` } }));
+      ws.send(JSON.stringify({ realtimeInput: { text: `Sapa pengguna dengan ceria, centil, dan lucu sebagai ${state.personaName}!` } }));
       return;
     }
 
     if (msg.toolCall?.functionCalls) {
       const responses = msg.toolCall.functionCalls.map((fc) => {
-        if (fc.name === 'set_angkasa_expression' && fc.args?.gesture && fc.args.gesture !== 'none') {
-          stage3D.setGesture(fc.args.gesture, 2.4);
+        if (fc.name === 'set_angkasa_expression' && fc.args) {
+          if (fc.args.expression) stage3D.setExpression(fc.args.expression);
+          if (fc.args.gesture && fc.args.gesture !== 'none') stage3D.setGesture(fc.args.gesture, 2.6);
         }
         return { id: fc.id, name: fc.name, response: { status: 'ok' } };
       });
@@ -364,21 +366,21 @@ document.getElementById('sel-preset').addEventListener('change', (e) => {
 });
 
 document.getElementById('btn-save-persona').addEventListener('click', () => {
-  state.personaName = document.getElementById('inp-persona-name').value.trim() || 'Angkasa';
-  state.personaPrompt = document.getElementById('inp-persona-prompt').value.trim() || PRESETS.commander.prompt;
-  state.voice = document.getElementById('inp-voice').value.trim() || 'Charon';
-  localStorage.setItem('angkasa_persona_name', state.personaName);
-  localStorage.setItem('angkasa_persona_prompt', state.personaPrompt);
-  localStorage.setItem('angkasa_voice', state.voice);
+  state.personaName = document.getElementById('inp-persona-name').value.trim() || 'Inggi';
+  state.personaPrompt = document.getElementById('inp-persona-prompt').value.trim() || PRESETS.inggi.prompt;
+  state.voice = document.getElementById('inp-voice').value.trim() || 'Leda';
+  localStorage.setItem('inggi_persona_name', state.personaName);
+  localStorage.setItem('inggi_persona_prompt', state.personaPrompt);
+  localStorage.setItem('inggi_voice', state.voice);
   document.getElementById('app-title').textContent = `${state.personaName} 3D AI — Gemini 4 Live (${state.voice})`;
-  setStatus(`Persona "${state.personaName}" tersimpan ✓`, '#22c55e');
+  setStatus(`Persona "${state.personaName}" & suara ${state.voice} tersimpan ✓`, '#22c55e');
 });
 
 document.getElementById('btn-display').addEventListener('click', () => {
   state.displayMode = state.displayMode === '3d' ? 'orb_fft' : '3d';
   stage3D.setDisplayMode(state.displayMode);
   document.getElementById('btn-display').textContent =
-    state.displayMode === '3d' ? 'Visual: Elang 3D Gagah (V)' : 'Visual: Tanpa 3D / Orb FFT (V)';
+    state.displayMode === '3d' ? 'Visual: Inggi 3D (V)' : 'Visual: Tanpa 3D / Orb FFT (V)';
 });
 document.getElementById('btn-bg').addEventListener('click', () => {
   state.bgMode = state.bgMode === 'projector_black' ? 'transparent' : state.bgMode === 'transparent' ? 'studio' : 'projector_black';

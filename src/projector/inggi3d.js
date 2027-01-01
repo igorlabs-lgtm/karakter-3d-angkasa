@@ -1,0 +1,589 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+
+/**
+ * 3D Anime Cel-Shaded Character Rig for INGGI (Ref: Gemini_Generated_Image_c940063375cab341.jpeg)
+ * - True 3-step Anime Toon Shading + Crisp Dark Ink Inverted-Hull Outlines
+ * - Exact Color Palette: Sky Blue (#5CB8E4), Leaf Green (#63B85B), Orange (#F6922B),
+ *   Red Backpack & Heart (#DF423B), Navy Scarf & Shorts (#254572), Cream White Bib (#FFF7EC)
+ * - Procedural high-res CanvasTextures for Anime Glossy Blue Eyes, Heart Emblem, Rosy Blush
+ * - Real-time Audio FFT Lip-Sync + Playful Energetic Childlike Gestures (Welcome, Pointing, Jumping, Thinking, Thumbs Up)
+ */
+export function createInggiProjectorStage(container) {
+  const scene = new THREE.Scene();
+
+  const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 60);
+  camera.position.set(0, 1.18, 3.45);
+  camera.lookAt(0, 1.02, 0);
+
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.08;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  container.appendChild(renderer.domElement);
+
+  // Bright, clean anime studio lighting
+  scene.add(new THREE.AmbientLight(0xffffff, 0.78));
+  const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.55);
+  keyLight.position.set(2.5, 4.0, 3.5);
+  scene.add(keyLight);
+  const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.15);
+  rimLight.position.set(-2.2, 2.6, -3.0);
+  scene.add(rimLight);
+
+  const stagePivot = new THREE.Group();
+  scene.add(stagePivot);
+
+  // Soft Glowing Pedestal Ring
+  const ringMat = new THREE.MeshStandardMaterial({
+    color: 0x5cb8e4,
+    emissive: 0x5cb8e4,
+    emissiveIntensity: 1.4,
+    roughness: 0.2,
+    transparent: true,
+    opacity: 0.85,
+  });
+  const pedestalRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.018, 16, 64), ringMat);
+  pedestalRing.rotation.x = Math.PI / 2;
+  pedestalRing.position.y = 0.02;
+  stagePivot.add(pedestalRing);
+
+  // --- 3-STEP ANIME TOON GRADIENT MAP ---
+  const gradData = new Uint8Array([145, 145, 145, 255, 215, 215, 215, 255, 255, 255, 255, 255]);
+  const toonGrad = new THREE.DataTexture(gradData, 3, 1, THREE.RGBAFormat);
+  toonGrad.minFilter = THREE.NearestFilter;
+  toonGrad.magFilter = THREE.NearestFilter;
+  toonGrad.needsUpdate = true;
+
+  const makeToon = (hex, extra = {}) =>
+    new THREE.MeshToonMaterial({ color: hex, gradientMap: toonGrad, ...extra });
+
+  const outlineMat = new THREE.MeshBasicMaterial({ color: 0x1b2230, side: THREE.BackSide });
+
+  // Exact Inggi Color Palette from Reference Sheet
+  const mBlue = makeToon(0x5cb8e4);
+  const mGreen = makeToon(0x63b85b);
+  const mGreenDark = makeToon(0x4a9b44);
+  const mOrange = makeToon(0xf6922b);
+  const mOrangeDark = makeToon(0xd97316);
+  const mRed = makeToon(0xdf423b);
+  const mRedDark = makeToon(0xb82e28);
+  const mNavy = makeToon(0x254572);
+  const mCream = makeToon(0xfff7ec);
+  const mMouthIn = new THREE.MeshBasicMaterial({ color: 0x6b1b1b });
+  const mTongue = makeToon(0xf47280);
+  const mSilver = makeToon(0xdbe4ee);
+
+  // Procedural Anime Eye Texture (matching Eye Detail in reference sheet!)
+  function createAnimeEyeTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#FFFFFF';
+    g.fillRect(0, 0, 256, 256);
+
+    // Outer dark navy iris ring
+    g.fillStyle = '#182438';
+    g.beginPath(); g.ellipse(128, 134, 82, 92, 0, 0, Math.PI * 2); g.fill();
+
+    // Luminous sky-blue lower iris crescent
+    const grad = g.createRadialGradient(128, 168, 12, 128, 148, 76);
+    grad.addColorStop(0, '#8EE0FF');
+    grad.addColorStop(0.55, '#3E9CD6');
+    grad.addColorStop(1, '#182438');
+    g.fillStyle = grad;
+    g.beginPath(); g.ellipse(128, 142, 66, 74, 0, 0, Math.PI * 2); g.fill();
+
+    // Deep glossy pupil
+    g.fillStyle = '#0D1320';
+    g.beginPath(); g.ellipse(128, 130, 38, 46, 0, 0, Math.PI * 2); g.fill();
+
+    // Dual anime catchlights
+    g.fillStyle = '#FFFFFF';
+    g.beginPath(); g.ellipse(158, 92, 22, 20, -0.3, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(98, 166, 10, 0, Math.PI * 2); g.fill();
+
+    // Thick cute upper eyelash arch
+    g.strokeStyle = '#141B29';
+    g.lineWidth = 18;
+    g.lineCap = 'round';
+    g.beginPath(); g.arc(128, 138, 92, Math.PI * 1.12, Math.PI * 1.88); g.stroke();
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  // Procedural Heart Chest Emblem Texture
+  function createHeartTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.clearRect(0, 0, 256, 256);
+    g.fillStyle = '#DF423B';
+    g.strokeStyle = '#1B2230';
+    g.lineWidth = 12;
+    g.beginPath();
+    g.moveTo(128, 212);
+    g.bezierCurveTo(32, 148, 24, 62, 82, 50);
+    g.bezierCurveTo(110, 44, 128, 72, 128, 86);
+    g.bezierCurveTo(128, 72, 146, 44, 174, 50);
+    g.bezierCurveTo(232, 62, 224, 148, 128, 212);
+    g.closePath();
+    g.fill();
+    g.stroke();
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  // Procedural Rosy Blush Texture
+  function createBlushTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 64;
+    const g = c.getContext('2d');
+    const gr = g.createRadialGradient(64, 32, 6, 64, 32, 52);
+    gr.addColorStop(0, 'rgba(255, 118, 148, 0.78)');
+    gr.addColorStop(1, 'rgba(255, 118, 148, 0)');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 128, 64);
+    g.strokeStyle = 'rgba(235, 72, 110, 0.65)';
+    g.lineWidth = 4;
+    g.lineCap = 'round';
+    for (const x of [42, 64, 86]) {
+      g.beginPath(); g.moveTo(x - 6, 42); g.lineTo(x + 6, 22); g.stroke();
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+
+  const mEye = new THREE.MeshBasicMaterial({ map: createAnimeEyeTexture() });
+  const mHeart = new THREE.MeshBasicMaterial({ map: createHeartTexture(), transparent: true });
+  const mBlush = new THREE.MeshBasicMaterial({ map: createBlushTexture(), transparent: true, depthWrite: false });
+
+  // Helper: adds a mesh + optional crisp anime cel outline
+  const addM = (parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scl = [1, 1, 1], outline = 0.032) => {
+    const mesh = new THREE.Mesh(geo, mat);
+    mesh.position.set(...pos);
+    mesh.rotation.set(...rot);
+    mesh.scale.set(...scl);
+    parent.add(mesh);
+    if (outline > 0) {
+      const out = new THREE.Mesh(geo, outlineMat);
+      out.scale.setScalar(1 + outline);
+      mesh.add(out);
+    }
+    return mesh;
+  };
+
+  // --- BUILD 3D ANIME INGGI ---
+  const inggiGroup = new THREE.Group();
+  stagePivot.add(inggiGroup);
+
+  const bodyRoot = new THREE.Group();
+  inggiGroup.add(bodyRoot);
+
+  // --- FEET & LEGS (Navy shorts cuffs + Orange bird feet with 3 toes!) ---
+  const legs = [];
+  for (const sx of [-0.18, 0.18]) {
+    const leg = new THREE.Group();
+    leg.position.set(sx, 0.44, 0);
+    bodyRoot.add(leg);
+    // Navy inner shorts cuff
+    addM(leg, new THREE.CylinderGeometry(0.11, 0.105, 0.14, 18), mNavy, [0, -0.06, 0], [0, 0, 0], [1, 1, 1], 0.04);
+    // Orange ankle
+    addM(leg, new THREE.CylinderGeometry(0.062, 0.056, 0.24, 16), mOrange, [0, -0.24, 0], [0, 0, 0], [1, 1, 1], 0.04);
+    // 3 sculpted orange toes
+    for (const deg of [-28, 0, 28]) {
+      const r = (deg * Math.PI) / 180;
+      addM(leg, new THREE.CapsuleGeometry(0.042, 0.14, 6, 12), mOrange, [Math.sin(r) * 0.085, -0.39, Math.cos(r) * 0.105], [Math.PI / 2, r, 0], [1, 1, 0.78], 0.05);
+    }
+    legs.push(leg);
+  }
+
+  // --- TORSO (Orange Overalls + Cream White Chest Bib + Red Heart Emblem + Navy Scarf + Red Backpack!) ---
+  const torso = new THREE.Group();
+  torso.position.set(0, 0.56, 0);
+  bodyRoot.add(torso);
+
+  // Cute rounded orange overalls lower body
+  addM(torso, new THREE.SphereGeometry(0.41, 28, 22), mOrange, [0, 0.18, 0], [0, 0, 0], [1.02, 0.96, 0.92], 0.028);
+  // Overall shorts legs
+  addM(torso, new THREE.CylinderGeometry(0.155, 0.17, 0.22, 18), mOrange, [-0.18, -0.10, 0], [0, 0, 0], [1, 1, 0.95], 0.035);
+  addM(torso, new THREE.CylinderGeometry(0.155, 0.17, 0.22, 18), mOrange, [0.18, -0.10, 0], [0, 0, 0], [1, 1, 0.95], 0.035);
+  // Overall front pocket + brass buttons
+  addM(torso, new THREE.BoxGeometry(0.32, 0.20, 0.05), mOrangeDark, [0, 0.12, 0.36], [0.06, 0, 0], [1, 1, 1], 0.035);
+
+  // Cream-White Chest Shirt / Bib
+  addM(torso, new THREE.SphereGeometry(0.33, 24, 20), mCream, [0, 0.44, 0.06], [0, 0, 0], [0.95, 0.88, 0.88], 0.026);
+  // Red Heart Emblem right on the center of the chest!
+  addM(torso, new THREE.PlaneGeometry(0.24, 0.24), mHeart, [0, 0.40, 0.358], [0, 0, 0], [1, 1, 1], 0);
+
+  // Orange Overall Shoulder Straps
+  addM(torso, new THREE.BoxGeometry(0.075, 0.42, 0.05), mOrange, [-0.21, 0.45, 0.24], [-0.18, 0, -0.10], [1, 1, 1], 0.04);
+  addM(torso, new THREE.BoxGeometry(0.075, 0.42, 0.05), mOrange, [0.21, 0.45, 0.24], [-0.18, 0, 0.10], [1, 1, 1], 0.04);
+
+  // Navy Blue Explorer Scarf around Neck + Triangular Front Kerchief
+  addM(torso, new THREE.TorusGeometry(0.28, 0.082, 14, 32), mNavy, [0, 0.68, 0.0], [Math.PI / 2 + 0.12, 0, 0], [1.05, 1.0, 0.92], 0.032);
+  addM(torso, new THREE.ConeGeometry(0.20, 0.26, 4), mNavy, [0, 0.56, 0.27], [Math.PI - 0.22, Math.PI / 4, 0], [1.05, 1.0, 0.42], 0.035);
+
+  // --- RED EXPLORER BACKPACK ON BACK (matching Back & Side reference views!) ---
+  const backpack = new THREE.Group();
+  backpack.position.set(0, 0.36, -0.36);
+  torso.add(backpack);
+  // Main rounded red pack
+  addM(backpack, new THREE.SphereGeometry(0.30, 22, 18), mRed, [0, 0.02, -0.06], [0, 0, 0], [0.98, 1.15, 0.68], 0.032);
+  // Front zippered pouch on backpack
+  addM(backpack, new THREE.BoxGeometry(0.38, 0.24, 0.12), mRedDark, [0, -0.08, -0.22], [0, 0, 0], [1, 1, 1], 0.035);
+  addM(backpack, new THREE.BoxGeometry(0.32, 0.024, 0.03), mSilver, [0, 0.0, -0.28], [0, 0, 0], [1, 1, 1], 0);
+  // Top handle loop
+  addM(backpack, new THREE.TorusGeometry(0.08, 0.022, 10, 20, Math.PI), mRed, [0, 0.35, -0.04], [0, 0, 0], [1, 1, 1], 0.05);
+  // Red backpack straps over shoulders
+  addM(torso, new THREE.TorusGeometry(0.23, 0.038, 10, 24), mRed, [-0.27, 0.42, -0.02], [0, Math.PI / 2, 0], [1.22, 1.15, 0.72], 0.04);
+  addM(torso, new THREE.TorusGeometry(0.23, 0.038, 10, 24), mRed, [0.27, 0.42, -0.02], [0, Math.PI / 2, 0], [1.22, 1.15, 0.72], 0.04);
+
+  // --- LAYERED LEAF-GREEN FEATHERED ARMS / WINGS (#63B85B) ---
+  const buildGreenWingArm = (side) => {
+    const sh = new THREE.Group();
+    sh.position.set(side * 0.38, 0.56, 0.0);
+    torso.add(sh);
+
+    // Upper green plumage sleeve
+    addM(sh, new THREE.SphereGeometry(0.145, 16, 14), mGreen, [side * 0.09, -0.08, 0], [0, 0, side * -0.25], [0.85, 1.25, 0.85], 0.04);
+    for (let j = 0; j < 3; j++) {
+      addM(sh, new THREE.CapsuleGeometry(0.052, 0.14, 6, 10), j % 2 === 0 ? mGreen : mGreenDark, [side * (0.13 + j * 0.02), -0.16 - j * 0.05, -0.04 + j * 0.035], [0, 0, side * (-0.22 - j * 0.08)], [0.75, 1, 0.9], 0.045);
+    }
+
+    const el = new THREE.Group();
+    el.position.set(side * 0.16, -0.26, 0.02);
+    sh.add(el);
+
+    addM(el, new THREE.CapsuleGeometry(0.092, 0.18, 8, 14), mGreen, [0, -0.12, 0.02], [-0.12, 0, 0], [0.82, 1, 0.88], 0.04);
+    // Feathered hand + 4 green primary finger feathers + thumb
+    const hand = new THREE.Group();
+    hand.position.set(0, -0.24, 0.03);
+    el.add(hand);
+    for (let f = 0; f < 4; f++) {
+      addM(
+        hand,
+        new THREE.CapsuleGeometry(0.032, 0.13 - Math.abs(f - 1.5) * 0.015, 6, 10),
+        f >= 2 ? mGreenDark : mGreen,
+        [side * (f - 1.5) * 0.038, -0.09, 0.015],
+        [-0.1, 0, side * (f - 1.5) * -0.18],
+        [0.75, 1, 0.72],
+        0.05
+      );
+    }
+    addM(hand, new THREE.CapsuleGeometry(0.032, 0.10, 6, 10), mGreen, [-side * 0.075, -0.03, 0.035], [0, 0, side * 0.75], [0.8, 1, 0.8], 0.05);
+
+    return { sh, el, hand };
+  };
+  const leftArm = buildGreenWingArm(-1);
+  const rightArm = buildGreenWingArm(1);
+
+  // --- SKY-BLUE HEAD (#5CB8E4) + CREST TUFT + BIG ANIME EYES + ROSY BLUSH + ORANGE BEAK ---
+  const head = new THREE.Group();
+  head.position.set(0, 0.74, 0.02);
+  torso.add(head);
+
+  // Main fluffy sky-blue head
+  addM(head, new THREE.SphereGeometry(0.41, 30, 24), mBlue, [0, 0.36, 0], [0, 0, 0], [1.04, 0.98, 0.98], 0.025);
+  // Cute fluffy side cheek tufts
+  addM(head, new THREE.SphereGeometry(0.15, 16, 14), mBlue, [-0.33, 0.24, 0.10], [0, 0, 0.25], [1.05, 0.82, 0.85], 0.035);
+  addM(head, new THREE.SphereGeometry(0.15, 16, 14), mBlue, [0.33, 0.24, 0.10], [0, 0, -0.25], [1.05, 0.82, 0.85], 0.035);
+  // Iconic sky-blue head crest tufts on top!
+  addM(head, new THREE.ConeGeometry(0.095, 0.24, 12), mBlue, [-0.05, 0.77, -0.03], [-0.28, 0, 0.32], [1, 1, 0.75], 0.045);
+  addM(head, new THREE.ConeGeometry(0.080, 0.20, 12), mBlue, [0.06, 0.75, -0.06], [-0.34, 0, -0.22], [1, 1, 0.75], 0.045);
+
+  // Big Glossy Anime Sky-Blue Eyes + Eyelids + Cute Expressive Brows + Rosy Blush
+  const eyelids = [];
+  const brows = [];
+  for (const side of [-1, 1]) {
+    const ep = new THREE.Group();
+    ep.position.set(side * 0.175, 0.40, 0.345);
+    ep.rotation.y = side * 0.22;
+    head.add(ep);
+
+    // Glossy anime eye disc mapped onto sphere
+    const eyeMesh = new THREE.Mesh(new THREE.SphereGeometry(0.115, 22, 18), mEye);
+    eyeMesh.scale.set(0.95, 1.08, 0.48);
+    eyeMesh.rotation.y = -Math.PI / 2;
+    ep.add(eyeMesh);
+
+    // Upper eyelid (sky-blue) for natural blink, wink & happy squint
+    const lid = addM(ep, new THREE.SphereGeometry(0.122, 18, 14), mBlue, [0, 0.095, 0.012], [0, 0, 0], [1.04, 0.10, 0.56], 0.02);
+    eyelids.push(lid);
+
+    // Cute Eyebrow
+    const brow = addM(head, new THREE.CapsuleGeometry(0.020, 0.11, 6, 10), mNavy, [side * 0.175, 0.555, 0.37], [0, side * 0.2, Math.PI / 2 + side * -0.15], [1, 1, 1], 0);
+    brows.push(brow);
+
+    // Rosy Pink Blush Patch under each eye!
+    addM(head, new THREE.PlaneGeometry(0.15, 0.085), mBlush, [side * 0.245, 0.265, 0.355], [0, side * 0.42, 0], [1, 1, 1], 0);
+  }
+
+  // Sculpted Smiling Orange Bird Beak (Upper + Dark Mouth + Cute Pink Tongue + FFT Lower Jaw!)
+  const upperBeak = new THREE.Group();
+  upperBeak.position.set(0, 0.31, 0.38);
+  head.add(upperBeak);
+  addM(upperBeak, new THREE.SphereGeometry(0.135, 20, 16), mOrange, [0, 0.02, 0.06], [0.15, 0, 0], [1.05, 0.68, 1.28], 0.035);
+  addM(upperBeak, new THREE.ConeGeometry(0.075, 0.14, 14), mOrange, [0, -0.015, 0.18], [2.15, 0, 0], [1.0, 1.0, 0.8], 0.04);
+
+  addM(head, new THREE.SphereGeometry(0.092, 16, 12), mMouthIn, [0, 0.255, 0.39], [0, 0, 0], [1.05, 0.72, 0.82], 0);
+
+  const lowerBeak = new THREE.Group();
+  lowerBeak.position.set(0, 0.245, 0.36);
+  head.add(lowerBeak);
+  addM(lowerBeak, new THREE.SphereGeometry(0.105, 18, 14), mOrangeDark, [0, -0.02, 0.08], [0, 0, 0], [1.05, 0.56, 1.32], 0.04);
+  addM(lowerBeak, new THREE.SphereGeometry(0.060, 14, 10), mTongue, [0, 0.018, 0.085], [0, 0, 0], [1.05, 0.55, 1.15], 0);
+
+  // --- 3D HOLOGRAM FFT CORE (No-3D-Character Mode) ---
+  const orbGroup = new THREE.Group();
+  orbGroup.position.set(0, 1.08, 0);
+  orbGroup.visible = false;
+  stagePivot.add(orbGroup);
+
+  const orbCoreMat = new THREE.MeshStandardMaterial({
+    color: 0x5cb8e4, emissive: 0x5cb8e4, emissiveIntensity: 1.5, roughness: 0.15, wireframe: true,
+  });
+  const orbCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 2), orbCoreMat);
+  orbGroup.add(orbCore);
+  const orbInner = new THREE.Mesh(
+    new THREE.SphereGeometry(0.22, 24, 20),
+    new THREE.MeshStandardMaterial({ color: 0xfff7ec, emissive: 0xf472b6, emissiveIntensity: 1.1, transparent: true, opacity: 0.82 })
+  );
+  orbGroup.add(orbInner);
+
+  const orbBars = [];
+  const barMat = new THREE.MeshStandardMaterial({ color: 0xf6922b, emissive: 0xf6922b, emissiveIntensity: 1.4, roughness: 0.25 });
+  for (let i = 0; i < 24; i++) {
+    const a = (i / 24) * Math.PI * 2;
+    const b = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.22, 0.042), barMat);
+    b.position.set(Math.cos(a) * 0.64, Math.sin(a) * 0.64, 0);
+    b.rotation.z = a - Math.PI / 2;
+    orbGroup.add(b);
+    orbBars.push(b);
+  }
+
+  // Optional Custom .GLB container
+  const customGlbGroup = new THREE.Group();
+  customGlbGroup.visible = false;
+  stagePivot.add(customGlbGroup);
+  let customMixer = null;
+  let hasCustomGlb = false;
+
+  const animState = {
+    t: 0,
+    aiState: 'SLEEPING',
+    expression: 'sleepy',
+    gesture: 'none',
+    gestureTimer: 0,
+    fftLow: 0, fftMid: 0, fftHigh: 0,
+    fft8: [0, 0, 0, 0, 0, 0, 0, 0],
+    micLevel: 0,
+    displayMode: '3d',
+    mirror: false,
+    scale: 1.0,
+    yaw: 0.0,
+    blinkTimer: 2.2,
+    blinkPhase: 0,
+  };
+
+  function resize() {
+    const r = container.getBoundingClientRect();
+    const w = Math.max(1, r.width);
+    const h = Math.max(1, r.height);
+    camera.aspect = w / h;
+    camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  const lerp = (a, b, k) => a + (b - a) * k;
+
+  function update(dt) {
+    animState.t += dt;
+    if (animState.gestureTimer > 0) {
+      animState.gestureTimer = Math.max(0, animState.gestureTimer - dt);
+      if (animState.gestureTimer === 0) animState.gesture = 'none';
+    }
+    if (customMixer) customMixer.update(dt);
+
+    const k = Math.min(1, dt * 10);
+    const t = animState.t;
+    const vocal = Math.min(1, animState.fftLow * 0.85 + animState.fftMid * 0.45);
+    const breath = Math.sin(t * (animState.aiState === 'SLEEPING' ? 1.4 : 2.8));
+
+    const colHex =
+      animState.aiState === 'SPEAKING' ? 0xf6922b :
+      animState.aiState === 'LISTENING' ? 0x5cb8e4 :
+      animState.aiState === 'THINKING' ? 0xf472b6 : 0x60a5fa;
+    ringMat.color.setHex(colHex);
+    ringMat.emissive.setHex(colHex);
+    orbCoreMat.color.setHex(colHex);
+    orbCoreMat.emissive.setHex(colHex);
+
+    stagePivot.rotation.y = lerp(stagePivot.rotation.y, animState.yaw, Math.min(1, dt * 10));
+    const s = animState.scale;
+    stagePivot.scale.set(animState.mirror ? -s : s, s, s);
+
+    if (pedestalRing.visible) {
+      pedestalRing.rotation.z += dt * (animState.aiState === 'SPEAKING' ? 1.0 : 0.35);
+      const ps = 1 + Math.sin(t * 3.5) * 0.03 + vocal * 0.10;
+      pedestalRing.scale.set(ps, ps, 1);
+    }
+
+    if (orbGroup.visible) {
+      orbCore.rotation.y += dt * (0.5 + vocal * 1.5);
+      orbCore.rotation.x += dt * 0.3;
+      const os = 1 + breath * 0.04 + Math.max(vocal, animState.micLevel * 0.6) * 0.28;
+      orbCore.scale.set(os, os, os);
+      orbInner.scale.set(os, os, os);
+      for (let i = 0; i < orbBars.length; i++) {
+        const v = Math.max(animState.fft8[i % 8], animState.micLevel * 0.45);
+        orbBars[i].scale.y = lerp(orbBars[i].scale.y, 0.35 + v * 2.8, Math.min(1, dt * 18));
+      }
+    }
+
+    // --- PLAYFUL, CHEERFUL, LIVELY CHILDLIKE ANIMATION FOR INGGI! ---
+    if (inggiGroup.visible) {
+      let bodyY = breath * 0.022;
+      let tPitch = 0, tRoll = Math.sin(t * 1.8) * 0.045;
+      let lsX = -0.05, lsZ = -0.18, leX = -0.22, leZ = 0.18;
+      let rsX = -0.05, rsZ = 0.18, reX = -0.22, reZ = -0.18;
+
+      if (animState.aiState === 'SLEEPING') {
+        bodyY = -0.04 + breath * 0.014;
+        tPitch = 0.18; tRoll = 0.06;
+        lsZ = -0.08; rsZ = 0.08;
+      } else if (animState.aiState === 'LISTENING') {
+        // Bouncy attentive childlike sway
+        bodyY = Math.abs(Math.sin(t * 2.2)) * 0.03;
+        tRoll = Math.sin(t * 2.2) * 0.07;
+        lsZ = -0.26; rsZ = 0.26;
+      } else if (animState.aiState === 'SPEAKING') {
+        // Cheerful centil bounce + expressive flapping green hands!
+        bodyY = 0.02 + Math.abs(Math.sin(t * 5.2)) * (0.04 + vocal * 0.08);
+        tPitch = -0.04 - vocal * 0.05;
+        tRoll = Math.sin(t * 3.8) * (0.07 + vocal * 0.09);
+        const fL = Math.sin(t * 7.5) * (0.28 + vocal * 0.45);
+        const fR = Math.cos(t * 7.0) * (0.28 + vocal * 0.45);
+        lsX = -0.35 - vocal * 0.25; lsZ = -0.45 - Math.abs(fL) * 0.45; leX = -0.48;
+        rsX = -0.35 - vocal * 0.25; rsZ = 0.45 + Math.abs(fR) * 0.45; reX = -0.48;
+      }
+
+      // Signature Inggi Poses (matching Pose & Action row in reference sheet!)
+      if (animState.gesture === 'welcome' || animState.gesture === 'wave') {
+        lsX = -0.22; lsZ = -1.45 + Math.sin(t * 10) * 0.18; leX = -0.15;
+        rsX = -0.22; rsZ = 1.45 + Math.sin(t * 12) * 0.26; reX = -0.15;
+        bodyY += Math.abs(Math.sin(t * 6)) * 0.06;
+      } else if (animState.gesture === 'pointing') {
+        lsX = -0.78; lsZ = -1.55; leX = -0.22;
+        rsX = -0.10; rsZ = 0.38; reX = -0.35; reZ = -0.58;
+      } else if (animState.gesture === 'jumping' || animState.gesture === 'celebrate') {
+        const j = Math.abs(Math.sin(t * 9));
+        bodyY += j * 0.24;
+        lsZ = -1.65 - j * 0.35; rsZ = 1.65 + j * 0.35;
+      } else if (animState.gesture === 'thinking') {
+        rsX = -0.75; rsZ = 0.18; reX = -1.25; reZ = -0.55;
+        lsX = -0.25; lsZ = -0.15; leX = -0.55; leZ = 0.65;
+      } else if (animState.gesture === 'thumbs_up') {
+        rsX = -0.95; rsZ = 0.24; reX = -0.68;
+        lsX = -0.10; lsZ = -0.32; leX = -0.30; leZ = 0.55;
+      }
+
+      bodyRoot.position.y = lerp(bodyRoot.position.y, bodyY, k);
+      const stretch = 1 + vocal * 0.065;
+      const squash = 1 / Math.sqrt(stretch);
+      bodyRoot.scale.lerp(new THREE.Vector3(squash, stretch, squash), k);
+
+      torso.rotation.x = lerp(torso.rotation.x, tPitch, k);
+      torso.rotation.z = lerp(torso.rotation.z, tRoll, k);
+
+      leftArm.sh.rotation.x = lerp(leftArm.sh.rotation.x, lsX, k);
+      leftArm.sh.rotation.z = lerp(leftArm.sh.rotation.z, lsZ, k);
+      leftArm.el.rotation.x = lerp(leftArm.el.rotation.x, leX, k);
+      leftArm.el.rotation.z = lerp(leftArm.el.rotation.z, leZ, k);
+      rightArm.sh.rotation.x = lerp(rightArm.sh.rotation.x, rsX, k);
+      rightArm.sh.rotation.z = lerp(rightArm.sh.rotation.z, rsZ, k);
+      rightArm.el.rotation.x = lerp(rightArm.el.rotation.x, reX, k);
+      rightArm.el.rotation.z = lerp(rightArm.el.rotation.z, reZ, k);
+
+      // Cute playful head tilt & FFT Beak Lip-Sync!
+      const hTilt = animState.aiState === 'SLEEPING' ? 0.16 :
+        (animState.gesture === 'thinking' ? -0.22 : Math.sin(t * 2.4) * (0.10 + vocal * 0.08));
+      head.rotation.y = lerp(head.rotation.y, animState.aiState === 'SLEEPING' ? 0 : Math.sin(t * 1.5) * 0.16, k);
+      head.rotation.x = lerp(head.rotation.x, animState.aiState === 'SLEEPING' ? 0.28 : -0.02 + Math.sin(t * 6.0) * animState.fftLow * 0.10, k);
+      head.rotation.z = lerp(head.rotation.z, hTilt, k);
+
+      const mouthOpen = animState.aiState === 'SPEAKING'
+        ? Math.min(1, animState.fftLow * 0.95 + animState.fftMid * 0.48)
+        : (animState.expression === 'happy' || animState.expression === 'excited' || animState.expression === 'laughing' ? 0.30 : 0.0);
+      lowerBeak.rotation.x = lerp(lowerBeak.rotation.x, mouthOpen * 0.78, Math.min(1, dt * 24));
+      lowerBeak.scale.x = lerp(lowerBeak.scale.x, 1 + animState.fftMid * 0.24, Math.min(1, dt * 18));
+      upperBeak.rotation.x = lerp(upperBeak.rotation.x, -(mouthOpen * 0.14 + animState.fftHigh * 0.09), Math.min(1, dt * 24));
+
+      // Blink, Wink & Happy Squint
+      animState.blinkTimer -= dt;
+      if (animState.blinkTimer <= 0) { animState.blinkPhase = 1; animState.blinkTimer = 1.9 + Math.random() * 2.4; }
+      if (animState.blinkPhase > 0) animState.blinkPhase = Math.max(0, animState.blinkPhase - dt * 8);
+      const blink = Math.sin(animState.blinkPhase * Math.PI) * 0.92;
+      const lidL = animState.aiState === 'SLEEPING' ? 0.92 : (animState.expression === 'wink' || animState.gesture === 'thumbs_up' ? 0.92 : blink);
+      const lidR = animState.aiState === 'SLEEPING' ? 0.92 : blink;
+      eyelids[0].scale.y = lerp(eyelids[0].scale.y, 0.10 + lidL * 0.88, Math.min(1, dt * 20));
+      eyelids[1].scale.y = lerp(eyelids[1].scale.y, 0.10 + lidR * 0.88, Math.min(1, dt * 20));
+      eyelids[0].position.y = lerp(eyelids[0].position.y, 0.095 - lidL * 0.085, Math.min(1, dt * 20));
+      eyelids[1].position.y = lerp(eyelids[1].position.y, 0.095 - lidR * 0.085, Math.min(1, dt * 20));
+    }
+
+    renderer.render(scene, camera);
+  }
+
+  return {
+    resize,
+    update,
+    setAIState(st) {
+      animState.aiState = st;
+      if (st === 'SLEEPING') animState.expression = 'sleepy';
+      else if (animState.expression === 'sleepy') animState.expression = 'happy';
+    },
+    setExpression(ex) { if (ex) animState.expression = ex; },
+    setGesture(g, dur = 2.6) { animState.gesture = g; animState.gestureTimer = dur; },
+    setFFT(low, mid, high, fft8) {
+      animState.fftLow = low; animState.fftMid = mid; animState.fftHigh = high; animState.fft8 = fft8;
+    },
+    setMicLevel(lvl) { animState.micLevel = lvl; },
+    setDisplayMode(mode) {
+      animState.displayMode = mode;
+      inggiGroup.visible = mode === '3d';
+      orbGroup.visible = mode === 'orb_fft';
+      customGlbGroup.visible = mode === 'glb' && hasCustomGlb;
+    },
+    setMirror(m) { animState.mirror = m; },
+    setScale(s) { animState.scale = s; },
+    setRingVisible(v) { pedestalRing.visible = v; },
+    addYaw(deltaRad) { animState.yaw += deltaRad; },
+    loadGlbFile(arrayBuffer, onDone, onErr) {
+      const loader = new GLTFLoader();
+      loader.parse(arrayBuffer, '', (gltf) => {
+        while (customGlbGroup.children.length) customGlbGroup.remove(customGlbGroup.children[0]);
+        const root = gltf.scene;
+        const box = new THREE.Box3().setFromObject(root);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const sc = 1.9 / Math.max(size.y, 0.01);
+        root.scale.setScalar(sc);
+        root.position.set(-center.x * sc, -box.min.y * sc, -center.z * sc);
+        customGlbGroup.add(root);
+        customMixer = gltf.animations?.length ? new THREE.AnimationMixer(root) : null;
+        if (customMixer) customMixer.clipAction(gltf.animations[0]).play();
+        hasCustomGlb = true;
+        this.setDisplayMode('glb');
+        onDone?.();
+      }, (e) => onErr?.(e));
+    },
+  };
+}
