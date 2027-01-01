@@ -38,6 +38,8 @@ jobs:
 
       - name: Configure Android SDK & Debug Keystore for Godot
         run: |
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "Using Android SDK: $SDK_DIR"
           mkdir -p ~/.android ~/.config/godot
           keytool -genkey -v -keystore ~/.android/debug.keystore \
             -storepass android -alias androiddebugkey -keypass android \
@@ -48,7 +50,7 @@ jobs:
           [gd_resource type="EditorSettings" format=3]
           [resource]
           export/android/java_sdk_path = "${JAVA_HOME}"
-          export/android/android_sdk_path = "${ANDROID_SDK_ROOT}"
+          export/android/android_sdk_path = "${SDK_DIR}"
           export/android/debug_keystore = "$HOME/.android/debug.keystore"
           export/android/debug_keystore_user = "androiddebugkey"
           export/android/debug_keystore_pass = "android"
@@ -59,17 +61,17 @@ jobs:
         run: |
           godot --headless --import --quit
 
-      - name: Export Android APK
-        working-directory: godot_angkasa_ai
-        run: |
-          mkdir -p build/android
-          godot --headless --export-debug "Android" build/android/AngkasaAI-Projector.apk
-
       - name: Export Windows Desktop
         working-directory: godot_angkasa_ai
         run: |
           mkdir -p build/windows
           godot --headless --export-release "Windows Desktop" build/windows/AngkasaAI-Projector.exe
+
+      - name: Export Android APK
+        working-directory: godot_angkasa_ai
+        run: |
+          mkdir -p build/android
+          godot --headless --verbose --export-debug "Android" build/android/AngkasaAI-Projector.apk
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
