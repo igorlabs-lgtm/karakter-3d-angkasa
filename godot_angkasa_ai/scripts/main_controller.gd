@@ -528,22 +528,41 @@ func _build_hud() -> void:
 	btn_persona.pressed.connect(func(): settings_panel.visible = not settings_panel.visible)
 	row1.add_child(btn_persona)
 
-	# Row 2: Text Input + Projector Calibration Sliders
+	# Row 2: Interactive Chat Bar with Mic Mode Option + Projector Calibration Sliders
 	var row2 := HBoxContainer.new()
-	row2.add_theme_constant_override("separation", 10)
+	row2.add_theme_constant_override("separation", 8)
 	vbox.add_child(row2)
 
+	var btn_chat_mode := Button.new()
+	btn_chat_mode.text = "Mode: Mic + Chat"
+	btn_chat_mode.tooltip_text = "Ganti antara interaksi Mic + Chat atau Chat Teks saja"
+	btn_chat_mode.pressed.connect(func():
+		var next_mic := not gemini_client.mic_enabled
+		gemini_client.set_mic_enabled(next_mic)
+		btn_chat_mode.text = "Mode: Mic + Chat" if next_mic else "Mode: Chat Saja"
+		_update_status_ui("Mode interaksi: %s" % ("Mic + Chat" if next_mic else "Chat Teks (Mic OFF)"), Color(0.45, 0.90, 1.0))
+	)
+	row2.add_child(btn_chat_mode)
+
 	input_text = LineEdit.new()
-	input_text.placeholder_text = "Ketik pesan ke AI (opsional) lalu tekan Enter..."
+	input_text.placeholder_text = "Ketik pesan ke AI atau bicara lewat Mic (3:00)..."
 	input_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	input_text.text_submitted.connect(func(txt: String):
+	var submit_chat := func(txt: String):
+		var clean := txt.strip_edges()
+		if clean.is_empty():
+			return
 		if not session_running:
 			_start_ai_session()
 		else:
-			gemini_client.send_text_message(txt)
+			gemini_client.send_text_message(clean)
 		input_text.clear()
-	)
+	input_text.text_submitted.connect(submit_chat)
 	row2.add_child(input_text)
+
+	var btn_send := Button.new()
+	btn_send.text = "Kirim"
+	btn_send.pressed.connect(func(): submit_chat.call(input_text.text))
+	row2.add_child(btn_send)
 
 	var lbl_s := Label.new()
 	lbl_s.text = "Skala"
@@ -553,7 +572,7 @@ func _build_hud() -> void:
 	slider_scale.max_value = 1.6
 	slider_scale.step = 0.05
 	slider_scale.value = float(cfg.get("char_scale", 1.0))
-	slider_scale.custom_minimum_size = Vector2(85, 0)
+	slider_scale.custom_minimum_size = Vector2(80, 0)
 	slider_scale.value_changed.connect(func(v: float):
 		cfg["char_scale"] = v
 		_apply_projector_settings()
@@ -568,7 +587,7 @@ func _build_hud() -> void:
 	slider_y.max_value = 0.6
 	slider_y.step = 0.04
 	slider_y.value = float(cfg.get("char_y_offset", 0.0))
-	slider_y.custom_minimum_size = Vector2(85, 0)
+	slider_y.custom_minimum_size = Vector2(80, 0)
 	slider_y.value_changed.connect(func(v: float):
 		cfg["char_y_offset"] = v
 		_apply_projector_settings()
@@ -583,7 +602,7 @@ func _build_hud() -> void:
 	slider_exposure.max_value = 1.8
 	slider_exposure.step = 0.05
 	slider_exposure.value = float(cfg.get("exposure", 1.15))
-	slider_exposure.custom_minimum_size = Vector2(75, 0)
+	slider_exposure.custom_minimum_size = Vector2(70, 0)
 	slider_exposure.value_changed.connect(func(v: float):
 		cfg["exposure"] = v
 		_apply_projector_settings()
