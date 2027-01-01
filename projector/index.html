@@ -190,7 +190,11 @@
           <button id="btn-mirror" type="button">Mirror: OFF (M)</button>
           <button id="btn-ring" type="button">Ring: ON (P)</button>
           <label class="row" style="font-size:11px;color:var(--muted);gap:6px;">
-            Skala <input id="sl-scale" type="range" min="0.65" max="1.45" step="0.05" value="1.0" style="width:76px;padding:0;" />
+            Skala <input id="sl-scale" type="range" min="0.65" max="1.45" step="0.05" value="1.0" style="width:68px;padding:0;" />
+          </label>
+          <label class="row" style="font-size:11px;color:var(--muted);gap:6px;" title="Ambang batas FFT agar mulut buka-tutup teratur saat bicara">
+            Threshold FFT <span id="val-fft-th" style="color:var(--text);font-family:monospace;">10%</span>
+            <input id="sl-fft-th" type="range" min="0.02" max="0.35" step="0.01" value="0.10" style="width:72px;padding:0;" />
           </label>
         </div>
 
@@ -224,10 +228,47 @@
           <input id="inp-voice" type="text" value="Leda" style="width:85px;" title="Suara Gemini 4 Live (Leda = cewek ceria)" />
         </div>
 
-        <textarea id="inp-persona-prompt" rows="3" placeholder="Data Persona / System Prompt..."></textarea>
+        <textarea id="inp-persona-prompt" rows="2" placeholder="Data Persona / System Prompt..."></textarea>
 
-        <div class="row" style="justify-content:flex-end;">
+        <div class="row" style="justify-content:space-between;">
+          <span class="card-title" style="margin:0;">Background 3D (.GLB)</span>
           <button id="btn-save-persona" type="button">Simpan Data Persona</button>
+        </div>
+
+        <!-- Import & Pengaturan Background 3D (.GLB) -->
+        <div class="row" style="padding-top:6px;border-top:1px solid var(--border);">
+          <input id="bg-glb-input" type="file" accept=".glb,.gltf" hidden />
+          <button id="btn-import-bg-glb" class="primary" type="button">Import BG 3D (.GLB)</button>
+          <button id="btn-bg-glb-vis" type="button" class="hidden">BG 3D: Tampil</button>
+          <button id="btn-bg-glb-reset" type="button" class="hidden">Reset BG</button>
+          <button id="btn-bg-glb-clear" type="button" class="hidden">Hapus BG</button>
+        </div>
+
+        <div id="bg-glb-controls" class="hidden" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:11px;color:var(--muted);">
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Skala BG (<span id="val-bg-scale" style="color:var(--text);">1.0×</span>)
+            <input id="sl-bg-scale" type="range" min="0.2" max="5.0" step="0.1" value="1.0" style="padding:0;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Posisi X (<span id="val-bg-x" style="color:var(--text);">0.0</span>)
+            <input id="sl-bg-x" type="range" min="-5.0" max="5.0" step="0.1" value="0.0" style="padding:0;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Tinggi Y (<span id="val-bg-y" style="color:var(--text);">0.0</span>)
+            <input id="sl-bg-y" type="range" min="-4.0" max="4.0" step="0.1" value="0.0" style="padding:0;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Jarak Z (<span id="val-bg-z" style="color:var(--text);">-2.0</span>)
+            <input id="sl-bg-z" type="range" min="-10.0" max="4.0" step="0.1" value="-2.0" style="padding:0;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Rotasi Y (<span id="val-bg-rot" style="color:var(--text);">0°</span>)
+            <input id="sl-bg-rot" type="range" min="-180" max="180" step="2" value="0" style="padding:0;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Cahaya BG (<span id="val-bg-light" style="color:var(--text);">1.0×</span>)
+            <input id="sl-bg-light" type="range" min="0.2" max="2.8" step="0.1" value="1.0" style="padding:0;" />
+          </label>
         </div>
       </div>
     </div>

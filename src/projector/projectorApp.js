@@ -560,7 +560,18 @@ document.querySelectorAll('.pose-btn').forEach((btn) => {
   });
 });
 
-// Import Custom Photorealistic .GLB
+// FFT Lip-Sync Threshold Slider
+const slFftTh = document.getElementById('sl-fft-th');
+const valFftTh = document.getElementById('val-fft-th');
+if (slFftTh) {
+  slFftTh.addEventListener('input', (e) => {
+    const v = parseFloat(e.target.value);
+    stage3D.setFftThreshold(v);
+    if (valFftTh) valFftTh.textContent = `${Math.round(v * 100)}%`;
+  });
+}
+
+// Import Custom Character .GLB
 document.getElementById('btn-import-glb').addEventListener('click', () => glbInput.click());
 glbInput.addEventListener('change', (e) => {
   const file = e.target.files?.[0];
@@ -571,13 +582,87 @@ glbInput.addEventListener('change', (e) => {
       reader.result,
       () => {
         state.displayMode = 'glb';
-        setStatus(`Model 3D .GLB "${file.name}" aktif ✓`, '#22c55e');
+        setStatus(`Model Karakter .GLB "${file.name}" aktif ✓`, '#22c55e');
       },
-      () => setStatus('Gagal membaca file .GLB', '#f87171')
+      () => setStatus('Gagal membaca file .GLB karakter', '#f87171')
     );
   };
   reader.readAsArrayBuffer(file);
   e.target.value = '';
+});
+
+// Import & Pengaturan Background 3D (.GLB)
+const bgGlbInput = document.getElementById('bg-glb-input');
+const bgGlbControls = document.getElementById('bg-glb-controls');
+const btnBgGlbVis = document.getElementById('btn-bg-glb-vis');
+const btnBgGlbReset = document.getElementById('btn-bg-glb-reset');
+const btnBgGlbClear = document.getElementById('btn-bg-glb-clear');
+
+const bgState = { scale: 1.0, x: 0.0, y: 0.0, z: -2.0, rotDeg: 0, light: 1.0, visible: true };
+
+function syncBgTransformUI() {
+  document.getElementById('sl-bg-scale').value = bgState.scale;
+  document.getElementById('sl-bg-x').value = bgState.x;
+  document.getElementById('sl-bg-y').value = bgState.y;
+  document.getElementById('sl-bg-z').value = bgState.z;
+  document.getElementById('sl-bg-rot').value = bgState.rotDeg;
+  document.getElementById('sl-bg-light').value = bgState.light;
+  document.getElementById('val-bg-scale').textContent = `${bgState.scale.toFixed(1)}×`;
+  document.getElementById('val-bg-x').textContent = bgState.x.toFixed(1);
+  document.getElementById('val-bg-y').textContent = bgState.y.toFixed(1);
+  document.getElementById('val-bg-z').textContent = bgState.z.toFixed(1);
+  document.getElementById('val-bg-rot').textContent = `${bgState.rotDeg}°`;
+  document.getElementById('val-bg-light').textContent = `${bgState.light.toFixed(1)}×`;
+  btnBgGlbVis.textContent = bgState.visible ? 'BG 3D: Tampil' : 'BG 3D: Sembunyi';
+  stage3D.setBgTransform(bgState);
+}
+
+document.getElementById('btn-import-bg-glb').addEventListener('click', () => bgGlbInput.click());
+bgGlbInput.addEventListener('change', (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    stage3D.loadBgGlbFile(
+      reader.result,
+      () => {
+        Object.assign(bgState, { scale: 1.0, x: 0.0, y: 0.0, z: -2.0, rotDeg: 0, light: 1.0, visible: true });
+        bgGlbControls.classList.remove('hidden');
+        btnBgGlbVis.classList.remove('hidden');
+        btnBgGlbReset.classList.remove('hidden');
+        btnBgGlbClear.classList.remove('hidden');
+        syncBgTransformUI();
+        setStatus(`Background 3D "${file.name}" dimuat ✓ — atur posisi & skala di panel kanan`, '#22c55e');
+      },
+      () => setStatus('Gagal membaca file Background .GLB', '#f87171')
+    );
+  };
+  reader.readAsArrayBuffer(file);
+  e.target.value = '';
+});
+
+document.getElementById('sl-bg-scale').addEventListener('input', (e) => { bgState.scale = parseFloat(e.target.value); syncBgTransformUI(); });
+document.getElementById('sl-bg-x').addEventListener('input', (e) => { bgState.x = parseFloat(e.target.value); syncBgTransformUI(); });
+document.getElementById('sl-bg-y').addEventListener('input', (e) => { bgState.y = parseFloat(e.target.value); syncBgTransformUI(); });
+document.getElementById('sl-bg-z').addEventListener('input', (e) => { bgState.z = parseFloat(e.target.value); syncBgTransformUI(); });
+document.getElementById('sl-bg-rot').addEventListener('input', (e) => { bgState.rotDeg = parseFloat(e.target.value); syncBgTransformUI(); });
+document.getElementById('sl-bg-light').addEventListener('input', (e) => { bgState.light = parseFloat(e.target.value); syncBgTransformUI(); });
+
+btnBgGlbVis.addEventListener('click', () => {
+  bgState.visible = !bgState.visible;
+  syncBgTransformUI();
+});
+btnBgGlbReset.addEventListener('click', () => {
+  Object.assign(bgState, { scale: 1.0, x: 0.0, y: 0.0, z: -2.0, rotDeg: 0, light: 1.0, visible: true });
+  syncBgTransformUI();
+});
+btnBgGlbClear.addEventListener('click', () => {
+  stage3D.clearBgGlb();
+  bgGlbControls.classList.add('hidden');
+  btnBgGlbVis.classList.add('hidden');
+  btnBgGlbReset.classList.add('hidden');
+  btnBgGlbClear.classList.add('hidden');
+  setStatus('Background 3D dihapus', '#60a5fa');
 });
 
 function toggleFullscreen() {

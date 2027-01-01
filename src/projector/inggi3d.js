@@ -324,20 +324,44 @@ export function createInggiProjectorStage(container) {
     addM(head, new THREE.PlaneGeometry(0.15, 0.085), mBlush, [side * 0.245, 0.265, 0.355], [0, side * 0.42, 0], [1, 1, 1], 0);
   }
 
-  // Sculpted Smiling Orange Bird Beak (Upper + Dark Mouth + Cute Pink Tongue + FFT Lower Jaw!)
+  // Sculpted Reference-Accurate Smiling Anime Beak (fits snugly when closed, opens cleanly!)
+  const beakRoot = new THREE.Group();
+  beakRoot.position.set(0, 0.285, 0.375);
+  head.add(beakRoot);
+
+  // Recessed dark maroon mouth cavity (only visible when jaw opens)
+  const mouthCavity = addM(beakRoot, new THREE.SphereGeometry(0.088, 18, 14), mMouthIn, [0, -0.012, 0.015], [0, 0, 0], [1.18, 0.78, 0.75], 0);
+
+  // Smooth sculpted Upper Beak (Lathe/organic curved bill with gentle smiling corners & rounded tip)
   const upperBeak = new THREE.Group();
-  upperBeak.position.set(0, 0.31, 0.38);
-  head.add(upperBeak);
-  addM(upperBeak, new THREE.SphereGeometry(0.135, 20, 16), mOrange, [0, 0.02, 0.06], [0.15, 0, 0], [1.05, 0.68, 1.28], 0.035);
-  addM(upperBeak, new THREE.ConeGeometry(0.075, 0.14, 14), mOrange, [0, -0.015, 0.18], [2.15, 0, 0], [1.0, 1.0, 0.8], 0.04);
+  upperBeak.position.set(0, 0.025, 0.0);
+  beakRoot.add(upperBeak);
 
-  addM(head, new THREE.SphereGeometry(0.092, 16, 12), mMouthIn, [0, 0.255, 0.39], [0, 0, 0], [1.05, 0.72, 0.82], 0);
+  // Wide smooth upper bridge
+  addM(upperBeak, new THREE.SphereGeometry(0.132, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), mOrange, [0, -0.015, 0.055], [0.22, 0, 0], [1.16, 0.86, 1.38], 0.032);
+  // Gently curved rounded beak tip
+  addM(upperBeak, new THREE.SphereGeometry(0.072, 18, 14), mOrange, [0, -0.026, 0.195], [0.48, 0, 0], [0.95, 0.76, 1.18], 0.038);
+  // Subtle dark smile seam rim under upper beak
+  addM(upperBeak, new THREE.TorusGeometry(0.105, 0.009, 8, 24, Math.PI), outlineMat, [0, -0.022, 0.072], [Math.PI / 2 + 0.12, 0, 0], [1.22, 1.35, 1], 0);
 
+  // Smooth sculpted U-shaped Lower Beak (hinged at back so it moves cleanly up & down!)
   const lowerBeak = new THREE.Group();
-  lowerBeak.position.set(0, 0.245, 0.36);
-  head.add(lowerBeak);
-  addM(lowerBeak, new THREE.SphereGeometry(0.105, 18, 14), mOrangeDark, [0, -0.02, 0.08], [0, 0, 0], [1.05, 0.56, 1.32], 0.04);
-  addM(lowerBeak, new THREE.SphereGeometry(0.060, 14, 10), mTongue, [0, 0.018, 0.085], [0, 0, 0], [1.05, 0.55, 1.15], 0);
+  lowerBeak.position.set(0, -0.016, 0.01);
+  beakRoot.add(lowerBeak);
+
+  // Lower mandible shell (nested cleanly inside upper beak when closed)
+  addM(lowerBeak, new THREE.SphereGeometry(0.112, 22, 16, 0, Math.PI * 2, Math.PI * 0.44, Math.PI * 0.56), mOrangeDark, [0, 0.006, 0.055], [-0.08, 0, 0], [1.08, 0.78, 1.30], 0.034);
+  // Cute coral-pink tongue nestled inside lower mandible
+  addM(lowerBeak, new THREE.SphereGeometry(0.064, 16, 12), mTongue, [0, -0.010, 0.078], [0.1, 0, 0], [1.12, 0.42, 1.12], 0);
+
+  // --- DEDICATED 3D BACKGROUND (.GLB) CONTAINER & LIGHTING ---
+  const bgGlbGroup = new THREE.Group();
+  bgGlbGroup.visible = false;
+  scene.add(bgGlbGroup);
+  const bgLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.0);
+  scene.add(bgLight);
+  let bgMixer = null;
+  let hasBgGlb = false;
 
   // --- 3D HOLOGRAM FFT CORE (No-3D-Character Mode) ---
   const orbGroup = new THREE.Group();
@@ -382,6 +406,9 @@ export function createInggiProjectorStage(container) {
     gestureTimer: 0,
     fftLow: 0, fftMid: 0, fftHigh: 0,
     fft8: [0, 0, 0, 0, 0, 0, 0, 0],
+    fftThreshold: 0.10,
+    syllablePhase: 0,
+    prevFftRaw: 0,
     micLevel: 0,
     displayMode: '3d',
     mirror: false,
@@ -411,10 +438,28 @@ export function createInggiProjectorStage(container) {
       if (animState.gestureTimer === 0) animState.gesture = 'none';
     }
     if (customMixer) customMixer.update(dt);
+    if (bgMixer) bgMixer.update(dt);
 
     const k = Math.min(1, dt * 10);
     const t = animState.t;
-    const vocal = Math.min(1, animState.fftLow * 0.85 + animState.fftMid * 0.45);
+
+    // --- THRESHOLDED FFT + ACTIVE UP-DOWN SYLLABIC ARTICULATION ---
+    const rawVoice = Math.min(1, animState.fftLow * 0.78 + animState.fftMid * 0.45);
+    const thresh = animState.fftThreshold;
+    const gated = rawVoice > thresh ? Math.min(1, (rawVoice - thresh) / Math.max(0.08, 1 - thresh)) : 0;
+    const deltaSpike = Math.max(0, rawVoice - animState.prevFftRaw) * 4.5;
+    animState.prevFftRaw = lerp(animState.prevFftRaw, rawVoice, Math.min(1, dt * 14));
+
+    if (gated > 0.02) {
+      // Advance syllable phase faster when vocal energy changes so jaw actively flaps up & down!
+      animState.syllablePhase += dt * (15.5 + gated * 9.0 + deltaSpike * 6.0);
+    }
+    const syllWave = 0.35 + 0.65 * Math.pow(0.5 + 0.5 * Math.sin(animState.syllablePhase), 1.35);
+    const activeMouth = animState.aiState === 'SPEAKING' && gated > 0.01
+      ? Math.min(1, gated * (0.55 + syllWave * 0.65) + Math.min(0.35, deltaSpike))
+      : 0;
+
+    const vocal = gated;
     const breath = Math.sin(t * (animState.aiState === 'SLEEPING' ? 1.4 : 2.8));
 
     const colHex =
@@ -460,12 +505,10 @@ export function createInggiProjectorStage(container) {
         tPitch = 0.18; tRoll = 0.06;
         lsZ = -0.08; rsZ = 0.08;
       } else if (animState.aiState === 'LISTENING') {
-        // Bouncy attentive childlike sway
         bodyY = Math.abs(Math.sin(t * 2.2)) * 0.03;
         tRoll = Math.sin(t * 2.2) * 0.07;
         lsZ = -0.26; rsZ = 0.26;
       } else if (animState.aiState === 'SPEAKING') {
-        // Cheerful centil bounce + expressive flapping green hands!
         bodyY = 0.02 + Math.abs(Math.sin(t * 5.2)) * (0.04 + vocal * 0.08);
         tPitch = -0.04 - vocal * 0.05;
         tRoll = Math.sin(t * 3.8) * (0.07 + vocal * 0.09);
@@ -475,7 +518,6 @@ export function createInggiProjectorStage(container) {
         rsX = -0.35 - vocal * 0.25; rsZ = 0.45 + Math.abs(fR) * 0.45; reX = -0.48;
       }
 
-      // Signature Inggi Poses (matching Pose & Action row in reference sheet!)
       if (animState.gesture === 'welcome' || animState.gesture === 'wave') {
         lsX = -0.22; lsZ = -1.45 + Math.sin(t * 10) * 0.18; leX = -0.15;
         rsX = -0.22; rsZ = 1.45 + Math.sin(t * 12) * 0.26; reX = -0.15;
@@ -512,19 +554,20 @@ export function createInggiProjectorStage(container) {
       rightArm.el.rotation.x = lerp(rightArm.el.rotation.x, reX, k);
       rightArm.el.rotation.z = lerp(rightArm.el.rotation.z, reZ, k);
 
-      // Cute playful head tilt & FFT Beak Lip-Sync!
       const hTilt = animState.aiState === 'SLEEPING' ? 0.16 :
         (animState.gesture === 'thinking' ? -0.22 : Math.sin(t * 2.4) * (0.10 + vocal * 0.08));
       head.rotation.y = lerp(head.rotation.y, animState.aiState === 'SLEEPING' ? 0 : Math.sin(t * 1.5) * 0.16, k);
-      head.rotation.x = lerp(head.rotation.x, animState.aiState === 'SLEEPING' ? 0.28 : -0.02 + Math.sin(t * 6.0) * animState.fftLow * 0.10, k);
+      head.rotation.x = lerp(head.rotation.x, animState.aiState === 'SLEEPING' ? 0.28 : -0.02 + Math.sin(t * 6.0) * vocal * 0.09, k);
       head.rotation.z = lerp(head.rotation.z, hTilt, k);
 
-      const mouthOpen = animState.aiState === 'SPEAKING'
-        ? Math.min(1, animState.fftLow * 0.95 + animState.fftMid * 0.48)
-        : (animState.expression === 'happy' || animState.expression === 'excited' || animState.expression === 'laughing' ? 0.30 : 0.0);
-      lowerBeak.rotation.x = lerp(lowerBeak.rotation.x, mouthOpen * 0.78, Math.min(1, dt * 24));
-      lowerBeak.scale.x = lerp(lowerBeak.scale.x, 1 + animState.fftMid * 0.24, Math.min(1, dt * 18));
-      upperBeak.rotation.x = lerp(upperBeak.rotation.x, -(mouthOpen * 0.14 + animState.fftHigh * 0.09), Math.min(1, dt * 24));
+      // Active Up-Down Syllabic Beak Articulation (closes cleanly below FFT threshold!)
+      const exprOpen = animState.aiState !== 'SPEAKING' && (animState.expression === 'excited' || animState.expression === 'laughing' || animState.expression === 'surprised') ? 0.28 : 0.0;
+      const jawAmt = animState.aiState === 'SPEAKING' ? activeMouth : exprOpen;
+      const mk = Math.min(1, dt * 30);
+      lowerBeak.rotation.x = lerp(lowerBeak.rotation.x, jawAmt * 0.72, mk);
+      lowerBeak.scale.x = lerp(lowerBeak.scale.x, 1 + (animState.aiState === 'SPEAKING' && gated > 0.02 ? animState.fftMid * 0.20 : 0), mk);
+      upperBeak.rotation.x = lerp(upperBeak.rotation.x, -(jawAmt * 0.15 + (gated > 0.02 ? animState.fftHigh * 0.08 : 0)), mk);
+      mouthCavity.visible = lowerBeak.rotation.x > 0.04;
 
       // Blink, Wink & Happy Squint
       animState.blinkTimer -= dt;
@@ -555,6 +598,7 @@ export function createInggiProjectorStage(container) {
     setFFT(low, mid, high, fft8) {
       animState.fftLow = low; animState.fftMid = mid; animState.fftHigh = high; animState.fft8 = fft8;
     },
+    setFftThreshold(th) { animState.fftThreshold = Math.max(0.01, Math.min(0.45, th)); },
     setMicLevel(lvl) { animState.micLevel = lvl; },
     setDisplayMode(mode) {
       animState.displayMode = mode;
@@ -584,6 +628,44 @@ export function createInggiProjectorStage(container) {
         this.setDisplayMode('glb');
         onDone?.();
       }, (e) => onErr?.(e));
+    },
+    loadBgGlbFile(arrayBuffer, onDone, onErr) {
+      const loader = new GLTFLoader();
+      loader.parse(arrayBuffer, '', (gltf) => {
+        while (bgGlbGroup.children.length) bgGlbGroup.remove(bgGlbGroup.children[0]);
+        const root = gltf.scene;
+        const box = new THREE.Box3().setFromObject(root);
+        const size = box.getSize(new THREE.Vector3());
+        const center = box.getCenter(new THREE.Vector3());
+        const maxDim = Math.max(size.x, size.y, size.z, 0.01);
+        const norm = 4.5 / maxDim;
+        root.scale.setScalar(norm);
+        root.position.set(-center.x * norm, -box.min.y * norm, -center.z * norm);
+        bgGlbGroup.add(root);
+        bgGlbGroup.position.set(0, 0, -2.0);
+        bgGlbGroup.rotation.set(0, 0, 0);
+        bgGlbGroup.scale.setScalar(1.0);
+        bgGlbGroup.visible = true;
+        bgMixer = gltf.animations?.length ? new THREE.AnimationMixer(root) : null;
+        if (bgMixer) bgMixer.clipAction(gltf.animations[0]).play();
+        hasBgGlb = true;
+        onDone?.();
+      }, (e) => onErr?.(e));
+    },
+    setBgTransform({ scale, x, y, z, rotDeg, light, visible }) {
+      if (typeof scale === 'number') bgGlbGroup.scale.setScalar(scale);
+      if (typeof x === 'number') bgGlbGroup.position.x = x;
+      if (typeof y === 'number') bgGlbGroup.position.y = y;
+      if (typeof z === 'number') bgGlbGroup.position.z = z;
+      if (typeof rotDeg === 'number') bgGlbGroup.rotation.y = (rotDeg * Math.PI) / 180;
+      if (typeof light === 'number') bgLight.intensity = light;
+      if (typeof visible === 'boolean') bgGlbGroup.visible = visible && hasBgGlb;
+    },
+    clearBgGlb() {
+      while (bgGlbGroup.children.length) bgGlbGroup.remove(bgGlbGroup.children[0]);
+      bgMixer = null;
+      hasBgGlb = false;
+      bgGlbGroup.visible = false;
     },
   };
 }

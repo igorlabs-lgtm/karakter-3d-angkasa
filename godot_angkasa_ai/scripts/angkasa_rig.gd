@@ -59,6 +59,9 @@ var fft_high: float = 0.0
 var _sm_low: float = 0.0
 var _sm_mid: float = 0.0
 var _sm_high: float = 0.0
+var fft_threshold: float = 0.10
+var _syllable_phase: float = 0.0
+var _prev_fft_raw: float = 0.0
 var _t: float = 0.0
 var _blink_timer: float = 2.2
 var _blink_phase: float = 0.0
@@ -378,12 +381,21 @@ func _process(delta: float) -> void:
 	right_shoulder.rotation.z = lerpf(right_shoulder.rotation.z, rs_z, k)
 	right_elbow.rotation.x = lerpf(right_elbow.rotation.x, re_x, k)
 
-	# Head & FFT Beak Lip-Sync
+	# Head & Thresholded FFT Active Up-Down Syllabic Beak Lip-Sync
+	var raw_voice := maxf(_sm_low * 0.80 + _sm_mid * 0.45, smoothed_amp)
+	var gated := clampf((raw_voice - fft_threshold) / maxf(0.08, 1.0 - fft_threshold), 0.0, 1.0) if raw_voice > fft_threshold else 0.0
+	var spike := maxf(0.0, raw_voice - _prev_fft_raw) * 4.5
+	_prev_fft_raw = lerpf(_prev_fft_raw, raw_voice, clampf(delta * 14.0, 0.0, 1.0))
+	if gated > 0.02:
+		_syllable_phase += delta * (15.5 + gated * 9.0 + spike * 6.0)
+	var syll_wave := 0.35 + 0.65 * pow(0.5 + 0.5 * sin(_syllable_phase), 1.35)
+	var active_mouth := clampf(gated * (0.55 + syll_wave * 0.65) + minf(0.35, spike), 0.0, 1.0) if (ai_state == AIState.SPEAKING and gated > 0.01) else 0.0
+
 	head_pivot.rotation.y = lerpf(head_pivot.rotation.y, 0.0 if ai_state == AIState.SLEEPING else sin(_t * 1.5) * 0.16, k)
-	head_pivot.rotation.z = lerpf(head_pivot.rotation.z, 0.16 if ai_state == AIState.SLEEPING else sin(_t * 2.4) * (0.10 + vocal * 0.08), k)
-	var mouth_open := clampf(maxf(_sm_low * 0.90 + _sm_mid * 0.45, smoothed_amp * 1.35), 0.0, 1.0) if ai_state == AIState.SPEAKING else (0.28 if expression == "happy" else 0.0)
-	lower_beak_pivot.rotation.x = lerpf(lower_beak_pivot.rotation.x, mouth_open * 0.78, clampf(delta * 22.0, 0.0, 1.0))
-	upper_beak_pivot.rotation.x = lerpf(upper_beak_pivot.rotation.x, -(mouth_open * 0.14 + _sm_high * 0.09), clampf(delta * 22.0, 0.0, 1.0))
+	head_pivot.rotation.z = lerpf(head_pivot.rotation.z, 0.16 if ai_state == AIState.SLEEPING else sin(_t * 2.4) * (0.10 + gated * 0.08), k)
+	var mouth_open := active_mouth if ai_state == AIState.SPEAKING else (0.22 if expression == "excited" or expression == "laughing" else 0.0)
+	lower_beak_pivot.rotation.x = lerpf(lower_beak_pivot.rotation.x, mouth_open * 0.74, clampf(delta * 28.0, 0.0, 1.0))
+	upper_beak_pivot.rotation.x = lerpf(upper_beak_pivot.rotation.x, -(mouth_open * 0.15 + (_sm_high * 0.08 if gated > 0.02 else 0.0)), clampf(delta * 28.0, 0.0, 1.0))
 
 	# Blink & Wink
 	_blink_timer -= delta
