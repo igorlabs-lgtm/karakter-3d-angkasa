@@ -3,6 +3,13 @@ import { createAngkasaViewer } from './three/viewer.js';
 import { createAuthenticStage } from './ui/authenticStage.js';
 import { renderAppShell, buildTabHtml } from './ui/appUI.js';
 import { COSTUME_PRESETS, ANIMATION_LIBRARY } from './data/gddData.js';
+import {
+  isSupabaseConfigured,
+  fetchRigPresets,
+  saveRigPreset,
+  deleteRigPreset,
+  logShowcaseSession,
+} from './lib/supabase.js';
 
 const defaultCostume = COSTUME_PRESETS[0];
 
@@ -29,6 +36,9 @@ const appState = {
   backdrop: 'studio',
   timeScale: 1.0,
   springIntensity: 1.0,
+  cloudStatus: isSupabaseConfigured ? 'connecting' : 'unconfigured',
+  cloudPresets: [],
+  cloudSaving: false,
 };
 
 const appEl = document.getElementById('app');
@@ -47,6 +57,8 @@ const stageHintText = document.getElementById('stage-hint-text');
 const toastEl = document.getElementById('toast');
 const modeGlbBtn = document.getElementById('mode-glb');
 const glbFileInput = document.getElementById('glb-file-input');
+const supabaseStatusPill = document.getElementById('supabase-status-pill');
+const supabaseStatusText = document.getElementById('supabase-status-text');
 
 let toastTimer = 0;
 function showToast(msg) {
@@ -54,6 +66,49 @@ function showToast(msg) {
   toastEl.classList.add('visible');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toastEl.classList.remove('visible'), 2500);
+}
+
+function updateCloudStatusPill() {
+  if (!supabaseStatusPill || !supabaseStatusText) return;
+  supabaseStatusPill.classList.remove('cloud-pill--connected', 'cloud-pill--offline', 'cloud-pill--pending');
+  if (appState.cloudStatus === 'connected') {
+    supabaseStatusPill.classList.add('cloud-pill--connected');
+    supabaseStatusText.textContent = `Supabase (${appState.cloudPresets.length})`;
+  } else if (appState.cloudStatus === 'offline') {
+    supabaseStatusPill.classList.add('cloud-pill--offline');
+    supabaseStatusText.textContent = 'Supabase Offline';
+  } else if (appState.cloudStatus === 'unconfigured') {
+    supabaseStatusPill.classList.add('cloud-pill--pending');
+    supabaseStatusText.textContent = 'Supabase Local';
+  } else {
+    supabaseStatusPill.classList.add('cloud-pill--pending');
+    supabaseStatusText.textContent = 'Supabase...';
+  }
+}
+
+async function loadCloudPresets(notify = false) {
+  if (!isSupabaseConfigured) {
+    appState.cloudStatus = 'unconfigured';
+    updateCloudStatusPill();
+    return;
+  }
+  appState.cloudStatus = 'connecting';
+  updateCloudStatusPill();
+
+  const { data, error } = await fetchRigPresets();
+  if (error) {
+    appState.cloudStatus = 'offline';
+    updateCloudStatusPill();
+    if (notify) showToast('Gagal memuat preset dari Supabase');
+  } else {
+    appState.cloudStatus = 'connected';
+    appState.cloudPresets = data || [];
+    updateCloudStatusPill();
+    if (notify) showToast(`Sinkron Supabase: ${appState.cloudPresets.length} preset dimuat`);
+  }
+  if (appState.activeTab === 'customize') {
+    renderActiveTab();
+  }
 }
 
 function updateStatsDisplay() {
@@ -253,6 +308,99 @@ function bindTabContentEvents() {
       showToast('Kembali ke Default Explorer Outfit');
     });
   }
+
+  // Supabase Cloud Preset Sync controls
+  const saveCloudBtn = document.getElementById('btn-save-cloud-preset');
+  if (saveCloudBtn) {
+    saveCloudBtn.addEventListener('click', async () => {
+      const inputEl = document.getElementById('input-cloud-preset-name');
+      const rawName = inputEl?.value?.trim();
+      const name = rawName || `Preset ${new Date().toLocaleString('id-ID')}`;
+      appState.cloudSaving = true;
+      renderActiveTab();
+
+      const { data, error } = await saveRigPreset({
+        name,
+        lod: appState.lod,
+        colors: { ...appState.customColors },
+        accessory: appState.accessory,
+        vfx: appState.vfx,
+        anim_id: appState.animId,
+        expression_id: appState.expressionId,
+      });
+
+      appState.cloudSaving = false;
+      if (error) {
+        showToast('Gagal menyimpan preset ke Supabase');
+      } else if (data) {
+        appState.cloudStatus = 'connected';
+        appState.cloudPresets = [data, ...appState.cloudPresets];
+        updateCloudStatusPill();
+        showToast(`Preset "${data.name}" tersimpan di Supabase`);
+      }
+      renderActiveTab();
+    });
+  }
+
+  const refreshCloudBtn = document.getElementById('btn-refresh-cloud-presets');
+  if (refreshCloudBtn) {
+    refreshCloudBtn.addEventListener('click', () => {
+      loadCloudPresets(true);
+    });
+  }
+
+  tabContentHost.querySelectorAll('[data-apply-cloud-preset]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const preset = appState.cloudPresets.find((p) => p.id === btn.dataset.applyCloudPreset);
+      if (!preset) return;
+      const mergedColors = { ...defaultCostume.colors, ...(preset.colors || {}) };
+      const costumePayload = {
+        id: 'cloud',
+        name: preset.name,
+        colors: mergedColors,
+        accessory: preset.accessory || 'none',
+        vfx: preset.vfx || 'none',
+      };
+      appState.costumeId = 'cloud';
+      appState.customColors = mergedColors;
+      appState.accessory = costumePayload.accessory;
+      appState.vfx = costumePayload.vfx;
+      viewer.setCostume(costumePayload);
+      authenticStage.setCostume(costumePayload);
+
+      if (preset.lod) {
+        appState.lod = preset.lod;
+        viewer.setLod(preset.lod);
+      }
+      if (preset.anim_id) {
+        appState.animId = preset.anim_id;
+        viewer.setAnimation(preset.anim_id);
+        authenticStage.setAnimation(preset.anim_id);
+      }
+      if (preset.expression_id) {
+        appState.expressionId = preset.expression_id;
+        viewer.setExpression(preset.expression_id);
+        authenticStage.setExpression(preset.expression_id);
+      }
+      renderActiveTab();
+      showToast(`Preset cloud "${preset.name}" diterapkan`);
+    });
+  });
+
+  tabContentHost.querySelectorAll('[data-delete-cloud-preset]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.deleteCloudPreset;
+      const { error } = await deleteRigPreset(id);
+      if (error) {
+        showToast('Gagal menghapus preset dari Supabase');
+        return;
+      }
+      appState.cloudPresets = appState.cloudPresets.filter((p) => p.id !== id);
+      updateCloudStatusPill();
+      renderActiveTab();
+      showToast('Preset cloud dihapus');
+    });
+  });
 
   // Live Biomechanics Controls (Time Scale Slow-Mo & Spring Physics Intensity)
   tabContentHost.querySelectorAll('[data-timescale]').forEach((btn) => {
@@ -464,5 +612,15 @@ document.getElementById('btn-export-glb').addEventListener('click', () => {
   );
 });
 
-// Initial tab render
+// Initial tab render & Supabase Cloud Sync
 renderActiveTab();
+loadCloudPresets(false);
+
+const sessionStartMs = Date.now();
+let sessionLogged = false;
+window.addEventListener('pagehide', () => {
+  if (sessionLogged || !isSupabaseConfigured) return;
+  sessionLogged = true;
+  const seconds = Math.max(1, Math.round((Date.now() - sessionStartMs) / 1000));
+  logShowcaseSession({ mode: appState.viewMode, ai_used: false, seconds }).catch(() => {});
+});

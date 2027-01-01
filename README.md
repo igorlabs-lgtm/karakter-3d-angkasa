@@ -30,6 +30,8 @@ Aplikasi web interaktif **Character Design Bible, 1:1 Studio Turntable, & Physic
 ## Menjalankan Secara Lokal
 
 ```bash
+cp .env.example .env.local
+# Isi VITE_SUPABASE_URL dan VITE_SUPABASE_PUBLISHABLE_KEY dari proyek Supabase (angkasa-studio)
 npm install
 npm run dev
 ```
@@ -40,6 +42,10 @@ Build produksi:
 npm run build
 npm run preview
 ```
+
+### Integrasi Supabase (`angkasa-studio`)
+- Koneksi client ada di [`src/lib/supabase.js`](src/lib/supabase.js) menggunakan `@supabase/supabase-js` dan **publishable key**.
+- Mendukung simpan/muat/hapus preset karakter secara cloud ke tabel `public.rig_presets` (melalui tab **Kustomisasi → Preset Cloud**) serta pencatatan sesi ke `public.showcase_sessions`.
 
 ---
 

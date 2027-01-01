@@ -41,6 +41,10 @@ export function renderAppShell(container) {
         </div>
       </div>
       <div class="header-actions">
+        <span id="supabase-status-pill" class="cloud-pill cloud-pill--pending" title="Status koneksi Supabase (angkasa-studio)">
+          <span class="cloud-dot"></span>
+          <span id="supabase-status-text">Supabase...</span>
+        </span>
         <input id="glb-file-input" type="file" accept=".glb,.gltf" hidden />
         <button id="btn-import-glb" class="btn-secondary" type="button" title="Import sculpted .glb/.gltf model (Blender / Hunyuan3D / Tripo3D)">
           Import .GLB
@@ -421,7 +425,82 @@ function buildCustomizeTab(state) {
         <button id="btn-reset-costume" class="btn-secondary" type="button">Reset ke Default Explorer Outfit</button>
       </div>
     </article>
+
+    <article class="panel-card">
+      <p class="section-eyebrow">Supabase Cloud Sync · angkasa-studio</p>
+      <h2 class="section-title">Preset Cloud (rig_presets)</h2>
+      <p class="body-text">
+        Simpan &amp; muat kombinasi warna, aksesori, VFX, LOD, animasi, dan ekspresi Angkasa langsung ke database Supabase.
+      </p>
+
+      <div class="cloud-save-row">
+        <input
+          id="input-cloud-preset-name"
+          class="cloud-input"
+          type="text"
+          maxlength="80"
+          placeholder="Nama preset (mis. Sky Explorer Emas)..."
+        />
+        <button id="btn-save-cloud-preset" class="btn-primary" type="button" ${state.cloudSaving ? 'disabled' : ''}>
+          ${state.cloudSaving ? 'Menyimpan...' : 'Simpan ke Cloud'}
+        </button>
+        <button id="btn-refresh-cloud-presets" class="btn-secondary" type="button">Muat Ulang</button>
+      </div>
+
+      <div class="cloud-preset-list">
+        ${buildCloudPresetListHtml(state)}
+      </div>
+    </article>
   `;
+}
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function buildCloudPresetListHtml(state) {
+  if (state.cloudStatus === 'unconfigured') {
+    return `<p class="body-text">Tambahkan <code>VITE_SUPABASE_URL</code> dan <code>VITE_SUPABASE_PUBLISHABLE_KEY</code> di <code>.env.local</code> untuk mengaktifkan sinkronisasi cloud.</p>`;
+  }
+  if (state.cloudStatus === 'connecting') {
+    return `<p class="body-text">Menghubungkan ke Supabase...</p>`;
+  }
+  if (state.cloudStatus === 'offline') {
+    return `<p class="body-text">Tidak dapat terhubung ke Supabase. Klik <strong>Muat Ulang</strong> untuk mencoba lagi.</p>`;
+  }
+  if (!state.cloudPresets || state.cloudPresets.length === 0) {
+    return `<p class="body-text">Belum ada preset tersimpan di cloud. Klik <strong>Simpan ke Cloud</strong> untuk menyimpan konfigurasi saat ini.</p>`;
+  }
+
+  return state.cloudPresets
+    .map((p) => {
+      const c = p.colors || {};
+      const hoodie = escapeHtml(c.hoodie || '#84AE2B');
+      const hat = escapeHtml(c.hat || '#6E7B32');
+      const shorts = escapeHtml(c.shorts || '#BD9660');
+      const meta = [p.lod || 'LOD0', p.anim_id || 'idle', p.expression_id || 'happy'].map(escapeHtml).join(' · ');
+      return `
+        <div class="cloud-preset-item">
+          <div class="cloud-preset-meta">
+            <div class="costume-swatches" style="margin-bottom:2px;">
+              <span style="background:${hoodie};"></span>
+              <span style="background:${hat};"></span>
+              <span style="background:${shorts};"></span>
+            </div>
+            <strong>${escapeHtml(p.name)}</strong>
+            <small>${meta}</small>
+          </div>
+          <div class="cloud-preset-actions">
+            <button class="mini-btn" type="button" data-apply-cloud-preset="${escapeHtml(p.id)}">Terapkan</button>
+            <button class="mini-btn" type="button" data-delete-cloud-preset="${escapeHtml(p.id)}" title="Hapus preset">Hapus</button>
+          </div>
+        </div>`;
+    })
+    .join('');
 }
 
 function buildAnimateTab(state) {
