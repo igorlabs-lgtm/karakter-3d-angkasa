@@ -1,362 +1,606 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 /**
- * 3D Anime Cel-Shaded Character Rig for INGGI (Ref: Gemini_Generated_Image_c940063375cab341.jpeg)
- * - True 3-step Anime Toon Shading + Crisp Dark Ink Inverted-Hull Outlines
- * - Exact Color Palette: Sky Blue (#5CB8E4), Leaf Green (#63B85B), Orange (#F6922B),
- *   Red Backpack & Heart (#DF423B), Navy Scarf & Shorts (#254572), Cream White Bib (#FFF7EC)
- * - Procedural high-res CanvasTextures for Anime Glossy Blue Eyes, Heart Emblem, Rosy Blush
- * - Real-time Audio FFT Lip-Sync + Playful Energetic Childlike Gestures (Welcome, Pointing, Jumping, Thinking, Thumbs Up)
+ * RTX Ultra Pixar-Style 3D PBR Character Rig for INGGI (Ref: Gemini_Generated_Image_c940063375cab341.jpeg)
+ * - Studio HDR PMREM RoomEnvironment + ACESFilmic Tone Mapping + 2048px PCFSoft Shadows
+ * - Velvet/Plush Feather Sheen (MeshPhysicalMaterial) + Procedural Feather & Fabric Bump Maps
+ * - 512x512 Glossy Clearcoat Eyes, Sculpted Curved Feather Crest, Brass Overall Buttons, Stitched Backpack
+ * - Real-time Audio FFT Lip-Sync + Expressive Childlike Gestures + 4-Way Walking + 360° Spin + Hologram FX
  */
 export function createInggiProjectorStage(container) {
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(34, 16 / 9, 0.1, 60);
-  camera.position.set(0, 1.18, 3.45);
-  camera.lookAt(0, 1.02, 0);
+  const camera = new THREE.PerspectiveCamera(33, 16 / 9, 0.1, 60);
+  camera.position.set(0, 1.14, 3.92);
+  camera.lookAt(0, 1.04, 0);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
+  renderer.toneMappingExposure = 0.94;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
-  // Bright, clean anime studio lighting
-  scene.add(new THREE.AmbientLight(0xffffff, 0.78));
-  const keyLight = new THREE.DirectionalLight(0xfff9f0, 1.55);
-  keyLight.position.set(2.5, 4.0, 3.5);
+  // Real HDR Studio Reflection Environment (balanced for rich Pixar color saturation)
+  const pmrem = new THREE.PMREMGenerator(renderer);
+  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  scene.environmentIntensity = 0.38;
+  pmrem.dispose();
+
+  // Cinematic 3-Point Pixar Studio Lighting + Soft Shadows
+  scene.add(new THREE.HemisphereLight(0xdff2ff, 0x1e2c42, 0.38));
+
+  const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.38);
+  keyLight.position.set(2.4, 4.4, 3.6);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.camera.near = 0.5;
+  keyLight.shadow.camera.far = 14;
+  keyLight.shadow.camera.left = -2.2;
+  keyLight.shadow.camera.right = 2.2;
+  keyLight.shadow.camera.top = 2.8;
+  keyLight.shadow.camera.bottom = -0.6;
+  keyLight.shadow.bias = -0.0005;
+  keyLight.shadow.radius = 4;
   scene.add(keyLight);
-  const rimLight = new THREE.DirectionalLight(0x7dd3fc, 1.15);
-  rimLight.position.set(-2.2, 2.6, -3.0);
+
+  const fillLight = new THREE.DirectionalLight(0x9bd8ff, 0.42);
+  fillLight.position.set(-2.8, 2.2, 2.2);
+  scene.add(fillLight);
+
+  const rimLight = new THREE.DirectionalLight(0x5cc8ff, 1.15);
+  rimLight.position.set(-1.8, 2.8, -3.4);
   scene.add(rimLight);
+
+  const warmBackRim = new THREE.DirectionalLight(0xffa458, 0.42);
+  warmBackRim.position.set(2.2, 1.8, -3.0);
+  scene.add(warmBackRim);
 
   const stagePivot = new THREE.Group();
   scene.add(stagePivot);
 
-  // Soft Glowing Pedestal Ring
+  // Soft Ground Shadow Catcher + Glowing Holographic Pedestal Ring
+  const shadowFloor = new THREE.Mesh(
+    new THREE.CircleGeometry(1.15, 48),
+    new THREE.ShadowMaterial({ opacity: 0.34 })
+  );
+  shadowFloor.rotation.x = -Math.PI / 2;
+  shadowFloor.position.y = 0.005;
+  shadowFloor.receiveShadow = true;
+  stagePivot.add(shadowFloor);
+
   const ringMat = new THREE.MeshStandardMaterial({
     color: 0x5cb8e4,
-    emissive: 0x5cb8e4,
-    emissiveIntensity: 1.4,
-    roughness: 0.2,
+    emissive: 0x38bdf8,
+    emissiveIntensity: 1.55,
+    roughness: 0.16,
+    metalness: 0.35,
     transparent: true,
-    opacity: 0.85,
+    opacity: 0.88,
   });
-  const pedestalRing = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.018, 16, 64), ringMat);
+  const pedestalRing = new THREE.Mesh(new THREE.TorusGeometry(0.64, 0.016, 20, 80), ringMat);
   pedestalRing.rotation.x = Math.PI / 2;
   pedestalRing.position.y = 0.02;
   stagePivot.add(pedestalRing);
 
-  // --- 3-STEP ANIME TOON GRADIENT MAP ---
-  const gradData = new Uint8Array([145, 145, 145, 255, 215, 215, 215, 255, 255, 255, 255, 255]);
-  const toonGrad = new THREE.DataTexture(gradData, 3, 1, THREE.RGBAFormat);
-  toonGrad.minFilter = THREE.NearestFilter;
-  toonGrad.magFilter = THREE.NearestFilter;
-  toonGrad.needsUpdate = true;
+  // --- PROCEDURAL HIGH-RES PBR MICRO-TEXTURES (FEATHER PLUMAGE & WOVEN FABRIC) ---
+  function createFeatherBumpTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, 256, 256);
+    for (let y = 0; y < 256; y += 14) {
+      const offset = ((y / 14) % 2) * 12;
+      for (let x = -16; x < 272; x += 24) {
+        const gr = g.createRadialGradient(x + offset + 12, y + 6, 2, x + offset + 12, y + 10, 14);
+        gr.addColorStop(0, '#c8c8c8');
+        gr.addColorStop(0.7, '#8a8a8a');
+        gr.addColorStop(1, '#585858');
+        g.fillStyle = gr;
+        g.beginPath();
+        g.ellipse(x + offset + 12, y + 8, 11, 8, 0, 0, Math.PI * 2);
+        g.fill();
+      }
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(4, 4);
+    return tex;
+  }
 
-  const makeToon = (hex, extra = {}) =>
-    new THREE.MeshToonMaterial({ color: hex, gradientMap: toonGrad, ...extra });
+  function createFabricBumpTexture() {
+    const c = document.createElement('canvas');
+    c.width = 128; c.height = 128;
+    const g = c.getContext('2d');
+    g.fillStyle = '#808080';
+    g.fillRect(0, 0, 128, 128);
+    for (let y = 0; y < 128; y += 4) {
+      g.fillStyle = y % 8 === 0 ? '#9c9c9c' : '#6c6c6c';
+      g.fillRect(0, y, 128, 2);
+    }
+    for (let x = 0; x < 128; x += 4) {
+      g.fillStyle = x % 8 === 0 ? 'rgba(180,180,180,0.45)' : 'rgba(90,90,90,0.45)';
+      g.fillRect(x, 0, 2, 128);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(5, 5);
+    return tex;
+  }
 
-  const outlineMat = new THREE.MeshBasicMaterial({ color: 0x1b2230, side: THREE.BackSide });
+  const featherBump = createFeatherBumpTexture();
+  const fabricBump = createFabricBumpTexture();
 
-  // Exact Inggi Color Palette from Reference Sheet
-  const mBlue = makeToon(0x5cb8e4);
-  const mGreen = makeToon(0x63b85b);
-  const mGreenDark = makeToon(0x4a9b44);
-  const mOrange = makeToon(0xf6922b);
-  const mOrangeDark = makeToon(0xd97316);
-  const mRed = makeToon(0xdf423b);
-  const mRedDark = makeToon(0xb82e28);
-  const mNavy = makeToon(0x254572);
-  const mCream = makeToon(0xfff7ec);
-  const mMouthIn = new THREE.MeshBasicMaterial({ color: 0x6b1b1b });
-  const mTongue = makeToon(0xf47280);
-  const mSilver = makeToon(0xdbe4ee);
+  // --- PIXAR / RTX ULTRA PBR MATERIALS (Exact Inggi Color Palette) ---
+  const mBlue = new THREE.MeshPhysicalMaterial({
+    color: 0x56b9e8,
+    roughness: 0.62,
+    metalness: 0.0,
+    sheen: 0.78,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color(0xbcecff),
+    bumpMap: featherBump,
+    bumpScale: 0.008,
+  });
+  const mGreen = new THREE.MeshPhysicalMaterial({
+    color: 0x5fc058,
+    roughness: 0.58,
+    metalness: 0.0,
+    sheen: 0.75,
+    sheenRoughness: 0.52,
+    sheenColor: new THREE.Color(0xb8f5a8),
+    bumpMap: featherBump,
+    bumpScale: 0.010,
+  });
+  const mGreenDark = new THREE.MeshPhysicalMaterial({
+    color: 0x439c3e,
+    roughness: 0.60,
+    metalness: 0.0,
+    sheen: 0.65,
+    sheenRoughness: 0.58,
+    sheenColor: new THREE.Color(0x9be28e),
+    bumpMap: featherBump,
+    bumpScale: 0.010,
+  });
+  const mOrangeFabric = new THREE.MeshPhysicalMaterial({
+    color: 0xf6922b,
+    roughness: 0.74,
+    metalness: 0.0,
+    sheen: 0.35,
+    sheenRoughness: 0.75,
+    sheenColor: new THREE.Color(0xffcfa0),
+    bumpMap: fabricBump,
+    bumpScale: 0.009,
+  });
+  const mOrangePocket = new THREE.MeshPhysicalMaterial({
+    color: 0xe27d1c,
+    roughness: 0.78,
+    metalness: 0.0,
+    bumpMap: fabricBump,
+    bumpScale: 0.011,
+  });
+  const mBeak = new THREE.MeshPhysicalMaterial({
+    color: 0xf89b2d,
+    roughness: 0.28,
+    metalness: 0.02,
+    clearcoat: 0.45,
+    clearcoatRoughness: 0.24,
+  });
+  const mBeakLower = new THREE.MeshPhysicalMaterial({
+    color: 0xde7a18,
+    roughness: 0.32,
+    metalness: 0.02,
+    clearcoat: 0.35,
+    clearcoatRoughness: 0.28,
+  });
+  const mRed = new THREE.MeshPhysicalMaterial({
+    color: 0xdf423b,
+    roughness: 0.65,
+    metalness: 0.0,
+    sheen: 0.32,
+    sheenRoughness: 0.7,
+    sheenColor: new THREE.Color(0xff9b96),
+    bumpMap: fabricBump,
+    bumpScale: 0.010,
+  });
+  const mRedDark = new THREE.MeshPhysicalMaterial({
+    color: 0xb92f29,
+    roughness: 0.72,
+    metalness: 0.0,
+    bumpMap: fabricBump,
+    bumpScale: 0.010,
+  });
+  const mNavy = new THREE.MeshPhysicalMaterial({
+    color: 0x254572,
+    roughness: 0.76,
+    metalness: 0.0,
+    sheen: 0.40,
+    sheenRoughness: 0.72,
+    sheenColor: new THREE.Color(0x648cc4),
+    bumpMap: fabricBump,
+    bumpScale: 0.012,
+  });
+  const mCream = new THREE.MeshPhysicalMaterial({
+    color: 0xfff8ef,
+    roughness: 0.72,
+    metalness: 0.0,
+    sheen: 0.35,
+    sheenRoughness: 0.65,
+    bumpMap: fabricBump,
+    bumpScale: 0.006,
+  });
+  const mBrass = new THREE.MeshStandardMaterial({
+    color: 0xffd166,
+    roughness: 0.22,
+    metalness: 0.85,
+  });
+  const mSilver = new THREE.MeshStandardMaterial({
+    color: 0xe2e8f0,
+    roughness: 0.20,
+    metalness: 0.88,
+  });
+  const mMouthIn = new THREE.MeshStandardMaterial({ color: 0x5c141c, roughness: 0.85 });
+  const mTongue = new THREE.MeshPhysicalMaterial({
+    color: 0xf46c7e,
+    roughness: 0.28,
+    clearcoat: 0.55,
+    clearcoatRoughness: 0.18,
+  });
+  const mLash = new THREE.MeshStandardMaterial({ color: 0x121926, roughness: 0.45 });
+  const mClaw = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.38 });
 
-  // Procedural Anime Eye Texture (matching Eye Detail in reference sheet!)
+  // 512x512 Ultra-Detailed Pixar/Anime Glossy Eye Texture
   function createAnimeEyeTexture() {
     const c = document.createElement('canvas');
-    c.width = 256; c.height = 256;
+    c.width = 512; c.height = 512;
     const g = c.getContext('2d');
-    g.fillStyle = '#FFFFFF';
-    g.fillRect(0, 0, 256, 256);
 
-    // Outer dark navy iris ring
-    g.fillStyle = '#182438';
-    g.beginPath(); g.ellipse(128, 134, 82, 92, 0, 0, Math.PI * 2); g.fill();
+    // Soft shaded sclera (subtle cool shadow at top)
+    const scGrad = g.createLinearGradient(0, 60, 0, 440);
+    scGrad.addColorStop(0, '#DCE7F3');
+    scGrad.addColorStop(0.28, '#FFFFFF');
+    scGrad.addColorStop(1, '#F6FAFF');
+    g.fillStyle = scGrad;
+    g.fillRect(0, 0, 512, 512);
 
-    // Luminous sky-blue lower iris crescent
-    const grad = g.createRadialGradient(128, 168, 12, 128, 148, 76);
-    grad.addColorStop(0, '#8EE0FF');
-    grad.addColorStop(0.55, '#3E9CD6');
-    grad.addColorStop(1, '#182438');
-    g.fillStyle = grad;
-    g.beginPath(); g.ellipse(128, 142, 66, 74, 0, 0, Math.PI * 2); g.fill();
+    // Outer dark navy iris limbal ring
+    g.fillStyle = '#142034';
+    g.beginPath(); g.ellipse(256, 268, 162, 182, 0, 0, Math.PI * 2); g.fill();
+
+    // Rich radial sky-blue iris gradient
+    const irisGrad = g.createRadialGradient(256, 336, 24, 256, 286, 152);
+    irisGrad.addColorStop(0, '#A8EEFF');
+    irisGrad.addColorStop(0.45, '#42A8E3');
+    irisGrad.addColorStop(0.82, '#1D4E89');
+    irisGrad.addColorStop(1, '#121D30');
+    g.fillStyle = irisGrad;
+    g.beginPath(); g.ellipse(256, 278, 138, 156, 0, 0, Math.PI * 2); g.fill();
+
+    // Fine iris radial shimmer fibers
+    g.save();
+    g.translate(256, 274);
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      g.strokeStyle = i % 2 === 0 ? 'rgba(180, 242, 255, 0.22)' : 'rgba(20, 45, 85, 0.25)';
+      g.lineWidth = 3;
+      g.beginPath();
+      g.moveTo(Math.cos(a) * 62, Math.sin(a) * 70);
+      g.lineTo(Math.cos(a) * 130, Math.sin(a) * 145);
+      g.stroke();
+    }
+    g.restore();
+
+    // Luminous lower iris crescent glow
+    const glowGrad = g.createRadialGradient(256, 366, 8, 256, 366, 88);
+    glowGrad.addColorStop(0, 'rgba(198, 248, 255, 0.92)');
+    glowGrad.addColorStop(0.6, 'rgba(92, 200, 245, 0.35)');
+    glowGrad.addColorStop(1, 'rgba(92, 200, 245, 0)');
+    g.fillStyle = glowGrad;
+    g.beginPath(); g.ellipse(256, 355, 92, 56, 0, 0, Math.PI * 2); g.fill();
 
     // Deep glossy pupil
-    g.fillStyle = '#0D1320';
-    g.beginPath(); g.ellipse(128, 130, 38, 46, 0, 0, Math.PI * 2); g.fill();
+    g.fillStyle = '#0A101B';
+    g.beginPath(); g.ellipse(256, 258, 74, 88, 0, 0, Math.PI * 2); g.fill();
 
-    // Dual anime catchlights
+    // Crisp multi-point Pixar studio catchlights
     g.fillStyle = '#FFFFFF';
-    g.beginPath(); g.ellipse(158, 92, 22, 20, -0.3, 0, Math.PI * 2); g.fill();
-    g.beginPath(); g.arc(98, 166, 10, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.ellipse(318, 186, 44, 38, -0.35, 0, Math.PI * 2); g.fill();
+    g.beginPath(); g.arc(194, 336, 18, 0, Math.PI * 2); g.fill();
+    g.fillStyle = 'rgba(255, 255, 255, 0.65)';
+    g.beginPath(); g.arc(346, 248, 10, 0, Math.PI * 2); g.fill();
 
-    // Thick cute upper eyelash arch
-    g.strokeStyle = '#141B29';
-    g.lineWidth = 18;
+    // Thick expressive upper eyelash arch with cute winged tips
+    g.strokeStyle = '#111827';
+    g.lineWidth = 30;
     g.lineCap = 'round';
-    g.beginPath(); g.arc(128, 138, 92, Math.PI * 1.12, Math.PI * 1.88); g.stroke();
+    g.beginPath(); g.arc(256, 276, 180, Math.PI * 1.10, Math.PI * 1.90); g.stroke();
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 8;
     return tex;
   }
 
-  // Procedural Heart Chest Emblem Texture
-  function createHeartTexture() {
-    const c = document.createElement('canvas');
-    c.width = 256; c.height = 256;
-    const g = c.getContext('2d');
-    g.clearRect(0, 0, 256, 256);
-    g.fillStyle = '#DF423B';
-    g.strokeStyle = '#1B2230';
-    g.lineWidth = 12;
-    g.beginPath();
-    g.moveTo(128, 212);
-    g.bezierCurveTo(32, 148, 24, 62, 82, 50);
-    g.bezierCurveTo(110, 44, 128, 72, 128, 86);
-    g.bezierCurveTo(128, 72, 146, 44, 174, 50);
-    g.bezierCurveTo(232, 62, 224, 148, 128, 212);
-    g.closePath();
-    g.fill();
-    g.stroke();
-    const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
-    return tex;
-  }
-
-  // Procedural Rosy Blush Texture
+  // Soft Gradient Rosy Cheek Blush Texture
   function createBlushTexture() {
     const c = document.createElement('canvas');
-    c.width = 128; c.height = 64;
+    c.width = 256; c.height = 128;
     const g = c.getContext('2d');
-    const gr = g.createRadialGradient(64, 32, 6, 64, 32, 52);
-    gr.addColorStop(0, 'rgba(255, 118, 148, 0.78)');
-    gr.addColorStop(1, 'rgba(255, 118, 148, 0)');
+    const gr = g.createRadialGradient(128, 64, 10, 128, 64, 104);
+    gr.addColorStop(0, 'rgba(255, 118, 152, 0.72)');
+    gr.addColorStop(0.55, 'rgba(255, 134, 165, 0.34)');
+    gr.addColorStop(1, 'rgba(255, 134, 165, 0)');
     g.fillStyle = gr;
-    g.fillRect(0, 0, 128, 64);
-    g.strokeStyle = 'rgba(235, 72, 110, 0.65)';
-    g.lineWidth = 4;
+    g.fillRect(0, 0, 256, 128);
+    g.strokeStyle = 'rgba(235, 76, 118, 0.52)';
+    g.lineWidth = 6;
     g.lineCap = 'round';
-    for (const x of [42, 64, 86]) {
-      g.beginPath(); g.moveTo(x - 6, 42); g.lineTo(x + 6, 22); g.stroke();
+    for (const x of [88, 128, 168]) {
+      g.beginPath(); g.moveTo(x - 10, 82); g.lineTo(x + 10, 46); g.stroke();
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
 
-  const mEye = new THREE.MeshBasicMaterial({ map: createAnimeEyeTexture() });
-  const mHeart = new THREE.MeshBasicMaterial({ map: createHeartTexture(), transparent: true });
+  const mEye = new THREE.MeshPhysicalMaterial({
+    map: createAnimeEyeTexture(),
+    roughness: 0.06,
+    metalness: 0.0,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.04,
+  });
   const mBlush = new THREE.MeshBasicMaterial({ map: createBlushTexture(), transparent: true, depthWrite: false });
 
-  // Helper: adds a mesh + optional crisp anime cel outline
-  const addM = (parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scl = [1, 1, 1], outline = 0.032) => {
+  // Helper: adds a PBR mesh with shadow casting & receiving (no crude inverted-hull black blobs!)
+  const addM = (parent, geo, mat, pos = [0, 0, 0], rot = [0, 0, 0], scl = [1, 1, 1], castShadow = true) => {
     const mesh = new THREE.Mesh(geo, mat);
     mesh.position.set(...pos);
     mesh.rotation.set(...rot);
     mesh.scale.set(...scl);
+    mesh.castShadow = Boolean(castShadow);
+    mesh.receiveShadow = true;
     parent.add(mesh);
-    if (outline > 0) {
-      const out = new THREE.Mesh(geo, outlineMat);
-      out.scale.setScalar(1 + outline);
-      mesh.add(out);
-    }
     return mesh;
   };
 
-  // --- BUILD 3D ANIME INGGI ---
+  // --- BUILD RTX ULTRA 3D INGGI ---
   const inggiGroup = new THREE.Group();
   stagePivot.add(inggiGroup);
 
   const bodyRoot = new THREE.Group();
   inggiGroup.add(bodyRoot);
 
-  // --- FEET & LEGS (Navy shorts cuffs + Orange bird feet with 3 toes!) ---
+  // --- FEET & LEGS (Navy shorts cuffs + Sculpted Orange Bird Feet with 3 Toes & Cute Claws) ---
   const legs = [];
-  for (const sx of [-0.18, 0.18]) {
+  for (const sx of [-0.175, 0.175]) {
     const leg = new THREE.Group();
     leg.position.set(sx, 0.44, 0);
     bodyRoot.add(leg);
-    // Navy inner shorts cuff
-    addM(leg, new THREE.CylinderGeometry(0.11, 0.105, 0.14, 18), mNavy, [0, -0.06, 0], [0, 0, 0], [1, 1, 1], 0.04);
-    // Orange ankle
-    addM(leg, new THREE.CylinderGeometry(0.062, 0.056, 0.24, 16), mOrange, [0, -0.24, 0], [0, 0, 0], [1, 1, 1], 0.04);
-    // 3 sculpted orange toes
+    // Navy inner shorts cuff with rounded hem
+    addM(leg, new THREE.CylinderGeometry(0.112, 0.106, 0.14, 24), mNavy, [0, -0.06, 0]);
+    addM(leg, new THREE.TorusGeometry(0.106, 0.014, 12, 24), mNavy, [0, -0.125, 0], [Math.PI / 2, 0, 0]);
+    // Sculpted orange ankle & shin
+    addM(leg, new THREE.CapsuleGeometry(0.056, 0.18, 10, 20), mBeak, [0, -0.24, 0]);
+    // Rounded foot pad
+    addM(leg, new THREE.SphereGeometry(0.072, 20, 16), mBeak, [0, -0.375, 0.02], [0, 0, 0], [1.1, 0.65, 1.15]);
+    // 3 sculpted orange toes + subtle claws (matching Foot Detail in reference!)
     for (const deg of [-28, 0, 28]) {
       const r = (deg * Math.PI) / 180;
-      addM(leg, new THREE.CapsuleGeometry(0.042, 0.14, 6, 12), mOrange, [Math.sin(r) * 0.085, -0.39, Math.cos(r) * 0.105], [Math.PI / 2, r, 0], [1, 1, 0.78], 0.05);
+      const toeLen = deg === 0 ? 0.145 : 0.125;
+      addM(leg, new THREE.CapsuleGeometry(0.038, toeLen, 10, 16), mBeak, [Math.sin(r) * 0.085, -0.39, Math.cos(r) * 0.105], [Math.PI / 2, r, 0], [1, 1, 0.75]);
+      addM(leg, new THREE.ConeGeometry(0.022, 0.045, 12), mClaw, [Math.sin(r) * 0.145, -0.398, Math.cos(r) * 0.205], [Math.PI / 2 + 0.18, r, 0]);
     }
     legs.push(leg);
   }
 
-  // --- TORSO (Orange Overalls + Cream White Chest Bib + Red Heart Emblem + Navy Scarf + Red Backpack!) ---
+  // --- TORSO (Orange Overalls + Cream Bib + 3D Raised Red Heart + Navy Scarf + Red Backpack) ---
   const torso = new THREE.Group();
   torso.position.set(0, 0.56, 0);
   bodyRoot.add(torso);
 
   // Cute rounded orange overalls lower body
-  addM(torso, new THREE.SphereGeometry(0.41, 28, 22), mOrange, [0, 0.18, 0], [0, 0, 0], [1.02, 0.96, 0.92], 0.028);
-  // Overall shorts legs
-  addM(torso, new THREE.CylinderGeometry(0.155, 0.17, 0.22, 18), mOrange, [-0.18, -0.10, 0], [0, 0, 0], [1, 1, 0.95], 0.035);
-  addM(torso, new THREE.CylinderGeometry(0.155, 0.17, 0.22, 18), mOrange, [0.18, -0.10, 0], [0, 0, 0], [1, 1, 0.95], 0.035);
-  // Overall front pocket + brass buttons
-  addM(torso, new THREE.BoxGeometry(0.32, 0.20, 0.05), mOrangeDark, [0, 0.12, 0.36], [0.06, 0, 0], [1, 1, 1], 0.035);
+  addM(torso, new THREE.SphereGeometry(0.405, 36, 28), mOrangeFabric, [0, 0.175, 0], [0, 0, 0], [1.02, 0.96, 0.92]);
+  // Overall shorts legs with stitched cuff rings
+  for (const sx of [-0.175, 0.175]) {
+    addM(torso, new THREE.CylinderGeometry(0.155, 0.168, 0.22, 24), mOrangeFabric, [sx, -0.10, 0], [0, 0, 0], [1, 1, 0.96]);
+    addM(torso, new THREE.TorusGeometry(0.164, 0.015, 12, 24), mOrangePocket, [sx, -0.20, 0], [Math.PI / 2, 0, 0]);
+  }
+  // Rounded sculpted front overall pocket
+  const pocketShape = new THREE.Shape();
+  pocketShape.moveTo(-0.14, 0.09);
+  pocketShape.lineTo(0.14, 0.09);
+  pocketShape.lineTo(0.14, -0.04);
+  pocketShape.quadraticCurveTo(0.14, -0.10, 0.07, -0.10);
+  pocketShape.lineTo(-0.07, -0.10);
+  pocketShape.quadraticCurveTo(-0.14, -0.10, -0.14, -0.04);
+  pocketShape.closePath();
+  const pocketGeo = new THREE.ExtrudeGeometry(pocketShape, { depth: 0.032, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.012, bevelSegments: 4 });
+  addM(torso, pocketGeo, mOrangePocket, [0, 0.13, 0.345], [0.06, 0, 0]);
 
   // Cream-White Chest Shirt / Bib
-  addM(torso, new THREE.SphereGeometry(0.33, 24, 20), mCream, [0, 0.44, 0.06], [0, 0, 0], [0.95, 0.88, 0.88], 0.026);
-  // Red Heart Emblem right on the center of the chest!
-  addM(torso, new THREE.PlaneGeometry(0.24, 0.24), mHeart, [0, 0.40, 0.358], [0, 0, 0], [1, 1, 1], 0);
+  addM(torso, new THREE.SphereGeometry(0.328, 32, 24), mCream, [0, 0.44, 0.06], [0, 0, 0], [0.95, 0.88, 0.88]);
 
-  // Orange Overall Shoulder Straps
-  addM(torso, new THREE.BoxGeometry(0.075, 0.42, 0.05), mOrange, [-0.21, 0.45, 0.24], [-0.18, 0, -0.10], [1, 1, 1], 0.04);
-  addM(torso, new THREE.BoxGeometry(0.075, 0.42, 0.05), mOrange, [0.21, 0.45, 0.24], [-0.18, 0, 0.10], [1, 1, 1], 0.04);
+  // 3D Sculpted Glossy Red Heart Emblem on Chest!
+  const heartShape = new THREE.Shape();
+  heartShape.moveTo(0, -0.095);
+  heartShape.bezierCurveTo(-0.115, -0.02, -0.125, 0.085, -0.055, 0.098);
+  heartShape.bezierCurveTo(-0.02, 0.104, 0, 0.07, 0, 0.054);
+  heartShape.bezierCurveTo(0, 0.07, 0.02, 0.104, 0.055, 0.098);
+  heartShape.bezierCurveTo(0.125, 0.085, 0.115, -0.02, 0, -0.095);
+  const heartGeo = new THREE.ExtrudeGeometry(heartShape, { depth: 0.016, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 4 });
+  const mHeart3D = new THREE.MeshPhysicalMaterial({ color: 0xdf423b, roughness: 0.25, clearcoat: 0.65, clearcoatRoughness: 0.15 });
+  addM(torso, heartGeo, mHeart3D, [0, 0.395, 0.345], [-0.08, 0, 0]);
 
-  // Navy Blue Explorer Scarf around Neck + Triangular Front Kerchief
-  addM(torso, new THREE.TorusGeometry(0.28, 0.082, 14, 32), mNavy, [0, 0.68, 0.0], [Math.PI / 2 + 0.12, 0, 0], [1.05, 1.0, 0.92], 0.032);
-  addM(torso, new THREE.ConeGeometry(0.20, 0.26, 4), mNavy, [0, 0.56, 0.27], [Math.PI - 0.22, Math.PI / 4, 0], [1.05, 1.0, 0.42], 0.035);
+  // Sculpted Orange Overall Shoulder Straps + Shiny Brass Buttons
+  for (const side of [-1, 1]) {
+    addM(torso, new THREE.CapsuleGeometry(0.038, 0.34, 8, 16), mOrangeFabric, [side * 0.205, 0.45, 0.235], [-0.18, 0, side * 0.10], [1.0, 1.0, 0.45]);
+    addM(torso, new THREE.CylinderGeometry(0.028, 0.028, 0.016, 20), mBrass, [side * 0.185, 0.305, 0.328], [Math.PI / 2 - 0.15, 0, 0]);
+  }
 
-  // --- RED EXPLORER BACKPACK ON BACK (matching Back & Side reference views!) ---
+  // Navy Blue Explorer Scarf around Neck + Draped Front Kerchief
+  addM(torso, new THREE.TorusGeometry(0.275, 0.078, 20, 40), mNavy, [0, 0.675, 0.0], [Math.PI / 2 + 0.12, 0, 0], [1.05, 1.0, 0.92]);
+  const kerchiefShape = new THREE.Shape();
+  kerchiefShape.moveTo(-0.18, 0.10);
+  kerchiefShape.quadraticCurveTo(0, 0.14, 0.18, 0.10);
+  kerchiefShape.quadraticCurveTo(0.08, -0.04, 0, -0.15);
+  kerchiefShape.quadraticCurveTo(-0.08, -0.04, -0.18, 0.10);
+  const kerchiefGeo = new THREE.ExtrudeGeometry(kerchiefShape, { depth: 0.028, bevelEnabled: true, bevelThickness: 0.016, bevelSize: 0.014, bevelSegments: 4 });
+  addM(torso, kerchiefGeo, mNavy, [0, 0.59, 0.265], [-0.20, 0, 0]);
+
+  // --- SCULPTED RED EXPLORER BACKPACK ---
   const backpack = new THREE.Group();
-  backpack.position.set(0, 0.36, -0.36);
+  backpack.position.set(0, 0.36, -0.35);
   torso.add(backpack);
-  // Main rounded red pack
-  addM(backpack, new THREE.SphereGeometry(0.30, 22, 18), mRed, [0, 0.02, -0.06], [0, 0, 0], [0.98, 1.15, 0.68], 0.032);
-  // Front zippered pouch on backpack
-  addM(backpack, new THREE.BoxGeometry(0.38, 0.24, 0.12), mRedDark, [0, -0.08, -0.22], [0, 0, 0], [1, 1, 1], 0.035);
-  addM(backpack, new THREE.BoxGeometry(0.32, 0.024, 0.03), mSilver, [0, 0.0, -0.28], [0, 0, 0], [1, 1, 1], 0);
+  addM(backpack, new THREE.SphereGeometry(0.295, 32, 24), mRed, [0, 0.02, -0.06], [0, 0, 0], [0.98, 1.14, 0.68]);
+  // Rounded zippered front pouch
+  const bpPouchShape = new THREE.Shape();
+  bpPouchShape.moveTo(-0.16, 0.10);
+  bpPouchShape.quadraticCurveTo(0, 0.13, 0.16, 0.10);
+  bpPouchShape.lineTo(0.16, -0.08);
+  bpPouchShape.quadraticCurveTo(0.16, -0.12, 0.11, -0.12);
+  bpPouchShape.lineTo(-0.11, -0.12);
+  bpPouchShape.quadraticCurveTo(-0.16, -0.12, -0.16, -0.08);
+  bpPouchShape.closePath();
+  const bpPouchGeo = new THREE.ExtrudeGeometry(bpPouchShape, { depth: 0.08, bevelEnabled: true, bevelThickness: 0.02, bevelSize: 0.018, bevelSegments: 4 });
+  addM(backpack, bpPouchGeo, mRedDark, [0, -0.07, -0.25]);
+  // Metallic zipper strip & pull tab
+  addM(backpack, new THREE.CapsuleGeometry(0.009, 0.26, 6, 12), mSilver, [0, 0.01, -0.275], [0, 0, Math.PI / 2]);
+  addM(backpack, new THREE.CapsuleGeometry(0.012, 0.036, 6, 10), mSilver, [0.06, -0.018, -0.282], [0.1, 0, 0]);
   // Top handle loop
-  addM(backpack, new THREE.TorusGeometry(0.08, 0.022, 10, 20, Math.PI), mRed, [0, 0.35, -0.04], [0, 0, 0], [1, 1, 1], 0.05);
-  // Red backpack straps over shoulders
-  addM(torso, new THREE.TorusGeometry(0.23, 0.038, 10, 24), mRed, [-0.27, 0.42, -0.02], [0, Math.PI / 2, 0], [1.22, 1.15, 0.72], 0.04);
-  addM(torso, new THREE.TorusGeometry(0.23, 0.038, 10, 24), mRed, [0.27, 0.42, -0.02], [0, Math.PI / 2, 0], [1.22, 1.15, 0.72], 0.04);
+  addM(backpack, new THREE.TorusGeometry(0.082, 0.022, 12, 24, Math.PI), mRed, [0, 0.34, -0.04]);
+  // Padded red backpack straps over shoulders
+  addM(torso, new THREE.TorusGeometry(0.23, 0.038, 14, 32), mRed, [-0.268, 0.42, -0.02], [0, Math.PI / 2, 0], [1.22, 1.15, 0.72]);
+  addM(torso, new THREE.TorusGeometry(0.23, 0.038, 14, 32), mRed, [0.268, 0.42, -0.02], [0, Math.PI / 2, 0], [1.22, 1.15, 0.72]);
 
-  // --- LAYERED LEAF-GREEN FEATHERED ARMS / WINGS (#63B85B) ---
+  // --- LUSH LAYERED LEAF-GREEN FEATHERED ARMS / WINGS (#5FC058) ---
   const buildGreenWingArm = (side) => {
     const sh = new THREE.Group();
-    sh.position.set(side * 0.38, 0.56, 0.0);
+    sh.position.set(side * 0.375, 0.56, 0.0);
     torso.add(sh);
 
-    // Upper green plumage sleeve
-    addM(sh, new THREE.SphereGeometry(0.145, 16, 14), mGreen, [side * 0.09, -0.08, 0], [0, 0, side * -0.25], [0.85, 1.25, 0.85], 0.04);
-    for (let j = 0; j < 3; j++) {
-      addM(sh, new THREE.CapsuleGeometry(0.052, 0.14, 6, 10), j % 2 === 0 ? mGreen : mGreenDark, [side * (0.13 + j * 0.02), -0.16 - j * 0.05, -0.04 + j * 0.035], [0, 0, side * (-0.22 - j * 0.08)], [0.75, 1, 0.9], 0.045);
+    // Smooth upper shoulder plumage + layered overlapping wing coverts
+    addM(sh, new THREE.SphereGeometry(0.148, 24, 20), mGreen, [side * 0.085, -0.08, 0], [0, 0, side * -0.24], [0.88, 1.24, 0.88]);
+    for (let j = 0; j < 4; j++) {
+      addM(
+        sh,
+        new THREE.CapsuleGeometry(0.048, 0.14, 10, 14),
+        j % 2 === 0 ? mGreen : mGreenDark,
+        [side * (0.125 + j * 0.018), -0.15 - j * 0.045, -0.05 + j * 0.032],
+        [0, 0, side * (-0.20 - j * 0.07)],
+        [0.72, 1.0, 0.86]
+      );
     }
 
     const el = new THREE.Group();
-    el.position.set(side * 0.16, -0.26, 0.02);
+    el.position.set(side * 0.155, -0.255, 0.02);
     sh.add(el);
 
-    addM(el, new THREE.CapsuleGeometry(0.092, 0.18, 8, 14), mGreen, [0, -0.12, 0.02], [-0.12, 0, 0], [0.82, 1, 0.88], 0.04);
-    // Feathered hand + 4 green primary finger feathers + thumb
+    addM(el, new THREE.CapsuleGeometry(0.090, 0.18, 12, 18), mGreen, [0, -0.12, 0.02], [-0.12, 0, 0], [0.84, 1, 0.88]);
+    // Feathered hand + 4 tapered primary finger feathers + cute thumb
     const hand = new THREE.Group();
     hand.position.set(0, -0.24, 0.03);
     el.add(hand);
     for (let f = 0; f < 4; f++) {
       addM(
         hand,
-        new THREE.CapsuleGeometry(0.032, 0.13 - Math.abs(f - 1.5) * 0.015, 6, 10),
+        new THREE.CapsuleGeometry(0.031, 0.135 - Math.abs(f - 1.5) * 0.015, 10, 14),
         f >= 2 ? mGreenDark : mGreen,
-        [side * (f - 1.5) * 0.038, -0.09, 0.015],
-        [-0.1, 0, side * (f - 1.5) * -0.18],
-        [0.75, 1, 0.72],
-        0.05
+        [side * (f - 1.5) * 0.036, -0.09, 0.015],
+        [-0.10, 0, side * (f - 1.5) * -0.18],
+        [0.76, 1, 0.72]
       );
     }
-    addM(hand, new THREE.CapsuleGeometry(0.032, 0.10, 6, 10), mGreen, [-side * 0.075, -0.03, 0.035], [0, 0, side * 0.75], [0.8, 1, 0.8], 0.05);
+    addM(hand, new THREE.CapsuleGeometry(0.031, 0.10, 10, 14), mGreen, [-side * 0.074, -0.03, 0.035], [0, 0, side * 0.74], [0.82, 1, 0.82]);
 
     return { sh, el, hand };
   };
   const leftArm = buildGreenWingArm(-1);
   const rightArm = buildGreenWingArm(1);
 
-  // --- SKY-BLUE HEAD (#5CB8E4) + CREST TUFT + BIG ANIME EYES + ROSY BLUSH + ORANGE BEAK ---
+  // --- SCULPTED SKY-BLUE HEAD (#56B9E8) + CURVED FEATHER CREST + PIXAR EYES + SMILING BEAK ---
   const head = new THREE.Group();
   head.position.set(0, 0.74, 0.02);
   torso.add(head);
 
-  // Main fluffy sky-blue head
-  addM(head, new THREE.SphereGeometry(0.41, 30, 24), mBlue, [0, 0.36, 0], [0, 0, 0], [1.04, 0.98, 0.98], 0.025);
-  // Cute fluffy side cheek tufts
-  addM(head, new THREE.SphereGeometry(0.15, 16, 14), mBlue, [-0.33, 0.24, 0.10], [0, 0, 0.25], [1.05, 0.82, 0.85], 0.035);
-  addM(head, new THREE.SphereGeometry(0.15, 16, 14), mBlue, [0.33, 0.24, 0.10], [0, 0, -0.25], [1.05, 0.82, 0.85], 0.035);
-  // Iconic sky-blue head crest tufts on top!
-  addM(head, new THREE.ConeGeometry(0.095, 0.24, 12), mBlue, [-0.05, 0.77, -0.03], [-0.28, 0, 0.32], [1, 1, 0.75], 0.045);
-  addM(head, new THREE.ConeGeometry(0.080, 0.20, 12), mBlue, [0.06, 0.75, -0.06], [-0.34, 0, -0.22], [1, 1, 0.75], 0.045);
+  // Main smooth plush sky-blue head (high subdivision for silky RTX shading!)
+  addM(head, new THREE.SphereGeometry(0.41, 48, 36), mBlue, [0, 0.36, 0], [0, 0, 0], [1.04, 0.99, 0.98]);
+  // Soft fluffy cheek tufts blending naturally into sides of face
+  for (const side of [-1, 1]) {
+    addM(head, new THREE.SphereGeometry(0.155, 24, 20), mBlue, [side * 0.325, 0.245, 0.105], [0, 0, -side * 0.25], [1.05, 0.82, 0.86]);
+    addM(head, new THREE.CapsuleGeometry(0.042, 0.08, 8, 12), mBlue, [side * 0.405, 0.255, 0.06], [0, 0, -side * 0.85], [0.9, 1, 0.7]);
+  }
+  // Sculpted 3-plume curved head crest tufts (softer & more organic than cones!)
+  addM(head, new THREE.CapsuleGeometry(0.055, 0.15, 10, 16), mBlue, [-0.05, 0.76, -0.02], [-0.30, 0, 0.34], [0.92, 1.05, 0.72]);
+  addM(head, new THREE.CapsuleGeometry(0.048, 0.13, 10, 16), mBlue, [0.055, 0.745, -0.05], [-0.36, 0, -0.24], [0.90, 1.0, 0.72]);
+  addM(head, new THREE.CapsuleGeometry(0.036, 0.09, 8, 14), mBlue, [-0.11, 0.72, -0.05], [-0.25, 0, 0.62], [0.85, 1.0, 0.70]);
 
-  // Big Glossy Anime Sky-Blue Eyes + Eyelids + Cute Expressive Brows + Rosy Blush
+  // Big Glossy Pixar/Anime Eyes + Eyelids + 3D Eyelash Rim + Expressive Brows + Soft Rosy Blush
   const eyelids = [];
   const brows = [];
   const eyeMeshes = [];
   const blushes = [];
   for (const side of [-1, 1]) {
     const ep = new THREE.Group();
-    ep.position.set(side * 0.175, 0.40, 0.345);
+    ep.position.set(side * 0.172, 0.402, 0.348);
     ep.rotation.y = side * 0.22;
     head.add(ep);
 
-    // Glossy anime eye disc mapped onto sphere
-    const eyeMesh = new THREE.Mesh(new THREE.SphereGeometry(0.115, 22, 18), mEye);
+    // Glossy clearcoat eye dome
+    const eyeMesh = new THREE.Mesh(new THREE.SphereGeometry(0.116, 32, 24), mEye);
     eyeMesh.scale.set(0.95, 1.08, 0.48);
     eyeMesh.rotation.y = -Math.PI / 2;
     ep.add(eyeMesh);
     eyeMeshes.push(eyeMesh);
 
-    // Upper eyelid (sky-blue) for natural blink, wink & happy squint
-    const lid = addM(ep, new THREE.SphereGeometry(0.122, 18, 14), mBlue, [0, 0.095, 0.012], [0, 0, 0], [1.04, 0.10, 0.56], 0.02);
+    // Sculpted 3D upper eyelash rim for depth from every angle
+    addM(ep, new THREE.TorusGeometry(0.112, 0.011, 10, 28, Math.PI * 0.85), mLash, [0, 0.015, 0.028], [0.08, 0, Math.PI * 0.075], [0.96, 1.06, 0.85], false);
+
+    // Upper eyelid (sky-blue plush) for natural blink, wink & happy squint
+    const lid = addM(ep, new THREE.SphereGeometry(0.123, 24, 18), mBlue, [0, 0.095, 0.014], [0, 0, 0], [1.04, 0.10, 0.56], false);
     eyelids.push(lid);
 
-    // Cute Eyebrow
-    const brow = addM(head, new THREE.CapsuleGeometry(0.020, 0.11, 6, 10), mNavy, [side * 0.175, 0.555, 0.37], [0, side * 0.2, Math.PI / 2 + side * -0.15], [1, 1, 1], 0);
+    // Cute sculpted Eyebrow
+    const brow = addM(head, new THREE.CapsuleGeometry(0.019, 0.105, 8, 14), mNavy, [side * 0.174, 0.555, 0.372], [0, side * 0.2, Math.PI / 2 + side * -0.15], [1, 1, 1], false);
     brows.push(brow);
 
-    // Rosy Pink Blush Patch under each eye!
-    const blush = addM(head, new THREE.PlaneGeometry(0.15, 0.085), mBlush, [side * 0.245, 0.265, 0.355], [0, side * 0.42, 0], [1, 1, 1], 0);
+    // Soft Rosy Pink Blush Patch under each eye
+    const blush = addM(head, new THREE.PlaneGeometry(0.155, 0.088), mBlush, [side * 0.245, 0.268, 0.358], [0, side * 0.42, 0], [1, 1, 1], false);
     blushes.push(blush);
   }
 
-  // Sculpted Reference-Accurate Smiling Anime Beak (fits snugly when closed, opens cleanly!)
+  // Sculpted Reference-Accurate Glossy Smiling Beak (snug closed, smooth open!)
   const beakRoot = new THREE.Group();
-  beakRoot.position.set(0, 0.285, 0.375);
+  beakRoot.position.set(0, 0.286, 0.374);
   head.add(beakRoot);
 
-  // Recessed dark maroon mouth cavity (only visible when jaw opens)
-  const mouthCavity = addM(beakRoot, new THREE.SphereGeometry(0.088, 18, 14), mMouthIn, [0, -0.012, 0.015], [0, 0, 0], [1.18, 0.78, 0.75], 0);
+  // Recessed dark maroon mouth cavity
+  const mouthCavity = addM(beakRoot, new THREE.SphereGeometry(0.086, 22, 16), mMouthIn, [0, -0.012, 0.014], [0, 0, 0], [1.18, 0.78, 0.75], false);
 
-  // Smooth sculpted Upper Beak (Lathe/organic curved bill with gentle smiling corners & rounded tip)
+  // Smooth sculpted Upper Beak with glossy clearcoat
   const upperBeak = new THREE.Group();
   upperBeak.position.set(0, 0.025, 0.0);
   beakRoot.add(upperBeak);
 
-  // Wide smooth upper bridge
-  addM(upperBeak, new THREE.SphereGeometry(0.132, 24, 18, 0, Math.PI * 2, 0, Math.PI * 0.62), mOrange, [0, -0.015, 0.055], [0.22, 0, 0], [1.16, 0.86, 1.38], 0.032);
-  // Gently curved rounded beak tip
-  addM(upperBeak, new THREE.SphereGeometry(0.072, 18, 14), mOrange, [0, -0.026, 0.195], [0.48, 0, 0], [0.95, 0.76, 1.18], 0.038);
-  // Subtle dark smile seam rim under upper beak
-  addM(upperBeak, new THREE.TorusGeometry(0.105, 0.009, 8, 24, Math.PI), outlineMat, [0, -0.022, 0.072], [Math.PI / 2 + 0.12, 0, 0], [1.22, 1.35, 1], 0);
+  addM(upperBeak, new THREE.SphereGeometry(0.132, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.62), mBeak, [0, -0.015, 0.055], [0.22, 0, 0], [1.16, 0.86, 1.38]);
+  addM(upperBeak, new THREE.SphereGeometry(0.072, 24, 18), mBeak, [0, -0.026, 0.194], [0.48, 0, 0], [0.95, 0.76, 1.18]);
+  // Subtle dark smile seam rim
+  addM(upperBeak, new THREE.TorusGeometry(0.104, 0.007, 10, 28, Math.PI), mLash, [0, -0.022, 0.072], [Math.PI / 2 + 0.12, 0, 0], [1.22, 1.35, 1], false);
 
-  // Smooth sculpted U-shaped Lower Beak (hinged at back so it moves cleanly up & down!)
+  // Smooth sculpted Lower Beak + glossy coral-pink tongue
   const lowerBeak = new THREE.Group();
   lowerBeak.position.set(0, -0.016, 0.01);
   beakRoot.add(lowerBeak);
 
-  // Lower mandible shell (nested cleanly inside upper beak when closed)
-  addM(lowerBeak, new THREE.SphereGeometry(0.112, 22, 16, 0, Math.PI * 2, Math.PI * 0.44, Math.PI * 0.56), mOrangeDark, [0, 0.006, 0.055], [-0.08, 0, 0], [1.08, 0.78, 1.30], 0.034);
-  // Cute coral-pink tongue nestled inside lower mandible
-  addM(lowerBeak, new THREE.SphereGeometry(0.064, 16, 12), mTongue, [0, -0.010, 0.078], [0.1, 0, 0], [1.12, 0.42, 1.12], 0);
+  addM(lowerBeak, new THREE.SphereGeometry(0.112, 28, 20, 0, Math.PI * 2, Math.PI * 0.44, Math.PI * 0.56), mBeakLower, [0, 0.006, 0.055], [-0.08, 0, 0], [1.08, 0.78, 1.30]);
+  addM(lowerBeak, new THREE.SphereGeometry(0.064, 20, 14), mTongue, [0, -0.010, 0.078], [0.1, 0, 0], [1.12, 0.42, 1.12], false);
 
   // --- DEDICATED 3D BACKGROUND (.GLB) CONTAINER & LIGHTING ---
   const bgGlbGroup = new THREE.Group();
