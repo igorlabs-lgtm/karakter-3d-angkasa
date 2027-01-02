@@ -588,48 +588,48 @@ func _build_hud() -> void:
 	corner_toggle_btn.pressed.connect(_toggle_hud)
 	hud_layer.add_child(corner_toggle_btn)
 
-	# Inggi-Themed Right-Side Speech Bubble (White Font + Sky-Navy Block + Tail)
+	# Inggi-Themed BIG Right-Side Speech Bubble beside Inggi's body (White Font + Sky-Navy Block + Tail)
 	speech_bubble_panel = PanelContainer.new()
-	speech_bubble_panel.anchor_left = 0.58
-	speech_bubble_panel.anchor_right = 0.96
-	speech_bubble_panel.anchor_top = 0.18
-	speech_bubble_panel.anchor_bottom = 0.18
+	speech_bubble_panel.anchor_left = 0.60
+	speech_bubble_panel.anchor_right = 0.97
+	speech_bubble_panel.anchor_top = 0.28
+	speech_bubble_panel.anchor_bottom = 0.66
 	speech_bubble_panel.offset_left = 0
 	speech_bubble_panel.offset_right = 0
 	speech_bubble_panel.offset_top = 0
-	speech_bubble_panel.offset_bottom = 96
-	speech_bubble_panel.grow_vertical = Control.GROW_DIRECTION_END
+	speech_bubble_panel.offset_bottom = 0
 	speech_bubble_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 	speech_bubble_style = StyleBoxFlat.new()
-	speech_bubble_style.bg_color = Color(0.13, 0.35, 0.62, 0.94)
+	speech_bubble_style.bg_color = Color(0.14, 0.37, 0.65, 0.95)
 	speech_bubble_style.border_color = Color("#5CB8E4")
-	speech_bubble_style.set_border_width_all(3)
-	speech_bubble_style.corner_radius_top_left = 22
-	speech_bubble_style.corner_radius_top_right = 22
-	speech_bubble_style.corner_radius_bottom_right = 22
-	speech_bubble_style.corner_radius_bottom_left = 6
-	speech_bubble_style.shadow_color = Color(0.36, 0.72, 0.89, 0.38)
-	speech_bubble_style.shadow_size = 12
-	speech_bubble_style.content_margin_left = 18
-	speech_bubble_style.content_margin_right = 18
-	speech_bubble_style.content_margin_top = 12
-	speech_bubble_style.content_margin_bottom = 14
+	speech_bubble_style.set_border_width_all(4)
+	speech_bubble_style.corner_radius_top_left = 28
+	speech_bubble_style.corner_radius_top_right = 28
+	speech_bubble_style.corner_radius_bottom_right = 28
+	speech_bubble_style.corner_radius_bottom_left = 8
+	speech_bubble_style.shadow_color = Color(0.36, 0.72, 0.89, 0.42)
+	speech_bubble_style.shadow_size = 16
+	speech_bubble_style.content_margin_left = 24
+	speech_bubble_style.content_margin_right = 24
+	speech_bubble_style.content_margin_top = 18
+	speech_bubble_style.content_margin_bottom = 20
 	speech_bubble_panel.add_theme_stylebox_override("panel", speech_bubble_style)
 	hud_layer.add_child(speech_bubble_panel)
 
-	# Left-pointing speech tail toward Inggi
+	# Big left-pointing speech tail aimed at Inggi's body
 	speech_tail_poly = Polygon2D.new()
 	speech_tail_poly.polygon = PackedVector2Array([
-		Vector2(0, 26),
-		Vector2(-18, 38),
-		Vector2(0, 48),
+		Vector2(0, 72),
+		Vector2(-26, 92),
+		Vector2(0, 112),
 	])
 	speech_tail_poly.color = Color("#5CB8E4")
 	speech_bubble_panel.add_child(speech_tail_poly)
 
 	var bubble_vbox := VBoxContainer.new()
-	bubble_vbox.add_theme_constant_override("separation", 8)
+	bubble_vbox.add_theme_constant_override("separation", 12)
+	bubble_vbox.alignment = BoxContainer.ALIGNMENT_CENTER
 	bubble_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	speech_bubble_panel.add_child(bubble_vbox)
 
@@ -642,29 +642,31 @@ func _build_hud() -> void:
 	speech_badge_style = StyleBoxFlat.new()
 	speech_badge_style.bg_color = Color("#F6922B")
 	speech_badge_style.border_color = Color("#DF423B")
-	speech_badge_style.set_border_width_all(1)
+	speech_badge_style.set_border_width_all(2)
 	speech_badge_style.set_corner_radius_all(999)
-	speech_badge_style.content_margin_left = 10
-	speech_badge_style.content_margin_right = 10
-	speech_badge_style.content_margin_top = 3
-	speech_badge_style.content_margin_bottom = 3
+	speech_badge_style.content_margin_left = 14
+	speech_badge_style.content_margin_right = 14
+	speech_badge_style.content_margin_top = 4
+	speech_badge_style.content_margin_bottom = 4
 	speech_badge_panel.add_theme_stylebox_override("panel", speech_badge_style)
 	badge_row.add_child(speech_badge_panel)
 
 	speech_badge_label = Label.new()
 	speech_badge_label.text = "INGGI ♥"
-	speech_badge_label.add_theme_font_size_override("font_size", 12)
+	speech_badge_label.add_theme_font_size_override("font_size", 15)
 	speech_badge_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
 	speech_badge_panel.add_child(speech_badge_label)
 
 	subtitle_label = Label.new()
 	subtitle_label.text = "Haiii Kakak~! Klik 'Sesi Mic (3:00)' untuk ngobrol bareng Inggi ya!"
 	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	subtitle_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle_label.add_theme_font_size_override("font_size", 19)
+	subtitle_label.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	subtitle_label.add_theme_font_size_override("font_size", 26)
 	subtitle_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
-	subtitle_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.45))
-	subtitle_label.add_theme_constant_override("outline_size", 2)
+	subtitle_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.48))
+	subtitle_label.add_theme_constant_override("outline_size", 3)
 	bubble_vbox.add_child(subtitle_label)
 
 	hud_panel = PanelContainer.new()

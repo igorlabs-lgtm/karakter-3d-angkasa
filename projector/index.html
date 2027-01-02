@@ -78,19 +78,24 @@
     .fft-bar { width: 4px; height: 4px; border-radius: 3px; background: var(--accent); transition: height 50ms; }
     .speech-bubble {
       position: absolute;
-      top: 24%;
-      left: 59%;
-      right: 18px;
-      max-width: 380px;
-      padding: 14px 18px 15px;
-      border-radius: 22px 22px 22px 8px;
-      background: linear-gradient(135deg, rgba(42, 114, 186, 0.93) 0%, rgba(28, 63, 112, 0.95) 100%);
-      border: 2.5px solid #5CB8E4;
+      top: 50%;
+      left: 61%;
+      right: 22px;
+      transform: translateY(-50%);
+      min-height: 148px;
+      max-width: 480px;
+      padding: 20px 24px 22px;
+      border-radius: 28px 28px 28px 10px;
+      background: linear-gradient(135deg, rgba(42, 118, 194, 0.95) 0%, rgba(25, 58, 108, 0.97) 100%);
+      border: 3.5px solid #5CB8E4;
       box-shadow:
-        0 12px 30px rgba(10, 26, 52, 0.55),
-        0 0 20px rgba(92, 184, 228, 0.35),
-        inset 0 1px 0 rgba(255, 255, 255, 0.28);
+        0 16px 40px rgba(8, 22, 48, 0.65),
+        0 0 28px rgba(92, 184, 228, 0.42),
+        inset 0 1px 0 rgba(255, 255, 255, 0.32);
       color: #ffffff;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
       pointer-events: none;
       transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease, border-color 0.25s ease;
       z-index: 6;
@@ -98,24 +103,26 @@
     .speech-bubble::before {
       content: "";
       position: absolute;
-      left: -15px;
-      top: 30px;
+      left: -22px;
+      top: 50%;
+      transform: translateY(-50%);
       width: 0;
       height: 0;
-      border-top: 10px solid transparent;
-      border-bottom: 10px solid transparent;
-      border-right: 15px solid #5CB8E4;
+      border-top: 16px solid transparent;
+      border-bottom: 16px solid transparent;
+      border-right: 22px solid #5CB8E4;
     }
     .speech-bubble::after {
       content: "";
       position: absolute;
-      left: -11px;
-      top: 32px;
+      left: -17px;
+      top: 50%;
+      transform: translateY(-50%);
       width: 0;
       height: 0;
-      border-top: 8px solid transparent;
-      border-bottom: 8px solid transparent;
-      border-right: 13px solid #2869AC;
+      border-top: 12px solid transparent;
+      border-bottom: 12px solid transparent;
+      border-right: 18px solid #266DB4;
     }
     .speech-bubble.pop {
       animation: bubblePop 0.28s cubic-bezier(0.22, 1, 0.36, 1);
@@ -123,56 +130,56 @@
     .speech-bubble.speaking {
       border-color: #F6922B;
       box-shadow:
-        0 12px 34px rgba(10, 26, 52, 0.6),
-        0 0 24px rgba(246, 146, 43, 0.42),
-        inset 0 1px 0 rgba(255, 255, 255, 0.34);
+        0 16px 42px rgba(10, 26, 52, 0.7),
+        0 0 32px rgba(246, 146, 43, 0.5),
+        inset 0 1px 0 rgba(255, 255, 255, 0.38);
     }
     .speech-bubble.speaking::before {
       border-right-color: #F6922B;
     }
     .speech-bubble.user-msg {
-      background: linear-gradient(135deg, rgba(35, 92, 74, 0.92) 0%, rgba(22, 58, 52, 0.94) 100%);
+      background: linear-gradient(135deg, rgba(35, 98, 76, 0.94) 0%, rgba(20, 58, 50, 0.96) 100%);
       border-color: #63B85B;
     }
     .speech-bubble.user-msg::before { border-right-color: #63B85B; }
-    .speech-bubble.user-msg::after { border-right-color: #215747; }
+    .speech-bubble.user-msg::after { border-right-color: #215D49; }
     .speech-header {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 8px;
-      margin-bottom: 7px;
+      gap: 10px;
+      margin-bottom: 10px;
     }
     .speech-badge {
       display: inline-flex;
       align-items: center;
-      gap: 5px;
-      padding: 3px 10px;
+      gap: 6px;
+      padding: 5px 14px;
       border-radius: 999px;
-      font-size: 11px;
+      font-size: 13px;
       font-weight: 800;
-      letter-spacing: 0.05em;
+      letter-spacing: 0.06em;
       text-transform: uppercase;
       color: #ffffff;
       background: linear-gradient(90deg, #F6922B 0%, #DF423B 100%);
-      box-shadow: 0 2px 8px rgba(223, 66, 59, 0.4);
+      box-shadow: 0 3px 10px rgba(223, 66, 59, 0.45);
     }
     .speech-bubble.user-msg .speech-badge {
       background: linear-gradient(90deg, #63B85B 0%, #3E9CD6 100%);
-      box-shadow: 0 2px 8px rgba(99, 184, 91, 0.35);
+      box-shadow: 0 3px 10px rgba(99, 184, 91, 0.4);
     }
     .speech-wave {
       display: inline-flex;
       align-items: center;
-      gap: 3px;
-      height: 14px;
-      opacity: 0.35;
+      gap: 4px;
+      height: 18px;
+      opacity: 0.4;
     }
     .speech-bubble.speaking .speech-wave { opacity: 1; }
     .speech-wave i {
       display: block;
-      width: 3px;
-      height: 5px;
+      width: 4px;
+      height: 6px;
       border-radius: 999px;
       background: #FFF7EC;
     }
@@ -184,37 +191,47 @@
     .speech-text {
       display: block;
       color: #ffffff;
-      font-size: 15px;
-      font-weight: 600;
-      line-height: 1.48;
-      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+      font-size: 21px;
+      font-weight: 700;
+      line-height: 1.42;
+      text-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
       word-wrap: break-word;
     }
     #stage-wrap:fullscreen .speech-bubble {
-      top: 22%;
-      left: 60%;
-      max-width: 480px;
-      padding: 18px 22px 20px;
+      top: 50%;
+      left: 62%;
+      right: 36px;
+      min-height: 220px;
+      max-width: 640px;
+      padding: 28px 32px 30px;
+      border-width: 4px;
+      border-radius: 34px 34px 34px 12px;
+    }
+    #stage-wrap:fullscreen .speech-badge {
+      font-size: 16px;
+      padding: 6px 18px;
     }
     #stage-wrap:fullscreen .speech-text {
-      font-size: 21px;
+      font-size: 30px;
+      line-height: 1.38;
     }
     @keyframes bubblePop {
-      0% { transform: scale(0.92) translateX(-6px); opacity: 0.7; }
-      100% { transform: scale(1) translateX(0); opacity: 1; }
+      0% { transform: translateY(-50%) scale(0.93) translateX(-8px); opacity: 0.72; }
+      100% { transform: translateY(-50%) scale(1) translateX(0); opacity: 1; }
     }
     @keyframes waveBounce {
-      0%, 100% { height: 5px; }
-      50% { height: 14px; }
+      0%, 100% { height: 6px; }
+      50% { height: 18px; }
     }
     @media (max-width: 640px) {
       .speech-bubble {
         left: 52%;
         right: 10px;
-        top: 18%;
-        padding: 10px 12px;
+        top: 50%;
+        min-height: 110px;
+        padding: 14px 16px;
       }
-      .speech-text { font-size: 13px; }
+      .speech-text { font-size: 16px; }
     }
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
     .card {
