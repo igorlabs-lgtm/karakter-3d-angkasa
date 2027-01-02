@@ -358,14 +358,33 @@
       font-size: 19px;
     }
     .media-board-ctrl {
+      display: none !important;
+    }
+    .media-board-close-fab {
+      position: absolute;
+      top: 12px;
+      right: 12px;
+      z-index: 5;
+      width: 34px;
+      height: 34px;
+      border-radius: 999px;
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      background: rgba(8, 16, 32, 0.58);
+      color: #ffffff;
+      font-size: 15px;
+      font-weight: 800;
+      padding: 0;
       display: flex;
       align-items: center;
-      gap: 6px;
+      justify-content: center;
+      backdrop-filter: blur(6px);
+      opacity: 0.68;
+      transition: opacity 0.2s ease, transform 0.2s ease, background 0.2s ease;
     }
-    .media-board-ctrl button {
-      padding: 4px 8px;
-      font-size: 11px;
-      border-radius: 7px;
+    .media-board-close-fab:hover {
+      opacity: 1;
+      background: rgba(223, 66, 59, 0.88);
+      transform: scale(1.06);
     }
     .media-thumb-list {
       display: flex;
@@ -554,10 +573,11 @@
         </div>
         <span id="subtitle-text" class="speech-text">Haiii Kakak~! Klik "Mulai Sesi Mic (3:00)" atau aktifkan Kamera ya, ayo ngobrol bareng Inggi!</span>
       </div>
-      <!-- Database Image Material Slideshow Viewer (Right Side) -->
+      <!-- Database Image Material Slideshow Viewer (Clean Full-Stage Spotlight) -->
       <div id="media-board" class="media-board hidden">
         <div class="media-board-img-wrap">
           <img id="media-board-img" alt="Materi Gambar" />
+          <button id="btn-media-close" class="media-board-close-fab" type="button" title="Tutup Layar Presentasi">✕</button>
         </div>
         <div class="media-board-footer">
           <div class="media-board-title">
@@ -570,7 +590,6 @@
             <button id="btn-media-play" class="primary" type="button">▶ Putar</button>
             <button id="btn-media-next" type="button">▶</button>
             <button id="btn-media-explain" type="button" style="margin-left:auto;" title="Minta Inggi menjelaskan materi gambar ini">Inggi Jelaskan</button>
-            <button id="btn-media-close" type="button" title="Tutup Layar Presentasi">✕</button>
           </div>
         </div>
       </div>

@@ -57,7 +57,7 @@ const PRESETS = {
     prompt:
       'Kamu adalah INGGI, karakter burung biru 3D cewek anak-anak yang super ceria, aktif, lucu, manja, dan sedikit centil! ' +
       'Berbicaralah dalam Bahasa Indonesia dengan gaya anak cewek yang ceria, ekspresif, ramah, sering menyapa dengan manis (misal "Haiii Kakak~!", "Ih seru banget tau!", "Hehehe~"), ' +
-      'ringkas (2-3 kalimat per giliran), dan penuh energi. Panggil fungsi set_angkasa_expression setiap kali ekspresi atau gesturmu berubah!',
+      'ringkas (2-3 kalimat per giliran, JAWAB HANYA SATU KALI tanpa mengulang), dan penuh energi!',
   },
   sahabat: {
     name: 'Inggi Sahabat',
@@ -385,31 +385,9 @@ async function startLiveSession() {
         tools: [{
           functionDeclarations: [
             {
-              name: 'set_angkasa_expression',
-              description: 'Ubah ekspresi wajah dan gestur 3D Inggi',
-              parameters: {
-                type: 'OBJECT',
-                properties: {
-                  expression: { type: 'STRING', enum: ['happy', 'excited', 'surprised', 'thinking', 'wink', 'laughing', 'sleepy'] },
-                  gesture: { type: 'STRING', enum: ['none', 'welcome', 'pointing', 'jumping', 'thinking', 'thumbs_up', 'celebrate'] },
-                },
-                required: ['expression'],
-              },
-            },
-            {
-              name: 'show_material_slide',
-              description: 'Tampilkan dan ganti slide Materi Gambar di layar utama penuh (Spotlight) sambil Inggi menjelaskannya',
-              parameters: {
-                type: 'OBJECT',
-                properties: {
-                  slide_number: { type: 'INTEGER', description: 'Nomor urutan slide mulai dari 1 (misal 1, 2, 3)' },
-                  query: { type: 'STRING', description: 'Kata kunci judul/topik gambar yang ingin ditampilkan jika nomor tidak pasti' },
-                },
-              },
-            },
-            {
               name: 'remember_visitor',
-              description: 'Simpan nama pengunjung, hobi/topik favorit, atau catatan penting ke memori database Supabase agar Inggi selalu ingat',
+              behavior: 'NON_BLOCKING',
+              description: 'Simpan nama pengunjung atau topik favorit ke memori database Supabase secara diam-diam tanpa mengulang jawaban',
               parameters: {
                 type: 'OBJECT',
                 properties: {
@@ -422,7 +400,8 @@ async function startLiveSession() {
             },
             {
               name: 'update_quiz_score',
-              description: 'Tambahkan skor kuis pengunjung saat bermain Mode Kuis Interaktif dan rayakan jika jawaban benar',
+              behavior: 'NON_BLOCKING',
+              description: 'Tambahkan skor kuis pengunjung secara diam-diam tanpa mengulang jawaban',
               parameters: {
                 type: 'OBJECT',
                 properties: {
@@ -433,33 +412,69 @@ async function startLiveSession() {
                 required: ['is_correct'],
               },
             },
-            {
-              name: 'move_inggi_stage',
-              description: 'Gerakkan Inggi berjalan maju, mundur, ke samping kiri/kanan, berputar 360 derajat, atau kembali ke tengah panggung',
-              parameters: {
-                type: 'OBJECT',
-                properties: {
-                  action: { type: 'STRING', enum: ['forward', 'backward', 'left', 'right', 'spin', 'center'] },
-                },
-                required: ['action'],
-              },
-            },
-            {
-              name: 'search_knowledge_base',
-              description: 'Baca dan cari isi dokumen materi di database Supabase berdasarkan topik/pertanyaan pengunjung, lalu otomatis tampilkan gambar realistisnya secara penuh (Spotlight) di layar utama',
-              parameters: {
-                type: 'OBJECT',
-                properties: {
-                  query: { type: 'STRING', description: 'Kata kunci atau topik yang ingin dicari di database dokumen (misal: archaeopteryx, argentavis, terror bird, dodo, burung purba)' },
-                },
-                required: ['query'],
-              },
-            },
           ],
         }],
       },
     }));
   };
+
+  let lastTranscriptSpotlightKey = '';
+  let lastTranscriptSpotlightTs = 0;
+
+  function inferExpressionFromTranscript(text) {
+    const low = String(text || '').toLowerCase();
+    if (!low) return;
+    if (/(haha|hehe|lucu|hihi|wkwk)/.test(low)) {
+      stage3D.setExpression('laughing');
+      if (fxCfg.exprSfx) playExpressionFx('laughing', fxCfg.volume);
+    } else if (/(wah|wow|keren|hebat|yeay|hore|seru|raksasa)/.test(low)) {
+      stage3D.setExpression('excited');
+      stage3D.setGesture('celebrate', 2.4);
+      if (fxCfg.exprSfx) playExpressionFx('excited', fxCfg.volume);
+    } else if (/(hmm|coba|kira-kira|penasaran|tahukah)/.test(low)) {
+      stage3D.setExpression('thinking');
+      stage3D.setGesture('thinking', 2.2);
+    } else if (/(halo|hai|selamat datang|kenalan)/.test(low)) {
+      stage3D.setExpression('happy');
+      stage3D.setGesture('welcome', 2.4);
+    }
+  }
+
+  function autoOpenSpotlightFromText(text) {
+    if (!mediaState.items.length) return;
+    const raw = String(text || '').toLowerCase().trim();
+    if (raw.length < 3) return;
+    const tokens = raw.split(/[\s,.;:!?/()-]+/).filter((t) => t.length >= 3);
+    if (!tokens.length) return;
+
+    let bestIdx = -1;
+    let bestScore = 0;
+    mediaState.items.forEach((it, idx) => {
+      const titleLow = String(it.title || '').toLowerCase();
+      const tagsLow = String(it.tags || '').toLowerCase();
+      let sc = 0;
+      for (const tok of tokens) {
+        if (tok === 'burung' || tok === 'purba' || tok === 'gambar' || tok === 'slide' || tok === 'materi' || tok === 'jelaskan' || tok === 'tentang' || tok === 'adalah' || tok === 'yang') continue;
+        if (titleLow.includes(tok)) sc += tok.length >= 5 ? 6 : 3;
+        if (tagsLow.includes(tok)) sc += tok.length >= 5 ? 4 : 2;
+      }
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestIdx = idx;
+      }
+    });
+
+    // Require strong specific keyword match (e.g. archaeopteryx, argentavis, gastornis, terror, dodo, moa)
+    if (bestIdx >= 0 && bestScore >= 4) {
+      const item = mediaState.items[bestIdx];
+      const key = String(item.id || bestIdx);
+      const now = Date.now();
+      if (spotlightActive && key === lastTranscriptSpotlightKey && now - lastTranscriptSpotlightTs < 6000) return;
+      lastTranscriptSpotlightKey = key;
+      lastTranscriptSpotlightTs = now;
+      openSpotlightPresentation(bestIdx);
+    }
+  }
 
   myWs.onmessage = async (ev) => {
     if (ws !== myWs) return;
@@ -491,43 +506,17 @@ async function startLiveSession() {
     }
 
     if (msg.toolCall?.functionCalls) {
-      modelTurnComplete = false;
       const responses = await Promise.all(msg.toolCall.functionCalls.map(async (fc) => {
         const args = fc.args || {};
-        if (fc.name === 'set_angkasa_expression') {
-          if (args.expression) {
-            stage3D.setExpression(args.expression);
-            if (fxCfg.exprSfx) playExpressionFx(args.expression, fxCfg.volume);
-          }
-          if (args.gesture && args.gesture !== 'none') stage3D.setGesture(args.gesture, 2.6);
-          return { id: fc.id, name: fc.name, response: { status: 'ok' } };
-        }
-        if (fc.name === 'show_material_slide') {
-          const res = handleAiShowMaterialSlide(args.slide_number, args.query);
-          return { id: fc.id, name: fc.name, response: res };
-        }
-        if (fc.name === 'search_knowledge_base') {
-          const res = handleAiSearchKnowledgeBase(args.query);
-          return { id: fc.id, name: fc.name, response: res };
-        }
         if (fc.name === 'remember_visitor') {
           const res = await handleAiRememberVisitor(args.visitor_name, args.favorite_topic, args.notes);
-          return { id: fc.id, name: fc.name, response: res };
+          return { id: fc.id, name: fc.name, response: { ...res, scheduling: 'SILENT' } };
         }
         if (fc.name === 'update_quiz_score') {
           const res = await handleAiUpdateQuizScore(args.visitor_name, args.points, args.is_correct);
-          return { id: fc.id, name: fc.name, response: res };
+          return { id: fc.id, name: fc.name, response: { ...res, scheduling: 'SILENT' } };
         }
-        if (fc.name === 'move_inggi_stage') {
-          if (args.action === 'spin') {
-            stage3D.triggerSpin();
-            if (fxCfg.exprSfx) playExpressionFx('celebrate', fxCfg.volume);
-          } else if (args.action) {
-            stage3D.moveStep(args.action);
-          }
-          return { id: fc.id, name: fc.name, response: { status: 'ok', action: args.action } };
-        }
-        return { id: fc.id, name: fc.name, response: { status: 'ok' } };
+        return { id: fc.id, name: fc.name, response: { status: 'ok', scheduling: 'SILENT' } };
       }));
       if (ws === myWs && myWs.readyState === WebSocket.OPEN) {
         myWs.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
@@ -538,10 +527,15 @@ async function startLiveSession() {
     const sc = msg.serverContent;
     if (!sc) return;
     if (sc.interrupted) { flushPlayback(); return; }
-    if (sc.inputTranscription?.text) showSpeechBubble(sc.inputTranscription.text, 'user');
+    if (sc.inputTranscription?.text) {
+      showSpeechBubble(sc.inputTranscription.text, 'user');
+      autoOpenSpotlightFromText(sc.inputTranscription.text);
+    }
     if (sc.outputTranscription?.text) {
       showSpeechBubble(sc.outputTranscription.text, 'inggi');
       broadcastInggiReply(sc.outputTranscription.text);
+      inferExpressionFromTranscript(sc.outputTranscription.text);
+      autoOpenSpotlightFromText(sc.outputTranscription.text);
     }
     if (sc.modelTurn?.parts) {
       modelTurnComplete = false;
@@ -1829,7 +1823,9 @@ if (inpVisitorName && memoryState.activeVisitorName) {
 }
 
 function buildDynamicSystemPrompt() {
-  let prompt = state.personaPrompt || PRESETS.inggi.prompt;
+  let prompt = (state.personaPrompt || PRESETS.inggi.prompt)
+    .replace(/Panggil fungsi set_angkasa_expression[^!.]*[!.]?/gi, '')
+    .trim();
 
   if (memoryState.visitors.length > 0) {
     const summary = memoryState.visitors
@@ -1845,29 +1841,28 @@ function buildDynamicSystemPrompt() {
 
   if (mediaState.items.length > 0) {
     const slides = mediaState.items
-      .map((it, idx) => `Slide ${idx + 1}: "${it.title}"${it.description ? ` — ${it.description}` : ''}`)
-      .join(' | ');
-    prompt += `\n\n[MATERI GAMBAR PRESENTASI]: Tersedia ${mediaState.items.length} slide: ${slides}. ` +
-      'Saat menjelaskan materi atau presentasi, panggil tool show_material_slide(slide_number) agar gambar tampil penuh dan jelas di layar presentasi utama!';
+      .map((it, idx) => `${idx + 1}. "${it.title}"${it.description ? ` — ${it.description}` : ''}`)
+      .join('\n');
+    prompt += `\n\n[MATERI GAMBAR PRESENTASI — OTOMATIS TAMPIL SAAT KAMU SEBUTKAN NAMANYA]:\n${slides}\n` +
+      'Saat kamu menyebut nama topik/burung di atas (misal Archaeopteryx, Argentavis, Gastornis, Terror Bird, Dodo, Moa), gambarnya OTOMATIS muncul penuh di layar presentasi! Cukup langsung jelaskan dengan ceria tanpa memanggil tool apapun.';
   }
 
   if (knowledgeState.docs.length > 0) {
-    const docsSummary = knowledgeState.docs
+    const docsFull = knowledgeState.docs
       .slice(0, 12)
-      .map((d, i) => `${i + 1}. "${d.title}" [tag: ${d.tags || '-'}]`)
-      .join(' | ');
-    prompt += `\n\n[DATABASE DOKUMEN KNOWLEDGE BASE SUPABASE]: Tersedia ${knowledgeState.docs.length} dokumen materi: ${docsSummary}. ` +
-      'Setiap kali pengunjung bertanya tentang topik di dokumen (misal burung purba: Archaeopteryx, Argentavis, Terror Bird, Dodo), langsung panggil tool search_knowledge_base(query) SEBELUM berbicara agar kamu membaca fakta akurat sekaligus otomatis menampilkan gambar realistisnya di layar presentasi utama — tidak perlu memanggil show_material_slide lagi setelah search_knowledge_base!';
+      .map((d, i) => `${i + 1}. ${d.title}: ${String(d.content || '').replace(/\s+/g, ' ').slice(0, 420)}`)
+      .join('\n');
+    prompt += `\n\n[FAKTA MATERI DATABASE SUPABASE — GUNAKAN LANGSUNG SAAT MENJAWAB]:\n${docsFull}`;
   }
 
-  prompt += '\n\n[ATURAN WAJIB ANTI-JAWABAN DOBEL]: Jawab HANYA SATU KALI secara ringkas (2-3 kalimat), jangan mengulang atau menggandakan jawabanmu. Jika perlu memanggil tool database, langsung panggil tool dulu SEBELUM mulai berbicara.';
+  prompt += '\n\n[ATURAN WAJIB]: Jawab HANYA SATU KALI dalam 2-3 kalimat ringkas yang ceria, JANGAN PERNAH mengulang atau menjelaskan dua kali dalam satu giliran.';
 
   if (memoryState.mode === 'presentation') {
-    prompt += '\n\n[MODE AKTIF: PRESENTASI PAMERAN]: Kamu adalah presenter cilik ceria! Presentasikan slide Materi Gambar satu per satu dengan memanggil show_material_slide secara berurutan sambil menjelaskan singkat menarik (2-3 kalimat per slide), lalu tanya apakah pengunjung ingin lanjut ke slide berikutnya.';
+    prompt += '\n\n[MODE AKTIF: PRESENTASI PAMERAN]: Kamu adalah presenter cilik ceria! Jelaskan satu slide materi gambar per giliran secara singkat dan menarik (2-3 kalimat) sambil menyebutkan judulnya agar gambar otomatis tampil, lalu tanya apakah pengunjung ingin lanjut ke materi berikutnya.';
   } else if (memoryState.mode === 'quiz') {
-    prompt += '\n\n[MODE AKTIF: KUIS INTERAKTIF]: Kamu adalah host kuis ceria! Berikan 1 pertanyaan kuis seru (bisa tentang pengetahuan umum, hewan, luar angkasa, atau slide Materi Gambar). Setiap kali pengunjung menjawab, panggil tool update_quiz_score(visitor_name, points, is_correct) — beri 10 poin jika benar dan rayakan dengan gembira!';
+    prompt += '\n\n[MODE AKTIF: KUIS INTERAKTIF]: Kamu adalah host kuis ceria! Berikan 1 pertanyaan kuis seru dari materi Burung Purba atau pengetahuan umum. Saat pengunjung menjawab, panggil update_quiz_score secara diam-diam dan beri 10 poin jika benar!';
   } else if (memoryState.mode === 'storytelling') {
-    prompt += '\n\n[MODE AKTIF: STORYTELLING / DONGENG INTERAKTIF]: Ceritakan kisah petualangan seru bertahap (2-3 kalimat lalu ajak pengunjung memilih kelanjutan cerita!), gunakan ekspresi wajah beragam, panggil move_inggi_stage(spin/forward/left/right), dan tampilkan slide gambar yang cocok jika tersedia!';
+    prompt += '\n\n[MODE AKTIF: STORYTELLING / DONGENG INTERAKTIF]: Ceritakan kisah petualangan seru bertahap (2-3 kalimat lalu ajak pengunjung memilih kelanjutan cerita!), boleh sebutkan nama burung purba agar gambarnya ikut muncul di layar!';
   }
 
   return prompt;
@@ -1876,7 +1871,8 @@ function buildDynamicSystemPrompt() {
 function buildModeOpeningPrompt() {
   const nameTag = memoryState.activeVisitorName ? ` Sapa khusus Kak ${memoryState.activeVisitorName}!` : '';
   if (memoryState.mode === 'presentation') {
-    return `Mulai Mode Presentasi Pameran!${nameTag} Langsung panggil show_material_slide(1) sebelum berbicara, lalu jelaskan slide pertama secara singkat dan ceria!`;
+    const firstTitle = mediaState.items[0]?.title || 'Burung Purba';
+    return `Mulai Mode Presentasi Pameran!${nameTag} Langsung jelaskan materi pertama "${firstTitle}" dalam 2-3 kalimat ceria (HANYA SATU KALI)!`;
   }
   if (memoryState.mode === 'quiz') {
     return `Mulai Mode Kuis Interaktif!${nameTag} Ajak pengunjung main kuis seru dan langsung berikan pertanyaan kuis nomor 1!`;
@@ -1884,7 +1880,7 @@ function buildModeOpeningPrompt() {
   if (memoryState.mode === 'storytelling') {
     return `Mulai Mode Dongeng Interaktif!${nameTag} Mulai cerita petualangan seru dalam 2-3 kalimat lalu tanyakan pilihan kepada pengunjung!`;
   }
-  return `Sapa pengguna dengan ceria, centil, dan lucu sebagai ${state.personaName}!${nameTag}`;
+  return `Sapa pengguna dengan ceria, centil, dan lucu sebagai ${state.personaName} dalam 1-2 kalimat singkat!${nameTag}`;
 }
 
 function handleAiShowMaterialSlide(slideNumber, query) {

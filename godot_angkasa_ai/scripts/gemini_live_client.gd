@@ -280,7 +280,6 @@ func _send_setup_message() -> void:
 	var system_prompt := (
 		base_prompt
 		+ "\nATURAN PENTING: Jawab HANYA SATU KALI secara ringkas (2-3 kalimat), jangan pernah mengulang atau menggandakan jawabanmu dalam satu giliran."
-		+ "\nSetiap kali emosi atau ekspresimu berubah, panggil fungsi set_angkasa_expression."
 	)
 
 	var setup_payload := {
@@ -300,33 +299,7 @@ func _send_setup_message() -> void:
 				"parts": [{"text": system_prompt}]
 			},
 			"inputAudioTranscription": {},
-			"outputAudioTranscription": {},
-			"tools": [
-				{
-					"functionDeclarations": [
-						{
-							"name": "set_angkasa_expression",
-							"description": "Mengubah ekspresi wajah dan gestur sayap karakter 3D Angkasa secara real-time.",
-							"parameters": {
-								"type": "OBJECT",
-								"properties": {
-									"expression": {
-										"type": "STRING",
-										"enum": ["happy", "excited", "thinking", "surprised", "curious", "laughing", "wink", "sad", "angry", "sleepy"],
-										"description": "Ekspresi wajah Angkasa"
-									},
-									"gesture": {
-										"type": "STRING",
-										"enum": ["none", "welcome", "wave", "pointing", "thinking", "thumbs_up", "celebrate", "nod", "tilt_head", "bow"],
-										"description": "Gestur tangan & tubuh humanoid Angkasa"
-									}
-								},
-								"required": ["expression"]
-							}
-						}
-					]
-				}
-			]
+			"outputAudioTranscription": {}
 		}
 	}
 
