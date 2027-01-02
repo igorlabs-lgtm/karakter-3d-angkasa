@@ -759,6 +759,235 @@ export function createInggiProjectorStage(container) {
     return { ...cp, group: g, beamMat, ringMat: ringMatCp, ring, crystal };
   });
 
+  // 13. SHADOW GUARDIAN ENEMIES (6 in World 1 + 6 Elite in World 2 Kota Avessia!)
+  function createShadowEnemy(x, z, world, elite = false) {
+    const g = new THREE.Group();
+    g.position.set(x, 0.9, z);
+    const bodyMat = new THREE.MeshPhysicalMaterial({
+      color: elite ? 0x1e1038 : 0x161822,
+      emissive: elite ? 0x581c87 : 0x3b0764,
+      emissiveIntensity: 0.65,
+      roughness: 0.25,
+      metalness: 0.72,
+      clearcoat: 0.6,
+    });
+    const body = new THREE.Mesh(new THREE.OctahedronGeometry(elite ? 0.72 : 0.56, 1), bodyMat);
+    body.castShadow = true;
+    g.add(body);
+    const eyeMat = new THREE.MeshBasicMaterial({ color: elite ? 0xfbbf24 : 0xff2a55 });
+    for (const sx of [-0.18, 0.18]) {
+      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), eyeMat);
+      eye.position.set(sx, 0.10, elite ? 0.58 : 0.46);
+      g.add(eye);
+    }
+    const auraMat = new THREE.MeshBasicMaterial({
+      color: elite ? 0xf59e0b : 0xa855f7,
+      transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const aura = new THREE.Mesh(new THREE.TorusGeometry(elite ? 0.92 : 0.72, 0.045, 8, 28), auraMat);
+    aura.rotation.x = Math.PI / 2;
+    g.add(aura);
+    gameItemsGroup.add(g);
+    return {
+      group: g, body, bodyMat, aura,
+      homeX: x, homeZ: z, x, z,
+      vx: 0, vz: 0,
+      world, elite,
+      maxHp: elite ? 3 : 2,
+      hp: elite ? 3 : 2,
+      alive: true,
+      hitFlash: 0,
+      phase: Math.random() * Math.PI * 2,
+    };
+  }
+
+  const shadowEnemies = [
+    // World 1 Shadow Guardians patrolling near trails & checkpoints
+    createShadowEnemy(-3.2, -5.2, 1, false),
+    createShadowEnemy(5.5, -4.5, 1, false),
+    createShadowEnemy(-7.5, -12.0, 1, false),
+    createShadowEnemy(14.5, -8.5, 1, false),
+    createShadowEnemy(8.5, -17.5, 1, false),
+    createShadowEnemy(0.0, -9.8, 1, false),
+    // World 2 Elite Avessia Guardians
+    createShadowEnemy(-5.5, -6.5, 2, true),
+    createShadowEnemy(5.5, -6.5, 2, true),
+    createShadowEnemy(-7.0, -14.5, 2, true),
+    createShadowEnemy(7.0, -14.5, 2, true),
+    createShadowEnemy(0.0, -18.5, 2, true),
+    createShadowEnemy(0.0, -22.0, 2, true),
+  ];
+
+  // 14. COMBAT & JURUS 3D VFX (Wing Slash + Jurus Badai Angkasa + Action Scan Pulse)
+  const combatFxGroup = new THREE.Group();
+  scene.add(combatFxGroup);
+
+  const slashMat = new THREE.MeshBasicMaterial({
+    color: 0x38bdf8, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const slashMesh = new THREE.Mesh(new THREE.RingGeometry(0.95, 2.25, 28, 1, -Math.PI * 0.45, Math.PI * 0.9), slashMat);
+  slashMesh.rotation.x = -Math.PI / 2;
+  slashMesh.position.y = 0.95;
+  slashMesh.visible = false;
+  combatFxGroup.add(slashMesh);
+
+  const jurusWaveMat = new THREE.MeshBasicMaterial({
+    color: 0xfbbf24, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const jurusWave = new THREE.Mesh(new THREE.TorusGeometry(1.2, 0.16, 12, 48), jurusWaveMat);
+  jurusWave.rotation.x = Math.PI / 2;
+  jurusWave.position.y = 0.85;
+  jurusWave.visible = false;
+  combatFxGroup.add(jurusWave);
+
+  const jurusPillarMat = new THREE.MeshBasicMaterial({
+    color: 0xa855f7, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const jurusPillar = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 0.65, 5.2, 24, 1, true), jurusPillarMat);
+  jurusPillar.position.y = 2.6;
+  jurusPillar.visible = false;
+  combatFxGroup.add(jurusPillar);
+
+  const actionPulseMat = new THREE.MeshBasicMaterial({
+    color: 0x34d399, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const actionPulse = new THREE.Mesh(new THREE.RingGeometry(0.5, 0.85, 36), actionPulseMat);
+  actionPulse.rotation.x = -Math.PI / 2;
+  actionPulse.position.y = 0.14;
+  actionPulse.visible = false;
+  combatFxGroup.add(actionPulse);
+
+  // 15. WORLD 1 -> WORLD 2 PORTAL DIMENSI AVESSIA (at z = -12.5 in World 1)
+  const avessiaPortalGroup = new THREE.Group();
+  avessiaPortalGroup.position.set(0.0, 0, -12.5);
+  avessiaPortalGroup.visible = false;
+  gameItemsGroup.add(avessiaPortalGroup);
+  const portalArchMat = new THREE.MeshStandardMaterial({
+    color: 0x2e1065, emissive: 0x7c3aed, emissiveIntensity: 0.75, roughness: 0.25, metalness: 0.75,
+  });
+  const portalRing = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.22, 14, 42), portalArchMat);
+  portalRing.position.y = 2.45;
+  avessiaPortalGroup.add(portalRing);
+  const portalCoreMat = new THREE.MeshBasicMaterial({
+    color: 0xc084fc, transparent: true, opacity: 0.52, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const portalCore = new THREE.Mesh(new THREE.CircleGeometry(2.15, 36), portalCoreMat);
+  portalCore.position.y = 2.45;
+  avessiaPortalGroup.add(portalCore);
+
+  // 16. WORLD 2 ENVIRONMENT: LINGKUNGAN KE-2 — KOTA KUNO AVESSIA (DARK MYSTIC TWILIGHT CITADEL!)
+  const avessiaEnvGroup = new THREE.Group();
+  avessiaEnvGroup.visible = false;
+  scene.add(avessiaEnvGroup);
+
+  // Starlit Dark Indigo & Gold Aurora Sky Dome for Kota Avessia
+  const avSkyCanvas = document.createElement('canvas');
+  avSkyCanvas.width = 512; avSkyCanvas.height = 256;
+  const avCtx = avSkyCanvas.getContext('2d');
+  const avGrad = avCtx.createLinearGradient(0, 0, 0, 256);
+  avGrad.addColorStop(0.0, '#07061a');
+  avGrad.addColorStop(0.38, '#171038');
+  avGrad.addColorStop(0.72, '#2b1854');
+  avGrad.addColorStop(1.0, '#4c2668');
+  avCtx.fillStyle = avGrad;
+  avCtx.fillRect(0, 0, 512, 256);
+  // Subtle stars & golden aurora wisps
+  for (let i = 0; i < 160; i++) {
+    const sx = (i * 73.1) % 512;
+    const sy = (i * 41.7) % 170;
+    avCtx.fillStyle = i % 5 === 0 ? 'rgba(253,224,71,0.85)' : 'rgba(224,231,255,0.75)';
+    avCtx.fillRect(sx, sy, i % 7 === 0 ? 2.5 : 1.5, i % 7 === 0 ? 2.5 : 1.5);
+  }
+  const avSkyTex = new THREE.CanvasTexture(avSkyCanvas);
+  avSkyTex.colorSpace = THREE.SRGBColorSpace;
+  const avSkyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(145, 32, 20),
+    new THREE.MeshBasicMaterial({ map: avSkyTex, side: THREE.BackSide, fog: false })
+  );
+  avessiaEnvGroup.add(avSkyDome);
+
+  // Obsidian & Gold Rune Plaza Ground
+  const avFloorCanvas = document.createElement('canvas');
+  avFloorCanvas.width = 512; avFloorCanvas.height = 512;
+  const afCtx = avFloorCanvas.getContext('2d');
+  afCtx.fillStyle = '#141226';
+  afCtx.fillRect(0, 0, 512, 512);
+  afCtx.strokeStyle = 'rgba(139, 92, 246, 0.28)';
+  afCtx.lineWidth = 2;
+  for (let i = 0; i < 512; i += 32) {
+    afCtx.beginPath(); afCtx.moveTo(i, 0); afCtx.lineTo(i, 512); afCtx.stroke();
+    afCtx.beginPath(); afCtx.moveTo(0, i); afCtx.lineTo(512, i); afCtx.stroke();
+  }
+  // Golden sacred path down the center
+  const pathGrad = afCtx.createLinearGradient(232, 0, 280, 0);
+  pathGrad.addColorStop(0, 'rgba(251,191,36,0.0)');
+  pathGrad.addColorStop(0.5, 'rgba(251,191,36,0.45)');
+  pathGrad.addColorStop(1, 'rgba(251,191,36,0.0)');
+  afCtx.fillStyle = pathGrad;
+  afCtx.fillRect(228, 0, 56, 512);
+  const avFloorTex = new THREE.CanvasTexture(avFloorCanvas);
+  avFloorTex.colorSpace = THREE.SRGBColorSpace;
+  avFloorTex.wrapS = avFloorTex.wrapT = THREE.RepeatWrapping;
+  avFloorTex.repeat.set(4, 4);
+  const avGround = new THREE.Mesh(
+    new THREE.CircleGeometry(68, 64),
+    new THREE.MeshStandardMaterial({ map: avFloorTex, roughness: 0.42, metalness: 0.35 })
+  );
+  avGround.rotation.x = -Math.PI / 2;
+  avGround.receiveShadow = true;
+  avessiaEnvGroup.add(avGround);
+
+  // Ancient Obsidian-Gold Pillars & Floating Avessia Crystals lining the Royal Avenue
+  const mObsidian = new THREE.MeshStandardMaterial({ color: 0x1e1b33, roughness: 0.35, metalness: 0.55 });
+  const mAvGold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, emissive: 0xd97706, emissiveIntensity: 0.55, roughness: 0.22, metalness: 0.85 });
+  const mAvCrystal = new THREE.MeshPhysicalMaterial({
+    color: 0x38bdf8, emissive: 0x7c3aed, emissiveIntensity: 0.85, roughness: 0.12, metalness: 0.2, clearcoat: 1.0,
+  });
+  const avFloatingCrystals = [];
+  for (let i = 0; i < 8; i++) {
+    const pz = -3.5 - i * 3.4;
+    for (const side of [-1, 1]) {
+      const px = side * (6.2 + (i % 2) * 1.8);
+      const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.72, 6.2 + (i % 3) * 1.4, 8), mObsidian);
+      pillar.position.set(px, 3.1, pz);
+      pillar.castShadow = true; pillar.receiveShadow = true;
+      avessiaEnvGroup.add(pillar);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.32, 1.4), mAvGold);
+      cap.position.set(px, 6.3 + (i % 3) * 1.4, pz);
+      avessiaEnvGroup.add(cap);
+      const crys = new THREE.Mesh(new THREE.OctahedronGeometry(0.52, 0), mAvCrystal);
+      crys.position.set(px, 7.6 + (i % 3) * 1.4, pz);
+      avessiaEnvGroup.add(crys);
+      avFloatingCrystals.push({ mesh: crys, baseY: crys.position.y, phase: i * 0.7 + side });
+    }
+  }
+
+  // Grand Citadel Gate of Kota Avessia (Final Mission Objective at z = -26!)
+  const avCitadel = new THREE.Group();
+  avCitadel.position.set(0, 0, -26.0);
+  for (const sx of [-4.2, 4.2]) {
+    const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.55, 13.5, 8), mObsidian);
+    tower.position.set(sx, 6.75, 0);
+    tower.castShadow = true;
+    avCitadel.add(tower);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.8, 8), mAvGold);
+    spire.position.set(sx, 15.2, 0);
+    avCitadel.add(spire);
+  }
+  const citadelArch = new THREE.Mesh(new THREE.TorusGeometry(4.2, 0.48, 12, 36, Math.PI), mAvGold);
+  citadelArch.position.y = 6.2;
+  avCitadel.add(citadelArch);
+  const avCoreGem = new THREE.Mesh(new THREE.OctahedronGeometry(1.35, 1), mAvCrystal);
+  avCoreGem.position.set(0, 4.2, 0);
+  avCitadel.add(avCoreGem);
+  const avCoreBeacon = new THREE.Mesh(
+    new THREE.CylinderGeometry(1.6, 1.6, 16, 24, 1, true),
+    new THREE.MeshBasicMaterial({ color: 0xfbbf24, transparent: true, opacity: 0.25, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending })
+  );
+  avCoreBeacon.position.y = 8;
+  avCitadel.add(avCoreBeacon);
+  avessiaEnvGroup.add(avCitadel);
+
   const stagePivot = new THREE.Group();
   scene.add(stagePivot);
 
@@ -1480,6 +1709,13 @@ export function createInggiProjectorStage(container) {
     gamePoints: 0,
     collectedCoins: 0,
     reachedCheckpoints: 0,
+    defeatedEnemies: 0,
+    keysFound: 0,
+    worldLevel: 1, // 1 = Lembah Angkasa, 2 = Kota Kuno Avessia
+    avessiaReached: false,
+    slashTimer: 0,
+    jurusTimer: 0,
+    actionTimer: 0,
     onGameEvent: null,
   };
 
@@ -1674,6 +1910,8 @@ export function createInggiProjectorStage(container) {
       keyLight.target.position.set(animState.posX, 0.8, animState.posZ);
       keyLight.target.updateMatrixWorld();
 
+      const computeKeys = (pts) => (pts >= 80 ? 3 : pts >= 40 ? 2 : pts >= 10 ? 1 : 0);
+
       // Animate & collect 24 Golden Star Coins (+10 Poin each!)
       for (let i = 0; i < gameCoins.length; i++) {
         const c = gameCoins[i];
@@ -1685,22 +1923,31 @@ export function createInggiProjectorStage(container) {
           c.mesh.visible = false;
           animState.collectedCoins++;
           animState.gamePoints += 10;
+          const prevKeys = animState.keysFound;
+          animState.keysFound = Math.max(animState.keysFound, computeKeys(animState.gamePoints));
           animState.expression = 'happy';
           if (animState.visualFxEnabled) spawnFxBurst('happy', 16);
           animState.onGameEvent?.({
             type: 'coin',
+            pointsDelta: 10,
             points: animState.gamePoints,
+            keysFound: animState.keysFound,
+            newKeyUnlocked: animState.keysFound > prevKeys,
+            worldLevel: animState.worldLevel,
             collectedCoins: animState.collectedCoins,
             totalCoins: gameCoins.length,
             reachedCount: animState.reachedCheckpoints,
             totalCheckpoints: journeyCheckpoints.length,
+            defeatedEnemies: animState.defeatedEnemies,
           });
         }
       }
 
-      // Animate & check 4 Journey Waypoint Beacons (+50 Poin each!)
+      // Animate & check 4 Journey Waypoint Beacons (+50 Poin each, World 1!)
       for (let i = 0; i < journeyCheckpoints.length; i++) {
         const cp = journeyCheckpoints[i];
+        cp.group.visible = animState.worldLevel === 1;
+        if (!cp.group.visible) continue;
         cp.crystal.rotation.y += dt * 2.2;
         cp.crystal.position.y = 1.62 + Math.sin(t * 3.0 + i) * 0.22;
         cp.ring.rotation.z += dt * 1.4;
@@ -1709,6 +1956,8 @@ export function createInggiProjectorStage(container) {
           cp.reached = true;
           animState.reachedCheckpoints++;
           animState.gamePoints += 50;
+          const prevKeys = animState.keysFound;
+          animState.keysFound = Math.max(animState.keysFound, computeKeys(animState.gamePoints));
           cp.beamMat.color.setHex(0x22c55e);
           cp.ringMat.color.setHex(0x22c55e);
           cp.ringMat.emissive.setHex(0x22c55e);
@@ -1719,14 +1968,130 @@ export function createInggiProjectorStage(container) {
             type: 'checkpoint',
             id: cp.id,
             name: cp.name,
+            pointsDelta: 50,
             points: animState.gamePoints,
+            keysFound: animState.keysFound,
+            newKeyUnlocked: animState.keysFound > prevKeys,
+            worldLevel: animState.worldLevel,
             collectedCoins: animState.collectedCoins,
             totalCoins: gameCoins.length,
             reachedCount: animState.reachedCheckpoints,
             totalCheckpoints: journeyCheckpoints.length,
+            defeatedEnemies: animState.defeatedEnemies,
             allDone: animState.reachedCheckpoints >= journeyCheckpoints.length,
           });
         }
+      }
+
+      // Animate Shadow Guardian Enemies (patrol + knockback + hit flash!)
+      for (let i = 0; i < shadowEnemies.length; i++) {
+        const en = shadowEnemies[i];
+        const showEn = en.alive && en.world === animState.worldLevel;
+        en.group.visible = showEn;
+        if (!showEn) continue;
+        en.x += en.vx * dt;
+        en.z += en.vz * dt;
+        en.vx *= Math.pow(0.08, dt);
+        en.vz *= Math.pow(0.08, dt);
+        const patrolX = en.homeX + Math.sin(t * 0.9 + en.phase) * 1.9;
+        const patrolZ = en.homeZ + Math.cos(t * 0.75 + en.phase) * 1.9;
+        en.x = lerp(en.x, patrolX, Math.min(1, dt * 1.6));
+        en.z = lerp(en.z, patrolZ, Math.min(1, dt * 1.6));
+        en.group.position.set(en.x, 1.0 + Math.sin(t * 3.2 + en.phase) * 0.24, en.z);
+        en.body.rotation.y += dt * 1.8;
+        en.aura.rotation.z -= dt * 2.4;
+        if (en.hitFlash > 0) {
+          en.hitFlash = Math.max(0, en.hitFlash - dt);
+          en.bodyMat.emissive.setHex(en.hitFlash > 0 ? 0xffffff : (en.elite ? 0x581c87 : 0x3b0764));
+          en.bodyMat.emissiveIntensity = en.hitFlash > 0 ? 2.4 : 0.65;
+        }
+      }
+
+      // World 1 Portal Dimensi Avessia (appears once 1+ key unlocked, active glow when 3 keys!)
+      const showPortal = animState.worldLevel === 1 && animState.keysFound >= 1;
+      avessiaPortalGroup.visible = showPortal;
+      if (showPortal) {
+        portalRing.rotation.z += dt * (animState.keysFound >= 3 ? 1.8 : 0.6);
+        portalCoreMat.opacity = animState.keysFound >= 3
+          ? (0.58 + Math.sin(t * 5) * 0.16)
+          : 0.22;
+        if (animState.keysFound >= 3 && Math.hypot(animState.posX - 0, animState.posZ + 12.5) < 2.2) {
+          // Enter Lingkungan 2: Kota Avessia!
+          animState.worldLevel = 2;
+          rockEnvGroup.visible = false;
+          avessiaEnvGroup.visible = true;
+          scene.fog = new THREE.FogExp2(0x160f2e, 0.011);
+          animState.posX = 0; animState.posZ = 6.0;
+          animState.targetX = 0; animState.targetZ = 6.0;
+          animState.gameCamYaw = 0;
+          if (animState.visualFxEnabled) spawnFxBurst('hologram', 28);
+          animState.onGameEvent?.({
+            type: 'world_change',
+            worldLevel: 2,
+            points: animState.gamePoints,
+            keysFound: animState.keysFound,
+          });
+        }
+      }
+
+      // World 2: Kota Avessia floating crystals & Grand Citadel objective!
+      if (animState.worldLevel === 2) {
+        for (let i = 0; i < avFloatingCrystals.length; i++) {
+          const fc = avFloatingCrystals[i];
+          fc.mesh.rotation.y += dt * 1.4;
+          fc.mesh.position.y = fc.baseY + Math.sin(t * 2.2 + fc.phase) * 0.35;
+        }
+        avCoreGem.rotation.y += dt * 1.8;
+        avCoreGem.rotation.x += dt * 0.7;
+        if (!animState.avessiaReached && Math.hypot(animState.posX - 0, animState.posZ + 26.0) < 3.4) {
+          animState.avessiaReached = true;
+          animState.gamePoints += 200;
+          animState.saltoProgress = 0.0;
+          if (animState.visualFxEnabled) spawnFxBurst('celebrate', 28);
+          animState.onGameEvent?.({
+            type: 'avessia_complete',
+            pointsDelta: 200,
+            points: animState.gamePoints,
+            keysFound: animState.keysFound,
+            worldLevel: 2,
+          });
+        }
+      }
+
+      // Animate Combat, Jurus & Action 3D VFX
+      combatFxGroup.position.set(animState.posX, animState.jumpY, animState.posZ);
+      if (animState.slashTimer > 0) {
+        animState.slashTimer = Math.max(0, animState.slashTimer - dt);
+        const p = 1 - animState.slashTimer / 0.32;
+        slashMesh.visible = true;
+        slashMesh.rotation.z = animState.yaw + p * 2.6;
+        slashMesh.scale.setScalar(0.85 + p * 0.9);
+        slashMat.opacity = (1 - p) * 0.92;
+      } else {
+        slashMesh.visible = false;
+      }
+      if (animState.jurusTimer > 0) {
+        animState.jurusTimer = Math.max(0, animState.jurusTimer - dt);
+        const p = 1 - animState.jurusTimer / 0.75;
+        jurusWave.visible = true;
+        jurusWave.scale.setScalar(0.7 + p * 6.2);
+        jurusWaveMat.opacity = (1 - p) * 0.95;
+        jurusPillar.visible = true;
+        jurusPillar.rotation.y += dt * 8.0;
+        jurusPillar.scale.set(1 + p * 1.6, 1, 1 + p * 1.6);
+        jurusPillarMat.opacity = (1 - p) * 0.65;
+      } else {
+        jurusWave.visible = false;
+        jurusPillar.visible = false;
+      }
+      if (animState.actionTimer > 0) {
+        animState.actionTimer = Math.max(0, animState.actionTimer - dt);
+        const p = 1 - animState.actionTimer / 0.55;
+        actionPulse.visible = true;
+        actionPulse.scale.setScalar(1.0 + p * 7.5);
+        actionPulseMat.opacity = (1 - p) * 0.85;
+      } else {
+        actionPulse.visible = false;
       }
     } else {
       // Smooth wide-arena locomotion towards (targetX, targetZ)
@@ -2182,8 +2547,11 @@ export function createInggiProjectorStage(container) {
       animState.gameMode = active;
       gameItemsGroup.visible = active;
       if (active) {
-        rockEnvGroup.visible = true;
-        scene.fog = new THREE.FogExp2(0xbde7ff, 0.0095);
+        rockEnvGroup.visible = animState.worldLevel === 1;
+        avessiaEnvGroup.visible = animState.worldLevel === 2;
+        scene.fog = animState.worldLevel === 2
+          ? new THREE.FogExp2(0x160f2e, 0.011)
+          : new THREE.FogExp2(0xbde7ff, 0.0095);
         animState.standbyBlank = false;
         animState.holoMode = 'solid';
         stagePivot.visible = true;
@@ -2203,11 +2571,16 @@ export function createInggiProjectorStage(container) {
         animState.yaw = 0;
         animState.jumpY = 0;
         animState.jumpVel = 0;
+        rockEnvGroup.visible = true;
+        avessiaEnvGroup.visible = false;
+        scene.fog = new THREE.FogExp2(0xbde7ff, 0.0095);
       }
       animState.onGameEvent?.({
         type: 'mode',
         active,
         points: animState.gamePoints,
+        keysFound: animState.keysFound,
+        worldLevel: animState.worldLevel,
         collectedCoins: animState.collectedCoins,
         totalCoins: gameCoins.length,
         reachedCount: animState.reachedCheckpoints,
@@ -2224,6 +2597,160 @@ export function createInggiProjectorStage(container) {
         if (animState.visualFxEnabled) spawnFxBurst('jumping', 12);
       }
     },
+    triggerAttack() {
+      if (!animState.gameMode) return;
+      animState.slashTimer = 0.32;
+      animState.spinRemaining = Math.max(animState.spinRemaining, Math.PI * 0.85);
+      animState.expression = 'excited';
+      if (animState.visualFxEnabled) spawnFxBurst('speak', 14);
+      let hits = 0;
+      let defeated = 0;
+      const computeKeys = (pts) => (pts >= 80 ? 3 : pts >= 40 ? 2 : pts >= 10 ? 1 : 0);
+      for (const en of shadowEnemies) {
+        if (!en.alive || en.world !== animState.worldLevel) continue;
+        const d = Math.hypot(en.x - animState.posX, en.z - animState.posZ);
+        if (d < 4.2) {
+          hits++;
+          en.hp -= 1;
+          en.hitFlash = 0.22;
+          const nx = d > 0.01 ? (en.x - animState.posX) / d : 0;
+          const nz = d > 0.01 ? (en.z - animState.posZ) / d : -1;
+          en.vx = nx * 9.5;
+          en.vz = nz * 9.5;
+          if (en.hp <= 0) {
+            en.alive = false;
+            en.group.visible = false;
+            defeated++;
+            animState.defeatedEnemies++;
+            animState.gamePoints += 25;
+            const prevKeys = animState.keysFound;
+            animState.keysFound = Math.max(animState.keysFound, computeKeys(animState.gamePoints));
+            if (animState.visualFxEnabled) spawnFxBurst('celebrate', 24);
+            animState.onGameEvent?.({
+              type: 'enemy_defeated',
+              pointsDelta: 25,
+              points: animState.gamePoints,
+              keysFound: animState.keysFound,
+              newKeyUnlocked: animState.keysFound > prevKeys,
+              worldLevel: animState.worldLevel,
+              defeatedEnemies: animState.defeatedEnemies,
+            });
+          }
+        }
+      }
+      if (hits > 0 && defeated === 0) {
+        animState.onGameEvent?.({ type: 'combat_hit', hits, points: animState.gamePoints, keysFound: animState.keysFound, worldLevel: animState.worldLevel });
+      }
+    },
+    triggerJurus() {
+      if (!animState.gameMode) return;
+      animState.jurusTimer = 0.75;
+      animState.saltoProgress = 0.0;
+      animState.expression = 'excited';
+      if (animState.visualFxEnabled) spawnFxBurst('celebrate', 28);
+      const computeKeys = (pts) => (pts >= 80 ? 3 : pts >= 40 ? 2 : pts >= 10 ? 1 : 0);
+      let defeated = 0;
+      for (const en of shadowEnemies) {
+        if (!en.alive || en.world !== animState.worldLevel) continue;
+        const d = Math.hypot(en.x - animState.posX, en.z - animState.posZ);
+        if (d < 8.5) {
+          en.hp = 0;
+          en.alive = false;
+          en.group.visible = false;
+          defeated++;
+          animState.defeatedEnemies++;
+          animState.gamePoints += 25;
+          const prevKeys = animState.keysFound;
+          animState.keysFound = Math.max(animState.keysFound, computeKeys(animState.gamePoints));
+          animState.onGameEvent?.({
+            type: 'enemy_defeated',
+            jurus: true,
+            pointsDelta: 25,
+            points: animState.gamePoints,
+            keysFound: animState.keysFound,
+            newKeyUnlocked: animState.keysFound > prevKeys,
+            worldLevel: animState.worldLevel,
+            defeatedEnemies: animState.defeatedEnemies,
+          });
+        }
+      }
+      if (defeated === 0) {
+        animState.onGameEvent?.({ type: 'jurus_cast', points: animState.gamePoints, keysFound: animState.keysFound, worldLevel: animState.worldLevel });
+      }
+    },
+    triggerAction() {
+      if (!animState.gameMode) return;
+      animState.actionTimer = 0.55;
+      if (animState.visualFxEnabled) spawnFxBurst('hologram', 18);
+      // Magnet nearby coins within 4.5m or enter Avessia Portal if nearby!
+      const computeKeys = (pts) => (pts >= 80 ? 3 : pts >= 40 ? 2 : pts >= 10 ? 1 : 0);
+      if (animState.worldLevel === 1 && animState.keysFound >= 3 && Math.hypot(animState.posX, animState.posZ + 12.5) < 5.5) {
+        this.enterWorld2Avessia();
+        return;
+      }
+      let pulled = 0;
+      for (const c of gameCoins) {
+        if (c.collected) continue;
+        if (Math.hypot(animState.posX - c.x, animState.posZ - c.z) < 4.5) {
+          c.collected = true;
+          c.mesh.visible = false;
+          animState.collectedCoins++;
+          animState.gamePoints += 10;
+          pulled++;
+          const prevKeys = animState.keysFound;
+          animState.keysFound = Math.max(animState.keysFound, computeKeys(animState.gamePoints));
+          animState.onGameEvent?.({
+            type: 'coin',
+            pointsDelta: 10,
+            points: animState.gamePoints,
+            keysFound: animState.keysFound,
+            newKeyUnlocked: animState.keysFound > prevKeys,
+            worldLevel: animState.worldLevel,
+            collectedCoins: animState.collectedCoins,
+            totalCoins: gameCoins.length,
+          });
+        }
+      }
+      if (pulled === 0) {
+        animState.onGameEvent?.({
+          type: 'action_scan',
+          points: animState.gamePoints,
+          keysFound: animState.keysFound,
+          worldLevel: animState.worldLevel,
+        });
+      }
+    },
+    enterWorld2Avessia() {
+      animState.worldLevel = 2;
+      rockEnvGroup.visible = false;
+      avessiaEnvGroup.visible = true;
+      scene.fog = new THREE.FogExp2(0x160f2e, 0.011);
+      animState.posX = 0; animState.posZ = 6.0;
+      animState.targetX = 0; animState.targetZ = 6.0;
+      animState.yaw = 0; animState.gameCamYaw = 0;
+      if (animState.visualFxEnabled) spawnFxBurst('hologram', 28);
+      animState.onGameEvent?.({
+        type: 'world_change',
+        worldLevel: 2,
+        points: animState.gamePoints,
+        keysFound: animState.keysFound,
+      });
+    },
+    returnWorld1() {
+      animState.worldLevel = 1;
+      rockEnvGroup.visible = true;
+      avessiaEnvGroup.visible = false;
+      scene.fog = new THREE.FogExp2(0xbde7ff, 0.0095);
+      animState.posX = 0; animState.posZ = 0;
+      animState.targetX = 0; animState.targetZ = 0;
+      animState.yaw = 0; animState.gameCamYaw = 0;
+      animState.onGameEvent?.({
+        type: 'world_change',
+        worldLevel: 1,
+        points: animState.gamePoints,
+        keysFound: animState.keysFound,
+      });
+    },
     addGameCamYaw(deltaRad) {
       animState.gameCamYaw += deltaRad;
     },
@@ -2231,6 +2758,13 @@ export function createInggiProjectorStage(container) {
       animState.gamePoints = 0;
       animState.collectedCoins = 0;
       animState.reachedCheckpoints = 0;
+      animState.defeatedEnemies = 0;
+      animState.keysFound = 0;
+      animState.worldLevel = 1;
+      animState.avessiaReached = false;
+      rockEnvGroup.visible = true;
+      avessiaEnvGroup.visible = false;
+      scene.fog = new THREE.FogExp2(0xbde7ff, 0.0095);
       animState.posX = 0;
       animState.posZ = 0;
       animState.targetX = 0;
@@ -2249,9 +2783,18 @@ export function createInggiProjectorStage(container) {
         cp.ringMat.color.setHex(cp.color);
         cp.ringMat.emissive.setHex(cp.color);
       }
+      for (const en of shadowEnemies) {
+        en.alive = true;
+        en.hp = en.maxHp;
+        en.x = en.homeX;
+        en.z = en.homeZ;
+        en.vx = 0; en.vz = 0;
+      }
       animState.onGameEvent?.({
         type: 'reset',
         points: 0,
+        keysFound: 0,
+        worldLevel: 1,
         collectedCoins: 0,
         totalCoins: gameCoins.length,
         reachedCount: 0,
@@ -2265,11 +2808,17 @@ export function createInggiProjectorStage(container) {
       return {
         active: animState.gameMode,
         points: animState.gamePoints,
+        keysFound: animState.keysFound,
+        worldLevel: animState.worldLevel,
+        avessiaReached: animState.avessiaReached,
+        defeatedEnemies: animState.defeatedEnemies,
         collectedCoins: animState.collectedCoins,
         totalCoins: gameCoins.length,
         reachedCount: animState.reachedCheckpoints,
         totalCheckpoints: journeyCheckpoints.length,
-        nextCheckpoint: journeyCheckpoints.find((c) => !c.reached)?.name || '🏆 Semua Pos Selesai!',
+        nextCheckpoint: animState.worldLevel === 2
+          ? (animState.avessiaReached ? '👑 Kota Avessia Ditemukan!' : '🏰 Gerbang Inti Kota Avessia')
+          : (animState.keysFound >= 3 ? '🌀 Portal Dimensi Avessia (Z -12)' : (journeyCheckpoints.find((c) => !c.reached)?.name || '🌀 Cari Kunci Avessia')),
       };
     },
     loadGlbFile(arrayBuffer, onDone, onErr) {

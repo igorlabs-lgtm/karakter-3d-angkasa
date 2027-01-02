@@ -565,6 +565,78 @@
       background: linear-gradient(135deg, #22c55e 0%, #0ea5e9 100%);
       color: #042f2e;
     }
+    /* Bottom-Left On-Screen WASD / Directional Pad */
+    .game-dpad {
+      position: absolute; bottom: 44px; left: 16px; z-index: 14;
+      display: grid; grid-template-columns: repeat(3, 46px); grid-template-rows: repeat(3, 44px);
+      gap: 5px; user-select: none; touch-action: none;
+    }
+    .dpad-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      border-radius: 12px; padding: 0; font-size: 13px; font-weight: 800; line-height: 1.05;
+      background: rgba(10, 18, 36, 0.78); border: 1.5px solid rgba(56, 189, 248, 0.55);
+      color: #e0f2fe; backdrop-filter: blur(8px); box-shadow: 0 6px 16px rgba(0,0,0,0.45);
+      touch-action: none;
+    }
+    .dpad-btn small { font-size: 9px; opacity: 0.8; font-family: monospace; }
+    .dpad-btn:active, .dpad-btn.pressed {
+      background: rgba(56, 189, 248, 0.85); color: #082f49; transform: scale(0.94);
+    }
+    /* Bottom-Right Toggleable Action / Combat / Jurus Pad */
+    .game-action-wrap {
+      position: absolute; bottom: 44px; right: 16px; z-index: 14;
+      display: flex; flex-direction: column; align-items: flex-end; gap: 6px;
+      user-select: none; touch-action: none;
+    }
+    .pad-tab-toggle {
+      padding: 4px 11px; border-radius: 999px; font-size: 11px; font-weight: 800;
+      background: rgba(15, 23, 42, 0.86); border: 1.5px solid rgba(251, 191, 36, 0.65);
+      color: #fde047; backdrop-filter: blur(8px); cursor: pointer;
+    }
+    .game-action-pad {
+      display: grid; grid-template-columns: repeat(2, 74px); gap: 7px;
+    }
+    .act-btn {
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      height: 54px; border-radius: 14px; padding: 4px; font-size: 12px; font-weight: 800;
+      backdrop-filter: blur(8px); box-shadow: 0 6px 18px rgba(0,0,0,0.48);
+      border: 1.5px solid rgba(255,255,255,0.22); color: #fff; touch-action: none;
+    }
+    .act-btn small { font-size: 9px; opacity: 0.85; font-family: monospace; }
+    .act-btn:active, .act-btn.pressed { transform: scale(0.93); filter: brightness(1.2); }
+    .act-jump { background: linear-gradient(135deg, rgba(14,165,233,0.88), rgba(37,99,235,0.88)); border-color: #7dd3fc; }
+    .act-action { background: linear-gradient(135deg, rgba(16,185,129,0.88), rgba(5,150,105,0.88)); border-color: #6ee7b7; }
+    .act-attack { background: linear-gradient(135deg, rgba(239,68,68,0.90), rgba(185,28,28,0.90)); border-color: #fca5a5; }
+    .act-jurus { background: linear-gradient(135deg, rgba(245,158,11,0.92), rgba(147,51,234,0.92)); border-color: #fde047; }
+    /* Dark Cinematic Clue Overlay (Misi Kota Avessia) */
+    .dark-cinematic {
+      position: absolute; inset: 0; z-index: 20;
+      display: flex; flex-direction: column; justify-content: space-between; align-items: center;
+      background: radial-gradient(circle at center, rgba(15, 8, 32, 0.42) 0%, rgba(3, 2, 10, 0.90) 78%);
+      pointer-events: auto; animation: cineFadeIn 0.35s ease;
+    }
+    .cine-bar { width: 100%; height: 42px; background: #020108; border-bottom: 1px solid rgba(168, 85, 247, 0.35); }
+    .cine-bar.bottom { border-bottom: none; border-top: 1px solid rgba(168, 85, 247, 0.35); }
+    .cine-card {
+      max-width: min(88%, 540px); padding: 16px 22px; border-radius: 16px; text-align: center;
+      background: linear-gradient(145deg, rgba(13, 8, 28, 0.92), rgba(26, 12, 46, 0.92));
+      border: 1.5px solid rgba(192, 132, 252, 0.58);
+      box-shadow: 0 0 42px rgba(124, 58, 237, 0.45), inset 0 1px 0 rgba(255,255,255,0.12);
+      color: #f3e8ff;
+    }
+    .cine-tag {
+      display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: 0.14em;
+      text-transform: uppercase; padding: 3px 10px; border-radius: 999px;
+      background: rgba(168, 85, 247, 0.28); color: #e9d5ff; border: 1px solid rgba(192, 132, 252, 0.5);
+      margin-bottom: 8px;
+    }
+    .cine-title { margin: 0 0 6px; font-size: 18px; font-weight: 800; color: #fde047; text-shadow: 0 0 16px rgba(251,191,36,0.45); }
+    .cine-desc { margin: 0 0 12px; font-size: 13px; line-height: 1.48; color: #e2e8f0; }
+    .cine-actions { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; }
+    @keyframes cineFadeIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
   </style>
 </head>
 <body>
@@ -572,7 +644,7 @@
     <div class="header">
       <div>
         <h1 class="title"><span class="dot"></span><span id="app-title">INGGI 3D AI — Vision &amp; Proactive Scan (Suara Leda)</span></h1>
-        <p class="sub">3D Open-World 10× · Mode Game Journey · Suara Leda (Gemini 4 Live) · Kamera Vision 1 FPS · Mic 3 Menit · FFT Lip-Sync</p>
+        <p class="sub">3D Open-World 10× · Mode Game &amp; Kota Avessia · Suara Leda (Gemini 4 Live) · Kamera Vision 1 FPS · Mic 3 Menit · FFT Lip-Sync</p>
       </div>
       <div class="row">
         <span id="timer-badge" class="pill">Timer 03:00</span>
@@ -591,15 +663,54 @@
       <!-- Floating Mode Game Journey HUD -->
       <div id="game-hud" class="game-hud hidden">
         <span id="game-points" class="game-hud-pill gold">⭐ Poin: 0</span>
+        <span id="game-keys" class="game-hud-pill" style="background:rgba(168,85,247,0.26);color:#e9d5ff;border:1px solid rgba(192,132,252,0.5);">🔑 Kunci: 0/3</span>
         <span id="game-coins" class="game-hud-pill">🪙 Koin: 0/24</span>
         <span id="game-journey" class="game-hud-pill emerald">🗺️ Journey: 0/4</span>
-        <span id="game-next-zone" class="game-hud-pill">📍 Tujuan: 🌿 Pos 1: Lembah Ceria</span>
+        <span id="game-next-zone" class="game-hud-pill">📍 🌿 Pos 1: Lembah Ceria</span>
+        <button id="btn-enter-avessia" class="hidden" type="button" style="padding:4px 10px;font-size:11px;background:linear-gradient(90deg,#7c3aed,#f59e0b);border-color:transparent;color:#fff;font-weight:800;">🌀 Masuk Kota Avessia</button>
         <button id="btn-game-reset" type="button" style="padding:4px 9px;font-size:11px;">↻ Reset</button>
         <button id="btn-game-exit" type="button" style="padding:4px 9px;font-size:11px;background:#ef4444;border-color:transparent;">🚪 Keluar</button>
       </div>
       <div id="game-toast" class="game-toast hidden">+10 Poin!</div>
+
+      <!-- Bottom-Left On-Screen WASD / Directional Pad -->
+      <div id="game-dpad" class="game-dpad hidden" aria-label="Kontrol Arah WASD">
+        <span></span>
+        <button class="dpad-btn" data-dir="w" type="button">▲<small>W</small></button>
+        <span></span>
+        <button class="dpad-btn" data-dir="a" type="button">◀<small>A</small></button>
+        <button class="dpad-btn" data-dir="s" type="button">▼<small>S</small></button>
+        <button class="dpad-btn" data-dir="d" type="button">▶<small>D</small></button>
+      </div>
+
+      <!-- Bottom-Right Toggleable Action / Combat / Jurus Pad -->
+      <div id="game-action-wrap" class="game-action-wrap hidden">
+        <button id="btn-pad-toggle" class="pad-tab-toggle" type="button">🎮 Tab Aksi ▾</button>
+        <div id="game-action-pad" class="game-action-pad">
+          <button id="btn-pad-jump" class="act-btn act-jump" type="button">🦘 Lompat<small>Spasi</small></button>
+          <button id="btn-pad-action" class="act-btn act-action" type="button">⚡ Action<small>E</small></button>
+          <button id="btn-pad-attack" class="act-btn act-attack" type="button">⚔️ Serang<small>J</small></button>
+          <button id="btn-pad-jurus" class="act-btn act-jurus" type="button">🔥 Jurus<small>K</small></button>
+        </div>
+      </div>
+
+      <!-- Dark Cinematic Clue Overlay (Triggered on Points — Misi Mencari Kota Avessia) -->
+      <div id="dark-cinematic" class="dark-cinematic hidden" role="dialog" aria-label="Dark Cinematic Petunjuk Kota Avessia">
+        <div class="cine-bar"></div>
+        <div class="cine-card">
+          <span id="cine-tag" class="cine-tag">🌑 DARK CINEMATIC · KUNCI AVESSIA</span>
+          <h3 id="cine-title" class="cine-title">Fragmen Kunci Jawaban Ditemukan!</h3>
+          <p id="cine-desc" class="cine-desc">Di balik kabut lembah, prasasti kuno memancarkan cahaya ungu menuju gerbang Kota Avessia...</p>
+          <div class="cine-actions">
+            <button id="btn-cine-avessia" class="hidden" type="button" style="background:linear-gradient(90deg,#7c3aed,#f59e0b);color:#fff;border-color:transparent;font-weight:800;">🌀 Masuki Lingkungan 2: Kota Avessia</button>
+            <button id="btn-cine-close" type="button" style="background:rgba(255,255,255,0.14);border-color:rgba(255,255,255,0.3);">Lanjut Petualangan ⏭</button>
+          </div>
+        </div>
+        <div class="cine-bar bottom"></div>
+      </div>
+
       <div id="game-controls-hint" class="game-controls-hint hidden">
-        🎮 WASD / Panah: Jalan Bebas · Spasi: Lompat · E / Shift: Salto 360° · Drag Mouse: Putar Kamera · Esc: Keluar
+        🎮 WASD: Jalan · Spasi: Lompat · E: Action · J: Serang · K: Jurus · Drag: Putar Kamera
       </div>
       <div id="floating-status" class="float-status">
         <span id="state-dot" class="dot" style="background:#5cb8e4;"></span>

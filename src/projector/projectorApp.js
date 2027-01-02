@@ -1063,20 +1063,77 @@ document.getElementById('btn-clear-cache')?.addEventListener('click', () => {
   clearAllCachesAndReload(false);
 });
 
-// --- PLAYABLE MODE GAME (10X OPEN-WORLD FREE-ROAM + COINS + 4-ZONE JOURNEY) ---
+// --- PLAYABLE MODE GAME (10X OPEN-WORLD + D-PAD + COMBAT/JURUS + DARK CINEMATIC KOTA AVESSIA) ---
 let gameModeOn = false;
+let actionPadOpen = true;
 const keysHeld = new Set();
+const dpadHeld = new Set();
 const btnGameMode = document.getElementById('btn-game-mode');
 const btnGameExit = document.getElementById('btn-game-exit');
 const btnGameReset = document.getElementById('btn-game-reset');
+const btnEnterAvessia = document.getElementById('btn-enter-avessia');
 const gameHudEl = document.getElementById('game-hud');
 const gameHintEl = document.getElementById('game-controls-hint');
 const gameToastEl = document.getElementById('game-toast');
 const gamePointsEl = document.getElementById('game-points');
+const gameKeysEl = document.getElementById('game-keys');
 const gameCoinsEl = document.getElementById('game-coins');
 const gameJourneyEl = document.getElementById('game-journey');
 const gameNextZoneEl = document.getElementById('game-next-zone');
+const gameDpadEl = document.getElementById('game-dpad');
+const gameActionWrapEl = document.getElementById('game-action-wrap');
+const gameActionPadEl = document.getElementById('game-action-pad');
+const btnPadToggle = document.getElementById('btn-pad-toggle');
+const darkCineEl = document.getElementById('dark-cinematic');
+const cineTagEl = document.getElementById('cine-tag');
+const cineTitleEl = document.getElementById('cine-title');
+const cineDescEl = document.getElementById('cine-desc');
+const btnCineAvessia = document.getElementById('btn-cine-avessia');
+const btnCineClose = document.getElementById('btn-cine-close');
 let gameToastTimer = null;
+let cineAutoTimer = null;
+let clueCursor = 0;
+
+const AVESSIA_CLUES = [
+  {
+    tag: '🌑 DARK CINEMATIC · PETUNJUK #1',
+    title: 'Jejak Bayangan di Lembah Ceria',
+    desc: 'Poin energimu membangkitkan bisikan kuno: "Tiga Kunci Jawaban tersembunyi di balik koin emas & Penjaga Bayangan. Kumpulkan untuk membuka Gerbang Kota Avessia!"',
+  },
+  {
+    tag: '🌑 DARK CINEMATIC · PETUNJUK #2',
+    title: 'Sandi Air Terjun Pelangi',
+    desc: 'Kabut gelap menyibak prasasti: "Saat cahaya langit bertemu obsidian, Portal Dimensi Kota Avessia akan muncul di utara lembah..."',
+  },
+  {
+    tag: '🌑 DARK CINEMATIC · PETUNJUK #3',
+    title: 'Kunci Jawaban Terkumpul — Gerbang Terbuka!',
+    desc: 'Seluruh 3 Kunci Jawaban bersatu! Portal ungu menuju Lingkungan ke-2: KOTA KUNO AVESSIA kini terbuka. Masuki portal atau tekan tombol di bawah!',
+  },
+  {
+    tag: '🌑 DARK CINEMATIC · KOTA AVESSIA',
+    title: 'Aura Penjaga Kuno Avessia',
+    desc: 'Di dalam Kota Avessia yang diselimuti senja mistis, kalahkan Penjaga Bayangan Elite dengan ⚔️ Serang & 🔥 Jurus, lalu tembus Gerbang Inti di ujung utara!',
+  },
+];
+
+function closeDarkCinematic() {
+  if (cineAutoTimer) { clearTimeout(cineAutoTimer); cineAutoTimer = null; }
+  darkCineEl?.classList.add('hidden');
+}
+
+function showDarkCinematic({ tag, title, desc, showAvessiaBtn = false, autoCloseMs = 3600 }) {
+  if (!darkCineEl) return;
+  if (cineAutoTimer) clearTimeout(cineAutoTimer);
+  if (cineTagEl) cineTagEl.textContent = tag;
+  if (cineTitleEl) cineTitleEl.textContent = title;
+  if (cineDescEl) cineDescEl.textContent = desc;
+  btnCineAvessia?.classList.toggle('hidden', !showAvessiaBtn);
+  darkCineEl.classList.remove('hidden');
+  if (autoCloseMs > 0) {
+    cineAutoTimer = setTimeout(() => closeDarkCinematic(), autoCloseMs);
+  }
+}
 
 function showGameToast(msg) {
   if (!gameToastEl) return;
@@ -1092,27 +1149,37 @@ function showGameToast(msg) {
 function syncGameHud() {
   const gs = stage3D.getGameState();
   if (gamePointsEl) gamePointsEl.textContent = `⭐ Poin: ${gs.points}`;
+  if (gameKeysEl) gameKeysEl.textContent = `🔑 Kunci: ${gs.keysFound}/3`;
   if (gameCoinsEl) gameCoinsEl.textContent = `🪙 Koin: ${gs.collectedCoins}/${gs.totalCoins}`;
-  if (gameJourneyEl) gameJourneyEl.textContent = `🗺️ Journey: ${gs.reachedCount}/${gs.totalCheckpoints}`;
+  if (gameJourneyEl) gameJourneyEl.textContent = gs.worldLevel === 2 ? '🏰 Dunia 2: Avessia' : `🗺️ Journey: ${gs.reachedCount}/${gs.totalCheckpoints}`;
   if (gameNextZoneEl) gameNextZoneEl.textContent = `📍 ${gs.nextCheckpoint}`;
+  if (btnEnterAvessia) {
+    const canEnterW2 = gs.worldLevel === 1 && gs.keysFound >= 3;
+    const inW2 = gs.worldLevel === 2;
+    btnEnterAvessia.classList.toggle('hidden', !canEnterW2 && !inW2);
+    btnEnterAvessia.textContent = inW2 ? '🌿 Kembali Dunia 1' : '🌀 Masuk Kota Avessia';
+  }
 }
 
 function setGameModeUI(on) {
   gameModeOn = Boolean(on);
   keysHeld.clear();
+  dpadHeld.clear();
   stage3D.setGameMode(gameModeOn);
   gameHudEl?.classList.toggle('hidden', !gameModeOn);
   gameHintEl?.classList.toggle('hidden', !gameModeOn);
+  gameDpadEl?.classList.toggle('hidden', !gameModeOn);
+  gameActionWrapEl?.classList.toggle('hidden', !gameModeOn);
   btnGameMode?.classList.toggle('active', gameModeOn);
   if (btnGameMode) btnGameMode.textContent = gameModeOn ? '🚪 Keluar Mode Game (G)' : '🎮 Masuk Mode Game (G)';
   if (gameModeOn) {
-    // Hide speech bubble & status pill during open-world gameplay for clean view
     subtitleBox?.classList.add('hidden');
     floatingStatus?.classList.add('hidden');
     fftHud?.classList.add('hidden');
     syncGameHud();
-    showGameToast('🎮 Mode Game Aktif! Jelajahi 4 Zona & Kumpulkan Poin!');
+    showGameToast('🎮 Mode Game Aktif! Cari Kunci Jawaban Menuju Kota Avessia!');
   } else {
+    closeDarkCinematic();
     subtitleBox?.classList.toggle('hidden', state.hudHidden);
     floatingStatus?.classList.toggle('hidden', state.hudHidden);
     fftHud?.classList.toggle('hidden', state.hudHidden);
@@ -1122,25 +1189,118 @@ function setGameModeUI(on) {
 
 stage3D.setGameEventHandler((ev) => {
   syncGameHud();
-  if (ev.type === 'coin') {
-    showGameToast(`🪙 +10 Poin! Total: ${ev.points} Poin (${ev.collectedCoins}/${ev.totalCoins} Koin)`);
-    playExpressionFx('happy', 0.55);
-  } else if (ev.type === 'checkpoint') {
-    if (ev.allDone) {
-      showGameToast(`🏆 JOURNEY SELESAI! +50 Poin · Total ${ev.points} Poin!`);
-      playExpressionFx('celebrate', 0.75);
+  if (ev.type === 'coin' || ev.type === 'checkpoint' || ev.type === 'enemy_defeated') {
+    const gain = ev.pointsDelta || 10;
+    const isUnlocked = ev.keysFound >= 3 && ev.worldLevel === 1;
+    const label = ev.type === 'enemy_defeated'
+      ? `⚔️ Penjaga Bayangan Kalah! +${gain} Poin`
+      : ev.type === 'checkpoint'
+        ? `✨ Tiba di ${ev.name}! +${gain} Poin`
+        : `🪙 Koin Emas! +${gain} Poin`;
+    showGameToast(`${label} · 🔑 Kunci ${ev.keysFound}/3`);
+    playExpressionFx(ev.type === 'coin' ? 'happy' : 'celebrate', 0.6);
+
+    // Trigger Dark Cinematic Clue on every point gain!
+    const clue = ev.worldLevel === 2
+      ? AVESSIA_CLUES[3]
+      : isUnlocked
+        ? AVESSIA_CLUES[2]
+        : AVESSIA_CLUES[Math.min(1, clueCursor++ % 2)];
+    showDarkCinematic({
+      tag: `${clue.tag} · +${gain} POIN (🔑 ${ev.keysFound}/3)`,
+      title: isUnlocked ? '🔑 3/3 Kunci Jawaban Lengkap — Portal Kota Avessia Terbuka!' : clue.title,
+      desc: clue.desc,
+      showAvessiaBtn: isUnlocked,
+      autoCloseMs: isUnlocked ? 0 : 2800,
+    });
+  } else if (ev.type === 'world_change') {
+    closeDarkCinematic();
+    if (ev.worldLevel === 2) {
+      playHologramSpawnSfx(0.65);
+      showDarkCinematic({
+        tag: '🏰 LINGKUNGAN KE-2 · KOTA KUNO AVESSIA',
+        title: 'Selamat Datang di Kota Avessia!',
+        desc: 'Langit senja mistis dan pilar obsidian menyambutmu. Kalahkan Penjaga Bayangan Elite dengan ⚔️ Serang & 🔥 Jurus, lalu temukan Gerbang Inti Kota Avessia di ujung utara!',
+        showAvessiaBtn: false,
+        autoCloseMs: 3600,
+      });
     } else {
-      showGameToast(`✨ +50 Poin! Tiba di ${ev.name}`);
-      playExpressionFx('celebrate', 0.65);
+      showGameToast('🌿 Kembali ke Lingkungan 1: Lembah Ceria');
     }
+  } else if (ev.type === 'avessia_complete') {
+    playExpressionFx('celebrate', 0.8);
+    showDarkCinematic({
+      tag: '👑 MISI KOTA AVESSIA SELESAI! · +200 POIN',
+      title: `Kota Kuno Avessia Ditemukan! (Total ${ev.points} Poin)`,
+      desc: 'Luar biasa! Inggi berhasil memecahkan Kunci Jawaban dan mencapai Gerbang Inti Kota Avessia!',
+      showAvessiaBtn: false,
+      autoCloseMs: 0,
+    });
+  } else if (ev.type === 'combat_hit') {
+    showGameToast('⚔️ Serangan Mengenai Penjaga Bayangan!');
+    playExpressionFx('happy', 0.45);
+  } else if (ev.type === 'jurus_cast') {
+    showGameToast('🔥 JURUS BADAI ANGKASA!');
+    playExpressionFx('celebrate', 0.65);
+  } else if (ev.type === 'action_scan') {
+    showGameToast('⚡ Radar Action: Cari Koin Emas & Penjaga Bayangan!');
+    playExpressionFx('happy', 0.4);
   } else if (ev.type === 'reset') {
-    showGameToast('↻ Journey di-reset! Ayo mulai petualangan baru!');
+    clueCursor = 0;
+    closeDarkCinematic();
+    showGameToast('↻ Misi di-reset! Ayo mulai pencarian Kota Avessia!');
   }
 });
 
 btnGameMode?.addEventListener('click', () => setGameModeUI(!gameModeOn));
 btnGameExit?.addEventListener('click', () => setGameModeUI(false));
 btnGameReset?.addEventListener('click', () => stage3D.resetGameJourney());
+btnEnterAvessia?.addEventListener('click', () => {
+  const gs = stage3D.getGameState();
+  if (gs.worldLevel === 2) stage3D.returnWorld1();
+  else stage3D.enterWorld2Avessia();
+});
+btnCineClose?.addEventListener('click', closeDarkCinematic);
+btnCineAvessia?.addEventListener('click', () => {
+  closeDarkCinematic();
+  stage3D.enterWorld2Avessia();
+});
+
+// Bottom-Right Tab Toggle (show/hide Jump, Action, Serang, Jurus pad)
+btnPadToggle?.addEventListener('click', () => {
+  actionPadOpen = !actionPadOpen;
+  gameActionPadEl?.classList.toggle('hidden', !actionPadOpen);
+  if (btnPadToggle) btnPadToggle.textContent = actionPadOpen ? '🎮 Tab Aksi ▾' : '🎮 Tab Aksi ▴';
+});
+
+// Bottom-Right Combat & Action Buttons
+document.getElementById('btn-pad-jump')?.addEventListener('click', () => {
+  stage3D.triggerJump();
+  playExpressionFx('jumping', 0.5);
+});
+document.getElementById('btn-pad-action')?.addEventListener('click', () => {
+  stage3D.triggerAction();
+});
+document.getElementById('btn-pad-attack')?.addEventListener('click', () => {
+  stage3D.triggerAttack();
+  playExpressionFx('happy', 0.5);
+});
+document.getElementById('btn-pad-jurus')?.addEventListener('click', () => {
+  stage3D.triggerJurus();
+  playExpressionFx('celebrate', 0.7);
+});
+
+// Bottom-Left On-Screen WASD D-Pad (supports press-and-hold via mouse & touch!)
+gameDpadEl?.querySelectorAll('.dpad-btn').forEach((btn) => {
+  const dir = btn.dataset.dir;
+  if (!dir) return;
+  const press = (ev) => { ev.preventDefault(); dpadHeld.add(dir); btn.classList.add('pressed'); };
+  const release = () => { dpadHeld.delete(dir); btn.classList.remove('pressed'); };
+  btn.addEventListener('pointerdown', press);
+  btn.addEventListener('pointerup', release);
+  btn.addEventListener('pointerleave', release);
+  btn.addEventListener('pointercancel', release);
+});
 
 window.addEventListener('keydown', (e) => {
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
@@ -1158,14 +1318,26 @@ window.addEventListener('keydown', (e) => {
       playExpressionFx('jumping', 0.5);
       return;
     }
-    if (k === 'e' || e.key === 'Shift') {
+    if (k === 'e') {
       e.preventDefault();
-      stage3D.triggerSalto();
-      playExpressionFx('celebrate', 0.6);
+      stage3D.triggerAction();
+      return;
+    }
+    if (k === 'j') {
+      e.preventDefault();
+      stage3D.triggerAttack();
+      playExpressionFx('happy', 0.5);
+      return;
+    }
+    if (k === 'k' || e.key === 'Shift') {
+      e.preventDefault();
+      stage3D.triggerJurus();
+      playExpressionFx('celebrate', 0.7);
       return;
     }
     if (e.key === 'Escape') {
-      setGameModeUI(false);
+      if (!darkCineEl?.classList.contains('hidden')) closeDarkCinematic();
+      else setGameModeUI(false);
       return;
     }
   }
@@ -1179,7 +1351,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', (e) => {
   keysHeld.delete(e.key.toLowerCase());
 });
-window.addEventListener('blur', () => keysHeld.clear());
+window.addEventListener('blur', () => { keysHeld.clear(); dpadHeld.clear(); });
 
 let dragging = false, lastX = 0;
 stageHost.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; });
@@ -1229,8 +1401,10 @@ function loop(now) {
     else updateTimerUI();
   }
   if (gameModeOn) {
-    const mx = (keysHeld.has('d') || keysHeld.has('arrowright') ? 1 : 0) - (keysHeld.has('a') || keysHeld.has('arrowleft') ? 1 : 0);
-    const mz = (keysHeld.has('w') || keysHeld.has('arrowup') ? 1 : 0) - (keysHeld.has('s') || keysHeld.has('arrowdown') ? 1 : 0);
+    const mx = (keysHeld.has('d') || keysHeld.has('arrowright') || dpadHeld.has('d') ? 1 : 0)
+      - (keysHeld.has('a') || keysHeld.has('arrowleft') || dpadHeld.has('a') ? 1 : 0);
+    const mz = (keysHeld.has('w') || keysHeld.has('arrowup') || dpadHeld.has('w') ? 1 : 0)
+      - (keysHeld.has('s') || keysHeld.has('arrowdown') || dpadHeld.has('s') ? 1 : 0);
     stage3D.setGameMoveInput(mx, mz);
   }
   sampleFFT(dt);
