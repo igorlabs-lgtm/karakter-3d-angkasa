@@ -2051,11 +2051,11 @@ export function createInggiProjectorStage(container) {
 
   function spawnFxBurst(mode = 'happy', count = 18) {
     const palettes = {
-      hologram: [K.head, K.holo, 0xffffff, K.holoDeep],
+      hologram: [K.head, K.holo, K.white, K.holoDeep],
       happy: [K.cloth, K.heart, K.head, K.accentYellow],
       celebrate: [K.cloth, K.heart, K.feather, K.blush, K.holoDeep],
       jumping: [K.feather, K.cloth, K.head, K.accentYellow],
-      surprised: [K.accentYellow, 0xffffff, K.holoDeep, K.cloth],
+      surprised: [K.accentYellow, K.white, K.holoDeep, K.cloth],
       laughing: [K.blush, K.cloth, K.feather, K.holo],
       wink: [K.heart, K.blush, K.bib, K.cloth],
       thinking: [K.holoDeep, K.holoIndigo, K.holo],
