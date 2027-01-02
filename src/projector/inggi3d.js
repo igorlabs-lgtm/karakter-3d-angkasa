@@ -89,6 +89,34 @@ export function createInggiProjectorStage(container) {
 
   // --- 10X WIDER 4-ZONE ADVENTURE WORLD (VALLEY, RAINBOW WATERFALL, ANCIENT RUINS, WINDMILL HILL) ---
   const rockEnvGroup = new THREE.Group();
+
+  // --- COLLIDER DUNIA (Mode Game) -------------------------------------
+  // Lingkaran XZ tempat Inggi tidak boleh menembus objek. Diikat ke grup
+  // pemiliknya supaya otomatis nonaktif saat World 1 <-> World 2 bertukar.
+  const worldColliders = [];
+  const addCollider = (group, x, z, r) => worldColliders.push({ group, x, z, r });
+  const PLAYER_RADIUS = 0.42;
+
+  function resolveWorldCollision(x, z) {
+    let px = x;
+    let pz = z;
+    // 2 lintasan: dorongan keluar dari satu objek bisa mendorong ke objek lain.
+    for (let pass = 0; pass < 2; pass += 1) {
+      for (const c of worldColliders) {
+        if (!c.group.visible) continue;
+        const dx = px - c.x;
+        const dz = pz - c.z;
+        const min = c.r + PLAYER_RADIUS;
+        const d = Math.hypot(dx, dz);
+        if (d >= min) continue;
+        if (d < 1e-4) { px = c.x + min; continue; }
+        px = c.x + (dx / d) * min;
+        pz = c.z + (dz / d) * min;
+      }
+    }
+    return [px, pz];
+  }
+
   scene.add(rockEnvGroup);
   // ?world=0 menyembuhkan lembah 3D dan menyisakan karakter di atas hitam —
   // untuk kiosk yang memproyeksi ke dinding polos, dan untuk render headless.
@@ -552,6 +580,11 @@ export function createInggiProjectorStage(container) {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.6, 0.95), mRuinStone);
     pillar.position.set(px, 2.3, -2.0); pillar.castShadow = true; pillar.receiveShadow = true;
     ruinsGroup.add(pillar);
+    // Box 0.95 -> radius setengah diagonal 0.67; dihitung ke ruang dunia karena grup diputar.
+    const rRY = -0.45, rPZ = -2.0;
+    addCollider(rockEnvGroup,
+      17.5 + px * Math.cos(rRY) + rPZ * Math.sin(rRY),
+      -9.5 - px * Math.sin(rRY) + rPZ * Math.cos(rRY), 0.67);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.42, 1.25), mRuinStone);
     cap.position.set(px, 4.75, -2.0); cap.castShadow = true;
     ruinsGroup.add(cap);
@@ -580,6 +613,7 @@ export function createInggiProjectorStage(container) {
   const wmTower = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.65, 6.2, 12), new THREE.MeshStandardMaterial({ color: 0xeadac2, roughness: 0.85 }));
   wmTower.position.y = 3.1; wmTower.castShadow = true;
   windmillGroup.add(wmTower);
+  addCollider(rockEnvGroup, 10.5, -23.5, 1.65);
   const wmRoof = new THREE.Mesh(new THREE.ConeGeometry(1.4, 1.8, 12), new THREE.MeshStandardMaterial({ color: 0xc94f3d, roughness: 0.72 }));
   wmRoof.position.y = 7.0; wmRoof.castShadow = true;
   windmillGroup.add(wmRoof);
@@ -695,6 +729,7 @@ export function createInggiProjectorStage(container) {
     const rk = createNaturalRockMesh(rp.r, rp.seed, rp.scl, rp.black);
     rk.position.set(...rp.pos); rk.rotation.set(...rp.rot);
     rockEnvGroup.add(rk);
+    addCollider(rockEnvGroup, rp.pos[0], rp.pos[2], rp.r * rp.scl[0]);
   }
 
   // 11. 20 LUSH SHADY TREES FRAMING ALL 4 ZONES OF THE 10X WORLD!
@@ -724,6 +759,7 @@ export function createInggiProjectorStage(container) {
     const tr = createLushTree(tp.scale, tp.seed);
     tr.position.set(...tp.pos); tr.rotation.y = tp.rotY;
     rockEnvGroup.add(tr);
+    addCollider(rockEnvGroup, tp.pos[0], tp.pos[2], 0.30 * tp.scale);
   }
 
   // 12. GAME JOURNEY SYSTEM: 24 COLLECTIBLE GOLDEN STAR COINS (+10 PT) & 4 JOURNEY CHECKPOINT BEACONS (+50 PT)
@@ -1015,8 +1051,10 @@ export function createInggiProjectorStage(container) {
     animState.playerHp = Math.max(0, animState.playerHp - sn.def.dmg);
     animState.hurtFlash = 0.35;
     const d = Math.hypot(animState.posX - sn.x, animState.posZ - sn.z) || 1;
-    animState.posX = Math.max(-28, Math.min(28, animState.posX + ((animState.posX - sn.x) / d) * 0.9));
-    animState.posZ = Math.max(-32, Math.min(18, animState.posZ + ((animState.posZ - sn.z) / d) * 0.9));
+    [animState.posX, animState.posZ] = resolveWorldCollision(
+      Math.max(-28, Math.min(28, animState.posX + ((animState.posX - sn.x) / d) * 0.9)),
+      Math.max(-32, Math.min(18, animState.posZ + ((animState.posZ - sn.z) / d) * 0.9)),
+    );
     animState.targetX = animState.posX; animState.targetZ = animState.posZ;
     animState.expression = 'surprised';
     if (animState.playerHp <= 0) {
@@ -1278,6 +1316,7 @@ export function createInggiProjectorStage(container) {
       pillar.position.set(px, 3.1, pz);
       pillar.castShadow = true; pillar.receiveShadow = true;
       avessiaEnvGroup.add(pillar);
+      addCollider(avessiaEnvGroup, px, pz, 0.72);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.32, 1.4), mAvGold);
       cap.position.set(px, 6.3 + (i % 3) * 1.4, pz);
       avessiaEnvGroup.add(cap);
@@ -1296,6 +1335,7 @@ export function createInggiProjectorStage(container) {
     tower.position.set(sx, 6.75, 0);
     tower.castShadow = true;
     avCitadel.add(tower);
+    addCollider(avessiaEnvGroup, sx, -26.0, 1.55);
     const spire = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.8, 8), mAvGold);
     spire.position.set(sx, 15.2, 0);
     avCitadel.add(spire);
@@ -2088,6 +2128,7 @@ export function createInggiProjectorStage(container) {
     moveInputZ: 0.0,
     jumpY: 0.0,
     jumpVel: 0.0,
+    jumpJumps: 0,
     gameCamYaw: 0.0,
     gamePoints: 0,
     collectedCoins: 0,
@@ -2267,8 +2308,9 @@ export function createInggiProjectorStage(container) {
         vx /= mag;
         vz /= mag;
         const runSpeed = 6.4;
-        animState.posX = Math.max(-28, Math.min(28, animState.posX + vx * runSpeed * dt));
-        animState.posZ = Math.max(-32, Math.min(18, animState.posZ + vz * runSpeed * dt));
+        const nx = Math.max(-28, Math.min(28, animState.posX + vx * runSpeed * dt));
+        const nz = Math.max(-32, Math.min(18, animState.posZ + vz * runSpeed * dt));
+        [animState.posX, animState.posZ] = resolveWorldCollision(nx, nz);
         animState.targetX = animState.posX;
         animState.targetZ = animState.posZ;
         moveFactor = 1.0;
@@ -2282,14 +2324,20 @@ export function createInggiProjectorStage(container) {
       }
       animState.walkTurnYaw = lerp(animState.walkTurnYaw, 0, Math.min(1, dt * 10));
 
-      // Jump gravity physics
-      if (animState.jumpY > 0 || animState.jumpVel > 0) {
-        animState.jumpVel -= 22.0 * dt;
+      // Jump gravity physics + lompat ganda & glide
+      // (GRAVITY 22 / glide 6 dipertahankan sama seperti adventure_player.gd
+      // supaya feel web dan Godot tidak berbeda jauh.)
+      if (animState.jumpY > 0 || animState.jumpVel !== 0) {
+        const g = animState.jumpJumps >= 2 && animState.jumpVel < 0 ? 6.0 : 22.0;
+        animState.jumpVel -= g * dt;
         animState.jumpY += animState.jumpVel * dt;
         if (animState.jumpY <= 0) {
           animState.jumpY = 0;
           animState.jumpVel = 0;
+          animState.jumpJumps = 0;
         }
+      } else {
+        animState.jumpJumps = 0;
       }
 
       // 3rd-person orbit camera smoothly following Inggi!
@@ -3051,9 +3099,16 @@ export function createInggiProjectorStage(container) {
       animState.moveInputZ = Number(mz) || 0;
     },
     triggerJump() {
-      if (animState.gameMode && !animState.playerDead && animState.jumpY <= 0.02) {
+      if (!animState.gameMode || animState.playerDead) return;
+      if (animState.jumpY <= 0.02) {
         animState.jumpVel = 8.4;
+        animState.jumpJumps = 1;
         if (animState.visualFxEnabled) spawnFxBurst('jumping', 12);
+      } else if (animState.jumpJumps < 2) {
+        // Lompatan kedua: lebih lemah, lalu turun pelan (glide).
+        animState.jumpVel = 8.4 * 0.8;
+        animState.jumpJumps = 2;
+        if (animState.visualFxEnabled) spawnFxBurst('jumping', 18);
       }
     },
     triggerAttack() {
