@@ -10,6 +10,32 @@ import { INGGI_KIOSK_PALETTE as K } from '../data/gddData.js';
  * - 512x512 Glossy Clearcoat Eyes, Sculpted Curved Feather Crest, Brass Overall Buttons, Stitched Backpack
  * - Real-time Audio FFT Lip-Sync + Expressive Childlike Gestures + 4-Way Walking + 360° Spin + Hologram FX
  */
+// Pegas 1 dimensi untuk lag sekunder. Versi penuh ada di src/three/animations.js
+// untuk studio, tapi modul itu 820 baris dan hanya dipakai di bundel studio,
+// jadi projector membawa versi minimalnya sendiri.
+class Spring1D {
+  constructor(initial = 0) {
+    this.value = initial;
+    this.velocity = 0;
+  }
+
+  update(target, dt, stiffness = 140, damping = 12, maxOffset = 0.65) {
+    const step = Math.min(dt, 0.033);
+    if (step <= 0) return this.value;
+    // Sub-step supaya tetap stabil di frame rate rendah.
+    const subDt = step * 0.5;
+    for (let i = 0; i < 2; i += 1) {
+      const accel = (target - this.value) * stiffness - this.velocity * damping;
+      this.velocity += accel * subDt;
+      this.value += this.velocity * subDt;
+    }
+    const lo = target - maxOffset;
+    const hi = target + maxOffset;
+    this.value = Math.max(lo, Math.min(hi, this.value));
+    return this.value;
+  }
+}
+
 export function createInggiProjectorStage(container) {
   const scene = new THREE.Scene();
 
@@ -1818,27 +1844,98 @@ export function createInggiProjectorStage(container) {
     const hand = new THREE.Group();
     hand.position.set(0, -0.24, 0.03);
     el.add(hand);
+    const prims = [];
     for (let f = 0; f < 7; f++) {
       const t = (f - 3) / 3;                       // -1 .. 1, tengah = primer terpanjang
       const flen = 0.150 - Math.abs(t) * 0.032;
-      addM(
+      prims.push(addM(
         hand,
         new THREE.CapsuleGeometry(0.028, flen, 10, 14),
         f >= 3 ? mGreenDark : mGreen,
         [side * t * 0.052, -0.095, 0.012 + f * 0.009],
         [-0.12, 0, side * t * -0.42],
         [0.74, 1, 0.70]
-      );
+      ));
     }
     // P5: alula — "jempol bulu" yang ada di semua burung sejati, selalu terlupa
     // di model kartun. Muncul sebagai tonjolan kecil di tepi depan pergelangan.
     addM(hand, new THREE.CapsuleGeometry(0.026, 0.075, 8, 12), mGreen, [-side * 0.082, -0.055, 0.055], [0.25, 0, side * 0.95], [0.8, 1, 0.75]);
     addM(hand, new THREE.CapsuleGeometry(0.031, 0.10, 10, 14), mGreen, [-side * 0.074, -0.03, 0.035], [0, 0, side * 0.74], [0.82, 1, 0.82]);
 
-    return { sh, el, hand };
+    return { sh, el, hand, prims };
   };
   const leftArm = buildGreenWingArm(-1);
   const rightArm = buildGreenWingArm(1);
+
+  // --- LAG PEGAS SAYAP, EKOR & BU TERBANG -------------------------------
+  // Bulu tidak mengikuti badan secara kaku; ia tertinggal lalu diayun balik
+  // oleh kecepatan sudut animasi utama. Tekniknya diambil dari
+  // src/three/secondaryMotion.js (punya studio) karena kiosk belum punya.
+  //
+  // ATURAN PENTING: animasi utama menulis rotasi dengan lerp(current, target).
+  // Kalau delta tambahan dibiarkan terpasang, lerp frame berikutnya membaca
+  // outputnya sendiri dan simpangan menumpuk. Jadi setiap delta dicatat di
+  // `applied` lalu dilepas lagi di awal frame lewat stripLag().
+  const lag = {
+    applied: [],
+    prev: { lSh: 0, lEl: 0, rSh: 0, rEl: 0, tail: 0, primed: false },
+    shL: new Spring1D(0), shR: new Spring1D(0),
+    elL: new Spring1D(0), elR: new Spring1D(0),
+    tail: new Spring1D(0),
+    primL: Array.from({ length: 7 }, () => new Spring1D(0)),
+    primR: Array.from({ length: 7 }, () => new Spring1D(0)),
+  };
+
+  function stripLag() {
+    for (const w of lag.applied) w.obj.rotation[w.axis] -= w.value;
+    lag.applied.length = 0;
+  }
+
+  function addLag(obj, axis, value) {
+    if (!value) return;
+    obj.rotation[axis] += value;
+    lag.applied.push({ obj, axis, value });
+  }
+
+  function applyLag(dt) {
+    const d = Math.max(0.002, Math.min(0.033, dt));
+    const lSh = leftArm.sh.rotation.z;
+    const lEl = leftArm.el.rotation.z;
+    const rSh = rightArm.sh.rotation.z;
+    const rEl = rightArm.el.rotation.z;
+    const tRot = tailRoot.rotation.x;
+
+    if (lag.prev.primed) {
+      const vs = 0.055;
+      addLag(leftArm.sh, 'z', lag.shL.update(-(lSh - lag.prev.lSh) / d * vs, d, 105, 10));
+      addLag(rightArm.sh, 'z', lag.shR.update(-(rSh - lag.prev.rSh) / d * vs, d, 105, 10));
+      addLag(leftArm.el, 'z', lag.elL.update(-(lEl - lag.prev.lEl) / d * vs * 1.3, d, 125, 11));
+      addLag(rightArm.el, 'z', lag.elR.update(-(rEl - lag.prev.rEl) / d * vs * 1.3, d, 125, 11));
+      addLag(tailRoot, 'z', lag.tail.update(-(tRot - lag.prev.tail) / d * vs * 1.6, d, 90, 9, 0.4));
+
+      // Ujung bulu terbang tertinggal terhadap lengan bawah, dan setiap helai
+      // punya kekakuan lebih kecil dari tetangganya supaya lags merambat.
+      const trailL = lag.elL.value;
+      const trailR = lag.elR.value;
+      leftArm.prims.forEach((pf, i) => {
+        const v = lag.primL[i].update(trailL * (0.5 + i * 0.16), d, 115 - i * 7, 8.5);
+        addLag(pf, 'x', v * 0.5);
+        addLag(pf, 'z', -v * 0.35);
+      });
+      rightArm.prims.forEach((pf, i) => {
+        const v = lag.primR[i].update(trailR * (0.5 + i * 0.16), d, 115 - i * 7, 8.5);
+        addLag(pf, 'x', v * 0.5);
+        addLag(pf, 'z', v * 0.35);
+      });
+    }
+
+    lag.prev.lSh = lSh;
+    lag.prev.lEl = lEl;
+    lag.prev.rSh = rSh;
+    lag.prev.rEl = rEl;
+    lag.prev.tail = tRot;
+    lag.prev.primed = true;
+  }
 
   // P5: EKOR — 6 rectrices. Tanpa ekor, siluet samping/belakang burung hilang
   // dan karakter terlihat seperti boneka tanpa penutup.
@@ -2775,6 +2872,9 @@ export function createInggiProjectorStage(container) {
       torso.rotation.x = lerp(torso.rotation.x, tPitch, k);
       torso.rotation.z = lerp(torso.rotation.z, tRoll, k);
 
+      // Lepas delta frame lalu supaya lerp di bawah membaca nilai murni.
+      stripLag();
+
       // P5: ekor ikut bergerak — ekor kaku terbaca sebagai sirip plastik.
       // Delay terhadap pitch/roll badan = secondary motion murah tanpa spring rig.
       tailRoot.rotation.x = lerp(tailRoot.rotation.x, -0.12 - tPitch * 0.55 + Math.sin(t * 2.1) * 0.045, Math.min(1, dt * 7));
@@ -2789,6 +2889,8 @@ export function createInggiProjectorStage(container) {
       rightArm.sh.rotation.z = lerp(rightArm.sh.rotation.z, rsZ, k);
       rightArm.el.rotation.x = lerp(rightArm.el.rotation.x, reX, k);
       rightArm.el.rotation.z = lerp(rightArm.el.rotation.z, reZ, k);
+
+      applyLag(dt);
 
       const expr = animState.expression;
       const exprHeadTilt =
