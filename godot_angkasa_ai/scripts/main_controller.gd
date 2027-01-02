@@ -70,6 +70,30 @@ var slider_scale: HSlider
 var slider_y: HSlider
 var slider_fft_th: HSlider
 
+# Database Image Materials (Right-side viewer + Manual Input & Settings panel)
+var media_board_panel: PanelContainer
+var media_tex_rect: TextureRect
+var media_title_lbl: Label
+var media_counter_lbl: Label
+var media_panel: PanelContainer
+var file_dialog_img: FileDialog
+var edit_media_title: LineEdit
+var edit_media_desc: LineEdit
+var edit_media_url: LineEdit
+var btn_media_vis: Button
+var btn_media_play: Button
+var sl_media_interval: HSlider
+var sl_media_width: HSlider
+var sl_media_x: HSlider
+var sl_media_y: HSlider
+var _http_img_loader: HTTPRequest
+var media_items: Array = []
+var media_index: int = 0
+var media_visible: bool = false
+var media_autoplay: bool = false
+var media_interval: float = 5.0
+var _media_timer: float = 0.0
+
 var cfg: Dictionary = {}
 var hud_visible: bool = true
 var has_custom_char: bool = false
@@ -87,6 +111,11 @@ func _ready() -> void:
 	cfg = ConfigLoader.load_config()
 	session_remaining = float(cfg.get("session_timeout_seconds", 180.0))
 
+	_http_img_loader = HTTPRequest.new()
+	_http_img_loader.name = "MediaImageLoader"
+	add_child(_http_img_loader)
+	_http_img_loader.request_completed.connect(_on_media_image_downloaded)
+
 	_build_hud()
 	_build_file_dialogs()
 	_connect_signals()
@@ -95,6 +124,7 @@ func _ready() -> void:
 	supabase_client.configure(str(cfg.get("supabase_url", "")), str(cfg.get("supabase_key", "")))
 	if supabase_client.is_configured():
 		supabase_client.fetch_latest_preset()
+		supabase_client.fetch_presentation_images()
 
 	angkasa_rig.set_ai_state(AngkasaRig.AIState.SLEEPING)
 	fft_orb.set_state_color(Color(0.36, 0.72, 0.89))
@@ -120,6 +150,8 @@ func _connect_signals() -> void:
 	gemini_client.ai_transcript_received.connect(_on_ai_transcript)
 	gemini_client.user_transcript_received.connect(_on_user_transcript)
 	supabase_client.preset_loaded.connect(_on_supabase_preset_loaded)
+	supabase_client.presentation_images_loaded.connect(_on_presentation_images_loaded)
+	supabase_client.presentation_image_saved.connect(_on_presentation_image_saved)
 
 
 func _process(delta: float) -> void:
@@ -129,6 +161,13 @@ func _process(delta: float) -> void:
 		_update_timer_label()
 		if session_remaining <= 0.0:
 			_shutdown_session("auto_timeout_3min")
+
+	if media_autoplay and media_items.size() > 1:
+		_media_timer += delta
+		if _media_timer >= media_interval:
+			_media_timer = 0.0
+			media_index = (media_index + 1) % media_items.size()
+			_show_active_media_slide()
 
 	if _subtitle_clear_timer > 0.0:
 		_subtitle_clear_timer -= delta
@@ -381,6 +420,14 @@ func _build_file_dialogs() -> void:
 	file_dialog_bg.file_selected.connect(_on_bg_glb_selected)
 	hud_layer.add_child(file_dialog_bg)
 
+	file_dialog_img = FileDialog.new()
+	file_dialog_img.title = "Pilih Gambar Materi (.PNG / .JPG / .WEBP)"
+	file_dialog_img.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	file_dialog_img.access = FileDialog.ACCESS_FILESYSTEM
+	file_dialog_img.filters = PackedStringArray(["*.png, *.jpg, *.jpeg, *.webp ; Gambar Materi"])
+	file_dialog_img.file_selected.connect(_on_local_image_selected)
+	hud_layer.add_child(file_dialog_img)
+
 
 func _load_glb_scene(path: String) -> Node3D:
 	var doc := GLTFDocument.new()
@@ -567,6 +614,8 @@ func _toggle_hud() -> void:
 	if not hud_visible:
 		settings_panel.visible = false
 		bg_panel.visible = false
+		if media_panel:
+			media_panel.visible = false
 	corner_toggle_btn.text = "HUD (H)" if not hud_visible else "Sembunyikan HUD (H)"
 	corner_toggle_btn.modulate.a = 0.28 if not hud_visible else 0.85
 
@@ -588,10 +637,10 @@ func _build_hud() -> void:
 	corner_toggle_btn.pressed.connect(_toggle_hud)
 	hud_layer.add_child(corner_toggle_btn)
 
-	# Inggi-Themed BIG Right-Side Speech Bubble beside Inggi's body (White Font + Sky-Navy Block + Tail)
+	# Inggi-Themed BIG LEFT-Side Speech Bubble (clear of Inggi's body, arrow pointing RIGHT)
 	speech_bubble_panel = PanelContainer.new()
-	speech_bubble_panel.anchor_left = 0.60
-	speech_bubble_panel.anchor_right = 0.97
+	speech_bubble_panel.anchor_left = 0.02
+	speech_bubble_panel.anchor_right = 0.33
 	speech_bubble_panel.anchor_top = 0.28
 	speech_bubble_panel.anchor_bottom = 0.66
 	speech_bubble_panel.offset_left = 0
@@ -606,8 +655,8 @@ func _build_hud() -> void:
 	speech_bubble_style.set_border_width_all(4)
 	speech_bubble_style.corner_radius_top_left = 28
 	speech_bubble_style.corner_radius_top_right = 28
-	speech_bubble_style.corner_radius_bottom_right = 28
-	speech_bubble_style.corner_radius_bottom_left = 8
+	speech_bubble_style.corner_radius_bottom_right = 8
+	speech_bubble_style.corner_radius_bottom_left = 28
 	speech_bubble_style.shadow_color = Color(0.36, 0.72, 0.89, 0.42)
 	speech_bubble_style.shadow_size = 16
 	speech_bubble_style.content_margin_left = 24
@@ -617,15 +666,23 @@ func _build_hud() -> void:
 	speech_bubble_panel.add_theme_stylebox_override("panel", speech_bubble_style)
 	hud_layer.add_child(speech_bubble_panel)
 
-	# Big left-pointing speech tail aimed at Inggi's body
+	# Flipped RIGHT-pointing speech tail on right edge aimed at Inggi (clear spacing)
+	var tail_anchor := Control.new()
+	tail_anchor.anchor_left = 1.0
+	tail_anchor.anchor_right = 1.0
+	tail_anchor.anchor_top = 0.5
+	tail_anchor.anchor_bottom = 0.5
+	tail_anchor.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speech_bubble_panel.add_child(tail_anchor)
+
 	speech_tail_poly = Polygon2D.new()
 	speech_tail_poly.polygon = PackedVector2Array([
-		Vector2(0, 72),
-		Vector2(-26, 92),
-		Vector2(0, 112),
+		Vector2(0, -18),
+		Vector2(24, 0),
+		Vector2(0, 18),
 	])
 	speech_tail_poly.color = Color("#5CB8E4")
-	speech_bubble_panel.add_child(speech_tail_poly)
+	tail_anchor.add_child(speech_tail_poly)
 
 	var bubble_vbox := VBoxContainer.new()
 	bubble_vbox.add_theme_constant_override("separation", 12)
@@ -735,6 +792,14 @@ func _build_hud() -> void:
 	btn_bg3d_panel.pressed.connect(func(): bg_panel.visible = not bg_panel.visible)
 	row1.add_child(btn_bg3d_panel)
 
+	var btn_media_panel := Button.new()
+	btn_media_panel.text = "Materi Gambar"
+	btn_media_panel.pressed.connect(func():
+		if media_panel:
+			media_panel.visible = not media_panel.visible
+	)
+	row1.add_child(btn_media_panel)
+
 	btn_bg_mode = Button.new()
 	btn_bg_mode.text = "BG: Transparan"
 	btn_bg_mode.pressed.connect(_cycle_projector_mode)
@@ -838,6 +903,7 @@ func _build_hud() -> void:
 
 	_build_bg3d_panel(style)
 	_build_settings_modal(style)
+	_build_media_ui(style)
 
 
 func _build_bg3d_panel(base_style: StyleBoxFlat) -> void:
@@ -1049,3 +1115,291 @@ func _build_settings_modal(base_style: StyleBoxFlat) -> void:
 		_update_status_ui("Persona '%s' & pengaturan tersimpan" % str(cfg["persona_name"]), Color(0.45, 1.0, 0.72))
 	)
 	btns.add_child(btn_save)
+
+
+# --- DATABASE IMAGE MATERIAL VIEWER (SUPABASE + SLIDESHOW + MANUAL INPUT + SETTINGS) ---
+
+func _build_media_ui(base_style: StyleBoxFlat) -> void:
+	# Floating Right-Side Image Material Display Board (clear of Inggi's body)
+	media_board_panel = PanelContainer.new()
+	media_board_panel.visible = false
+	media_board_panel.anchor_left = 0.67
+	media_board_panel.anchor_right = 0.98
+	media_board_panel.anchor_top = 0.22
+	media_board_panel.anchor_bottom = 0.72
+	media_board_panel.offset_left = 0
+	media_board_panel.offset_right = 0
+	media_board_panel.offset_top = 0
+	media_board_panel.offset_bottom = 0
+
+	var board_style := StyleBoxFlat.new()
+	board_style.bg_color = Color(0.06, 0.11, 0.20, 0.94)
+	board_style.border_color = Color("#5CB8E4")
+	board_style.set_border_width_all(3)
+	board_style.set_corner_radius_all(20)
+	board_style.shadow_color = Color(0.36, 0.72, 0.89, 0.35)
+	board_style.shadow_size = 12
+	board_style.set_content_margin_all(10)
+	media_board_panel.add_theme_stylebox_override("panel", board_style)
+	hud_layer.add_child(media_board_panel)
+
+	var bv := VBoxContainer.new()
+	bv.add_theme_constant_override("separation", 8)
+	media_board_panel.add_child(bv)
+
+	media_tex_rect = TextureRect.new()
+	media_tex_rect.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	media_tex_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	media_tex_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	bv.add_child(media_tex_rect)
+
+	var foot := HBoxContainer.new()
+	foot.add_theme_constant_override("separation", 6)
+	bv.add_child(foot)
+
+	media_title_lbl = Label.new()
+	media_title_lbl.text = "Materi Gambar"
+	media_title_lbl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	media_title_lbl.add_theme_font_size_override("font_size", 14)
+	media_title_lbl.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	foot.add_child(media_title_lbl)
+
+	media_counter_lbl = Label.new()
+	media_counter_lbl.text = "0/0"
+	media_counter_lbl.add_theme_font_size_override("font_size", 12)
+	media_counter_lbl.add_theme_color_override("font_color", Color("#5CB8E4"))
+	foot.add_child(media_counter_lbl)
+
+	var b_prev := Button.new(); b_prev.text = "◀"
+	b_prev.pressed.connect(func():
+		if media_items.is_empty(): return
+		media_index = (media_index - 1 + media_items.size()) % media_items.size()
+		_show_active_media_slide()
+	)
+	foot.add_child(b_prev)
+
+	var b_next := Button.new(); b_next.text = "▶"
+	b_next.pressed.connect(func():
+		if media_items.is_empty(): return
+		media_index = (media_index + 1) % media_items.size()
+		_show_active_media_slide()
+	)
+	foot.add_child(b_next)
+
+	# Modal Panel for Manual Input & Image Display Settings
+	media_panel = PanelContainer.new()
+	media_panel.visible = false
+	media_panel.set_anchors_preset(Control.PRESET_CENTER)
+	media_panel.offset_left = -280
+	media_panel.offset_right = 280
+	media_panel.offset_top = -230
+	media_panel.offset_bottom = 230
+	var ps := base_style.duplicate() as StyleBoxFlat
+	ps.bg_color = Color(0.05, 0.08, 0.14, 0.96)
+	ps.border_color = Color("#5CB8E4")
+	ps.set_border_width_all(2)
+	ps.set_content_margin_all(14)
+	media_panel.add_theme_stylebox_override("panel", ps)
+	hud_layer.add_child(media_panel)
+
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 8)
+	media_panel.add_child(v)
+
+	var hdr := Label.new()
+	hdr.text = "Materi Gambar (Database Supabase · Slideshow & Input Manual)"
+	hdr.add_theme_font_size_override("font_size", 15)
+	v.add_child(hdr)
+
+	var r_top := HBoxContainer.new()
+	r_top.add_theme_constant_override("separation", 6)
+	v.add_child(r_top)
+
+	btn_media_vis = Button.new(); btn_media_vis.text = "Layar Materi: OFF"
+	btn_media_vis.pressed.connect(func():
+		media_visible = not media_visible
+		_apply_media_layout()
+		if media_visible and not media_items.is_empty():
+			_show_active_media_slide()
+	)
+	r_top.add_child(btn_media_vis)
+
+	btn_media_play = Button.new(); btn_media_play.text = "Putar Otomatis: OFF"
+	btn_media_play.pressed.connect(func():
+		media_autoplay = not media_autoplay
+		_media_timer = 0.0
+		if media_autoplay and not media_items.is_empty():
+			media_visible = true
+			_show_active_media_slide()
+		_apply_media_layout()
+	)
+	r_top.add_child(btn_media_play)
+
+	var b_reload := Button.new(); b_reload.text = "Muat Ulang DB"
+	b_reload.pressed.connect(func():
+		if supabase_client.is_configured():
+			supabase_client.fetch_presentation_images()
+			_update_status_ui("Memuat ulang materi gambar dari Supabase...", Color(0.45, 0.85, 1.0))
+	)
+	r_top.add_child(b_reload)
+
+	# Image Layout & Slideshow Sliders
+	sl_media_interval = _add_bg_slider(v, "Interval Slideshow (dtk)", 2.0, 20.0, 1.0, 5.0)
+	sl_media_interval.value_changed.connect(func(val: float): media_interval = val)
+	sl_media_width = _add_bg_slider(v, "Lebar Layar Materi", 0.18, 0.44, 0.01, 0.31)
+	sl_media_width.value_changed.connect(func(_val: float): _apply_media_layout())
+	sl_media_x = _add_bg_slider(v, "Geser X", -0.20, 0.08, 0.01, 0.0)
+	sl_media_x.value_changed.connect(func(_val: float): _apply_media_layout())
+	sl_media_y = _add_bg_slider(v, "Geser Y", -0.18, 0.18, 0.01, 0.0)
+	sl_media_y.value_changed.connect(func(_val: float): _apply_media_layout())
+
+	var sep_lbl := Label.new()
+	sep_lbl.text = "Input Manual Materi Gambar Baru (Simpan ke Database):"
+	v.add_child(sep_lbl)
+
+	edit_media_title = LineEdit.new()
+	edit_media_title.placeholder_text = "Judul materi gambar..."
+	v.add_child(edit_media_title)
+
+	edit_media_desc = LineEdit.new()
+	edit_media_desc.placeholder_text = "Keterangan singkat (opsional)..."
+	v.add_child(edit_media_desc)
+
+	var url_row := HBoxContainer.new()
+	url_row.add_theme_constant_override("separation", 6)
+	v.add_child(url_row)
+	edit_media_url = LineEdit.new()
+	edit_media_url.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	edit_media_url.placeholder_text = "Tempel URL gambar (https://...) atau pilih file..."
+	url_row.add_child(edit_media_url)
+
+	var b_pick := Button.new(); b_pick.text = "Pilih File"
+	b_pick.pressed.connect(func(): file_dialog_img.popup_centered(Vector2i(720, 480)))
+	url_row.add_child(b_pick)
+
+	var b_row := HBoxContainer.new()
+	b_row.alignment = BoxContainer.ALIGNMENT_END
+	b_row.add_theme_constant_override("separation", 8)
+	v.add_child(b_row)
+
+	var b_close := Button.new(); b_close.text = "Tutup"
+	b_close.pressed.connect(func(): media_panel.visible = false)
+	b_row.add_child(b_close)
+
+	var b_save := Button.new(); b_save.text = "Simpan ke Database"
+	b_save.pressed.connect(_on_save_media_pressed)
+	b_row.add_child(b_save)
+
+
+func _apply_media_layout() -> void:
+	if btn_media_vis:
+		btn_media_vis.text = "Layar Materi: ON" if media_visible else "Layar Materi: OFF"
+	if btn_media_play:
+		btn_media_play.text = "Putar Otomatis: ON" if media_autoplay else "Putar Otomatis: OFF"
+	if not media_board_panel:
+		return
+	media_board_panel.visible = media_visible and not media_items.is_empty()
+	var w := sl_media_width.value if sl_media_width else 0.31
+	var ox := sl_media_x.value if sl_media_x else 0.0
+	var oy := sl_media_y.value if sl_media_y else 0.0
+	var right_a := clampf(0.98 + ox, 0.45, 0.99)
+	var left_a := clampf(right_a - w, 0.35, right_a - 0.14)
+	media_board_panel.anchor_left = left_a
+	media_board_panel.anchor_right = right_a
+	media_board_panel.anchor_top = clampf(0.22 + oy, 0.04, 0.55)
+	media_board_panel.anchor_bottom = clampf(0.72 + oy, 0.38, 0.86)
+
+
+func _on_presentation_images_loaded(items: Array) -> void:
+	media_items = items
+	if media_index >= media_items.size():
+		media_index = 0
+	if not media_items.is_empty() and media_visible:
+		_show_active_media_slide()
+	else:
+		_apply_media_layout()
+
+
+func _on_presentation_image_saved(ok: bool) -> void:
+	if ok:
+		_update_status_ui("Materi gambar tersimpan ke Database Supabase ✓", Color(0.45, 1.0, 0.72))
+		supabase_client.fetch_presentation_images()
+	else:
+		_update_status_ui("Gagal menyimpan ke Supabase (tersimpan lokal sesi ini)", Color(1.0, 0.75, 0.35))
+
+
+func _on_local_image_selected(path: String) -> void:
+	var img := Image.new()
+	if img.load(path) != OK:
+		_update_status_ui("Gagal membaca file gambar", Color(1.0, 0.42, 0.42))
+		return
+	var max_side := 960
+	if img.get_width() > max_side or img.get_height() > max_side:
+		var ratio := float(max_side) / float(maxi(img.get_width(), img.get_height()))
+		img.resize(int(img.get_width() * ratio), int(img.get_height() * ratio), Image.INTERPOLATE_LANCZOS)
+	var jpg_buf := img.save_jpg_to_buffer(0.82)
+	var data_url := "data:image/jpeg;base64," + Marshalls.raw_to_base64(jpg_buf)
+	if edit_media_url:
+		edit_media_url.text = data_url
+	if edit_media_title and edit_media_title.text.strip_edges().is_empty():
+		edit_media_title.text = path.get_file().get_basename()
+	_update_status_ui("File gambar siap disimpan ke Database ✓", Color(0.45, 0.85, 1.0))
+
+
+func _on_save_media_pressed() -> void:
+	var title := edit_media_title.text.strip_edges() if edit_media_title else ""
+	if title.is_empty():
+		title = "Materi %d" % (media_items.size() + 1)
+	var desc := edit_media_desc.text.strip_edges() if edit_media_desc else ""
+	var url := edit_media_url.text.strip_edges() if edit_media_url else ""
+	if url.is_empty():
+		_update_status_ui("Pilih file gambar atau tempel URL terlebih dahulu!", Color(1.0, 0.75, 0.35))
+		return
+	media_items.append({"title": title, "description": desc, "image_url": url})
+	media_index = media_items.size() - 1
+	media_visible = true
+	_show_active_media_slide()
+	if supabase_client.is_configured():
+		supabase_client.save_presentation_image(title, desc, url, media_items.size() - 1)
+	if edit_media_title: edit_media_title.clear()
+	if edit_media_desc: edit_media_desc.clear()
+	if edit_media_url: edit_media_url.clear()
+
+
+func _show_active_media_slide() -> void:
+	if media_items.is_empty():
+		_apply_media_layout()
+		return
+	media_index = clampi(media_index, 0, media_items.size() - 1)
+	var item: Dictionary = media_items[media_index]
+	if media_title_lbl:
+		media_title_lbl.text = str(item.get("title", "Materi Gambar"))
+	if media_counter_lbl:
+		media_counter_lbl.text = "%d/%d" % [media_index + 1, media_items.size()]
+	_apply_media_layout()
+
+	var url := str(item.get("image_url", "")).strip_edges()
+	if url.begins_with("data:image/"):
+		var comma := url.find(",")
+		if comma > 0:
+			var raw := Marshalls.base64_to_raw(url.substr(comma + 1))
+			_apply_image_bytes(raw)
+	elif url.begins_with("http://") or url.begins_with("https://"):
+		_http_img_loader.cancel_request()
+		_http_img_loader.request(url)
+
+
+func _on_media_image_downloaded(_result: int, response_code: int, _headers: PackedStringArray, body: PackedByteArray) -> void:
+	if response_code >= 200 and response_code < 300 and body.size() > 0:
+		_apply_image_bytes(body)
+
+
+func _apply_image_bytes(raw: PackedByteArray) -> void:
+	var img := Image.new()
+	var err := img.load_jpg_from_buffer(raw)
+	if err != OK:
+		err = img.load_png_from_buffer(raw)
+	if err != OK:
+		err = img.load_webp_from_buffer(raw)
+	if err == OK and media_tex_rect:
+		media_tex_rect.texture = ImageTexture.create_from_image(img)

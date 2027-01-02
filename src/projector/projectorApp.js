@@ -1,4 +1,10 @@
 import { createInggiProjectorStage } from './inggi3d.js';
+import {
+  isSupabaseConfigured,
+  fetchPresentationImages,
+  savePresentationImage,
+  deletePresentationImage,
+} from '../lib/supabase.js';
 
 const PRESETS = {
   inggi: {
@@ -757,5 +763,362 @@ function loop(now) {
   stage3D.update(dt);
   requestAnimationFrame(loop);
 }
+// --- DATABASE IMAGE MATERIAL VIEWER (SUPABASE + SLIDESHOW + MANUAL INPUT + SETTINGS) ---
+const mediaBoard = document.getElementById('media-board');
+const mediaBoardImg = document.getElementById('media-board-img');
+const mediaBoardTitle = document.getElementById('media-board-title');
+const mediaBoardDesc = document.getElementById('media-board-desc');
+const mediaBoardCounter = document.getElementById('media-board-counter');
+const mediaDbStatus = document.getElementById('media-db-status');
+const mediaThumbList = document.getElementById('media-thumb-list');
+const btnMediaToggle = document.getElementById('btn-media-toggle');
+const btnMediaAutoplay = document.getElementById('btn-media-autoplay');
+const btnMediaPlay = document.getElementById('btn-media-play');
+const btnMediaFit = document.getElementById('btn-media-fit');
+const inpMediaTitle = document.getElementById('inp-media-title');
+const inpMediaDesc = document.getElementById('inp-media-desc');
+const inpMediaUrl = document.getElementById('inp-media-url');
+const inpMediaFile = document.getElementById('inp-media-file');
+
+const savedMediaCfg = (() => {
+  try { return JSON.parse(localStorage.getItem('inggi_media_cfg') || '{}'); } catch { return {}; }
+})();
+
+const mediaState = {
+  items: [],
+  index: 0,
+  visible: Boolean(savedMediaCfg.visible ?? false),
+  autoplay: Boolean(savedMediaCfg.autoplay ?? false),
+  intervalSec: Number(savedMediaCfg.intervalSec ?? 5),
+  widthPct: Number(savedMediaCfg.widthPct ?? 30),
+  offsetX: Number(savedMediaCfg.offsetX ?? 0),
+  offsetY: Number(savedMediaCfg.offsetY ?? 0),
+  opacity: Number(savedMediaCfg.opacity ?? 1.0),
+  fit: savedMediaCfg.fit === 'cover' ? 'cover' : 'contain',
+  timer: null,
+};
+
+function saveMediaSettings() {
+  localStorage.setItem('inggi_media_cfg', JSON.stringify({
+    visible: mediaState.visible,
+    autoplay: mediaState.autoplay,
+    intervalSec: mediaState.intervalSec,
+    widthPct: mediaState.widthPct,
+    offsetX: mediaState.offsetX,
+    offsetY: mediaState.offsetY,
+    opacity: mediaState.opacity,
+    fit: mediaState.fit,
+  }));
+}
+
+function applyMediaBoardStyle() {
+  if (!mediaBoard) return;
+  const hasItems = mediaState.items.length > 0;
+  mediaBoard.classList.toggle('hidden', !mediaState.visible || !hasItems);
+  mediaBoard.style.width = `${mediaState.widthPct}%`;
+  mediaBoard.style.opacity = String(mediaState.opacity);
+  mediaBoard.style.transform = `translate(${mediaState.offsetX}px, calc(-50% + ${mediaState.offsetY}px))`;
+  if (mediaBoardImg) mediaBoardImg.style.objectFit = mediaState.fit;
+
+  if (btnMediaToggle) {
+    btnMediaToggle.textContent = mediaState.visible ? 'Layar Materi: ON' : 'Layar Materi: OFF';
+    btnMediaToggle.classList.toggle('active', mediaState.visible);
+  }
+  if (btnMediaAutoplay) {
+    btnMediaAutoplay.textContent = mediaState.autoplay ? 'Putar Otomatis: ON' : 'Putar Otomatis: OFF';
+    btnMediaAutoplay.classList.toggle('active', mediaState.autoplay);
+  }
+  if (btnMediaPlay) btnMediaPlay.textContent = mediaState.autoplay ? '⏸ Jeda' : '▶ Putar';
+  if (btnMediaFit) btnMediaFit.textContent = mediaState.fit === 'cover' ? 'Fit: Cover' : 'Fit: Contain';
+
+  const slW = document.getElementById('sl-media-width');
+  const slX = document.getElementById('sl-media-x');
+  const slY = document.getElementById('sl-media-y');
+  const slO = document.getElementById('sl-media-opacity');
+  const slI = document.getElementById('sl-media-interval');
+  if (slW) slW.value = String(mediaState.widthPct);
+  if (slX) slX.value = String(mediaState.offsetX);
+  if (slY) slY.value = String(mediaState.offsetY);
+  if (slO) slO.value = String(mediaState.opacity);
+  if (slI) slI.value = String(mediaState.intervalSec);
+  const vW = document.getElementById('val-media-width');
+  const vX = document.getElementById('val-media-x');
+  const vY = document.getElementById('val-media-y');
+  const vO = document.getElementById('val-media-opacity');
+  const vI = document.getElementById('val-media-interval');
+  if (vW) vW.textContent = `${mediaState.widthPct}%`;
+  if (vX) vX.textContent = `${mediaState.offsetX}px`;
+  if (vY) vY.textContent = `${mediaState.offsetY}px`;
+  if (vO) vO.textContent = `${Math.round(mediaState.opacity * 100)}%`;
+  if (vI) vI.textContent = `${mediaState.intervalSec} dtk`;
+  saveMediaSettings();
+}
+
+function renderActiveSlide() {
+  if (!mediaState.items.length) {
+    applyMediaBoardStyle();
+    return;
+  }
+  mediaState.index = ((mediaState.index % mediaState.items.length) + mediaState.items.length) % mediaState.items.length;
+  const item = mediaState.items[mediaState.index];
+  if (mediaBoardImg) {
+    mediaBoardImg.style.opacity = '0.35';
+    mediaBoardImg.src = item.image_url;
+    mediaBoardImg.onload = () => { mediaBoardImg.style.opacity = '1'; };
+  }
+  if (mediaBoardTitle) mediaBoardTitle.textContent = item.title || 'Materi Gambar';
+  if (mediaBoardDesc) {
+    mediaBoardDesc.textContent = item.description || '';
+    mediaBoardDesc.style.display = item.description ? 'block' : 'none';
+  }
+  if (mediaBoardCounter) mediaBoardCounter.textContent = `${mediaState.index + 1}/${mediaState.items.length}`;
+  applyMediaBoardStyle();
+  renderMediaThumbs();
+}
+
+function renderMediaThumbs() {
+  if (!mediaThumbList) return;
+  mediaThumbList.innerHTML = '';
+  if (!mediaState.items.length) {
+    mediaThumbList.innerHTML = '<span style="font-size:11px;color:var(--muted);">Belum ada materi gambar di database. Input manual judul + pilih file/URL lalu klik "Simpan ke Database".</span>';
+    return;
+  }
+  mediaState.items.forEach((item, idx) => {
+    const el = document.createElement('div');
+    el.className = 'media-thumb' + (idx === mediaState.index ? ' active' : '');
+    el.innerHTML = `<img src="${item.image_url}" alt="" /><div class="media-thumb-cap"></div><button type="button" class="media-thumb-del" title="Hapus dari Database">✕</button>`;
+    el.querySelector('.media-thumb-cap').textContent = item.title || `Materi ${idx + 1}`;
+    el.addEventListener('click', (ev) => {
+      if (ev.target.classList.contains('media-thumb-del')) return;
+      mediaState.index = idx;
+      mediaState.visible = true;
+      renderActiveSlide();
+    });
+    el.querySelector('.media-thumb-del').addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      await removeMediaItem(item);
+    });
+    mediaThumbList.appendChild(el);
+  });
+}
+
+function restartMediaAutoplay() {
+  if (mediaState.timer) { clearInterval(mediaState.timer); mediaState.timer = null; }
+  if (mediaState.autoplay && mediaState.items.length > 1) {
+    mediaState.timer = setInterval(() => {
+      mediaState.index = (mediaState.index + 1) % mediaState.items.length;
+      renderActiveSlide();
+    }, mediaState.intervalSec * 1000);
+  }
+}
+
+function setMediaAutoplay(on) {
+  mediaState.autoplay = Boolean(on);
+  if (mediaState.autoplay && mediaState.items.length > 0) mediaState.visible = true;
+  applyMediaBoardStyle();
+  restartMediaAutoplay();
+}
+
+function saveLocalMediaCache() {
+  try { localStorage.setItem('inggi_media_items', JSON.stringify(mediaState.items)); } catch {}
+}
+
+async function loadMediaFromDatabase() {
+  if (mediaDbStatus) mediaDbStatus.textContent = 'Memuat materi dari database...';
+  if (isSupabaseConfigured) {
+    const { data, error } = await fetchPresentationImages();
+    if (!error && Array.isArray(data)) {
+      mediaState.items = data;
+      saveLocalMediaCache();
+      if (mediaDbStatus) {
+        mediaDbStatus.textContent = `Supabase Aktif · ${data.length} materi tersimpan`;
+        mediaDbStatus.style.color = '#22c55e';
+      }
+      if (data.length > 0 && mediaState.visible) renderActiveSlide();
+      else { renderMediaThumbs(); applyMediaBoardStyle(); }
+      restartMediaAutoplay();
+      return;
+    }
+  }
+  try {
+    mediaState.items = JSON.parse(localStorage.getItem('inggi_media_items') || '[]');
+  } catch { mediaState.items = []; }
+  if (mediaDbStatus) {
+    mediaDbStatus.textContent = `Penyimpanan Lokal · ${mediaState.items.length} materi`;
+    mediaDbStatus.style.color = '#fbbf24';
+  }
+  renderMediaThumbs();
+  if (mediaState.items.length > 0 && mediaState.visible) renderActiveSlide();
+  else applyMediaBoardStyle();
+  restartMediaAutoplay();
+}
+
+async function compressImageFileToDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = reject;
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = reject;
+      img.onload = () => {
+        const maxSide = 960;
+        let w = img.width, h = img.height;
+        if (w > maxSide || h > maxSide) {
+          const s = maxSide / Math.max(w, h);
+          w = Math.round(w * s);
+          h = Math.round(h * s);
+        }
+        const c = document.createElement('canvas');
+        c.width = w;
+        c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+async function removeMediaItem(item) {
+  if (isSupabaseConfigured && item.id && !String(item.id).startsWith('local-')) {
+    await deletePresentationImage(item.id);
+  }
+  mediaState.items = mediaState.items.filter((x) => x.id !== item.id);
+  saveLocalMediaCache();
+  if (mediaState.index >= mediaState.items.length) mediaState.index = 0;
+  renderActiveSlide();
+  renderMediaThumbs();
+  restartMediaAutoplay();
+  if (mediaDbStatus) mediaDbStatus.textContent = `${mediaState.items.length} materi tersimpan`;
+}
+
+document.getElementById('btn-media-pick-file')?.addEventListener('click', () => inpMediaFile?.click());
+inpMediaFile?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const dataUrl = await compressImageFileToDataUrl(file);
+    if (inpMediaUrl) inpMediaUrl.value = dataUrl;
+    if (inpMediaTitle && !inpMediaTitle.value.trim()) {
+      inpMediaTitle.value = file.name.replace(/\.[^.]+$/, '');
+    }
+    setStatus(`File gambar "${file.name}" siap disimpan ke database ✓`, '#38bdf8');
+  } catch {
+    setStatus('Gagal membaca file gambar', '#f87171');
+  }
+  e.target.value = '';
+});
+
+document.getElementById('btn-media-save')?.addEventListener('click', async () => {
+  const title = (inpMediaTitle?.value || '').trim() || `Materi ${mediaState.items.length + 1}`;
+  const description = (inpMediaDesc?.value || '').trim();
+  const image_url = (inpMediaUrl?.value || '').trim();
+  if (!image_url) {
+    setStatus('Pilih file gambar atau tempel URL gambar terlebih dahulu!', '#fbbf24');
+    return;
+  }
+  if (mediaDbStatus) mediaDbStatus.textContent = 'Menyimpan ke database...';
+  let savedItem = null;
+  if (isSupabaseConfigured) {
+    const { data, error } = await savePresentationImage({
+      title,
+      description,
+      image_url,
+      sort_order: mediaState.items.length,
+    });
+    if (!error && data) savedItem = data;
+  }
+  if (!savedItem) {
+    savedItem = { id: 'local-' + Date.now(), title, description, image_url, sort_order: mediaState.items.length };
+  }
+  mediaState.items.push(savedItem);
+  saveLocalMediaCache();
+  mediaState.index = mediaState.items.length - 1;
+  mediaState.visible = true;
+  if (inpMediaTitle) inpMediaTitle.value = '';
+  if (inpMediaDesc) inpMediaDesc.value = '';
+  if (inpMediaUrl) inpMediaUrl.value = '';
+  renderActiveSlide();
+  restartMediaAutoplay();
+  if (mediaDbStatus) {
+    mediaDbStatus.textContent = `${isSupabaseConfigured ? 'Supabase Aktif' : 'Lokal'} · ${mediaState.items.length} materi tersimpan`;
+    mediaDbStatus.style.color = '#22c55e';
+  }
+  setStatus(`Materi "${title}" tersimpan & ditampilkan ✓`, '#22c55e');
+});
+
+btnMediaToggle?.addEventListener('click', () => {
+  if (!mediaState.items.length) {
+    setStatus('Tambahkan materi gambar dulu di panel Materi Gambar!', '#fbbf24');
+    return;
+  }
+  mediaState.visible = !mediaState.visible;
+  renderActiveSlide();
+});
+btnMediaAutoplay?.addEventListener('click', () => setMediaAutoplay(!mediaState.autoplay));
+btnMediaPlay?.addEventListener('click', () => setMediaAutoplay(!mediaState.autoplay));
+document.getElementById('btn-media-prev')?.addEventListener('click', () => {
+  if (!mediaState.items.length) return;
+  mediaState.index = (mediaState.index - 1 + mediaState.items.length) % mediaState.items.length;
+  renderActiveSlide();
+});
+document.getElementById('btn-media-next')?.addEventListener('click', () => {
+  if (!mediaState.items.length) return;
+  mediaState.index = (mediaState.index + 1) % mediaState.items.length;
+  renderActiveSlide();
+});
+document.getElementById('btn-media-explain')?.addEventListener('click', () => {
+  const item = mediaState.items[mediaState.index];
+  if (!item) return;
+  if (!state.connected || !ws || ws.readyState !== WebSocket.OPEN) {
+    setStatus('Mulai Sesi Mic dulu agar Inggi bisa menjelaskan gambar ini!', '#fbbf24');
+    return;
+  }
+  if (item.image_url.startsWith('data:image/jpeg;base64,')) {
+    const b64 = item.image_url.split(',')[1];
+    ws.send(JSON.stringify({ realtimeInput: { video: { mimeType: 'image/jpeg', data: b64 } } }));
+  }
+  const prompt = `Tolong jelaskan materi gambar berjudul "${item.title}"${item.description ? ` (${item.description})` : ''} dengan gaya Inggi yang ceria dan singkat!`;
+  ws.send(JSON.stringify({ realtimeInput: { text: prompt } }));
+  showSpeechBubble(`Menjelaskan materi: ${item.title}...`, 'inggi');
+});
+btnMediaFit?.addEventListener('click', () => {
+  mediaState.fit = mediaState.fit === 'contain' ? 'cover' : 'contain';
+  applyMediaBoardStyle();
+});
+document.getElementById('btn-media-reload')?.addEventListener('click', () => loadMediaFromDatabase());
+document.getElementById('btn-media-reset-pos')?.addEventListener('click', () => {
+  mediaState.widthPct = 30;
+  mediaState.offsetX = 0;
+  mediaState.offsetY = 0;
+  mediaState.opacity = 1.0;
+  mediaState.fit = 'contain';
+  applyMediaBoardStyle();
+});
+document.getElementById('sl-media-interval')?.addEventListener('input', (e) => {
+  mediaState.intervalSec = parseInt(e.target.value, 10) || 5;
+  applyMediaBoardStyle();
+  restartMediaAutoplay();
+});
+document.getElementById('sl-media-width')?.addEventListener('input', (e) => {
+  mediaState.widthPct = parseInt(e.target.value, 10) || 30;
+  applyMediaBoardStyle();
+});
+document.getElementById('sl-media-x')?.addEventListener('input', (e) => {
+  mediaState.offsetX = parseInt(e.target.value, 10) || 0;
+  applyMediaBoardStyle();
+});
+document.getElementById('sl-media-y')?.addEventListener('input', (e) => {
+  mediaState.offsetY = parseInt(e.target.value, 10) || 0;
+  applyMediaBoardStyle();
+});
+document.getElementById('sl-media-opacity')?.addEventListener('input', (e) => {
+  mediaState.opacity = parseFloat(e.target.value) || 1.0;
+  applyMediaBoardStyle();
+});
+
+loadMediaFromDatabase();
+
 applyBg();
 requestAnimationFrame(loop);

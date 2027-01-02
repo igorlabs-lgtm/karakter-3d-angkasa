@@ -78,3 +78,44 @@ export async function logShowcaseSession({ mode = 'studio', ai_used = false, sec
     .select('id, mode, seconds, created_at')
     .single();
 }
+
+/**
+ * Fetch saved image presentation materials from public.presentation_images.
+ */
+export async function fetchPresentationImages() {
+  if (!supabase) return { data: [], error: new Error('Supabase belum dikonfigurasi') };
+  return supabase
+    .from('presentation_images')
+    .select('id, owner, title, description, image_url, sort_order, is_active, created_at')
+    .eq('owner', DEFAULT_OWNER)
+    .eq('is_active', true)
+    .order('sort_order', { ascending: true })
+    .order('created_at', { ascending: true });
+}
+
+/**
+ * Save a new image material (URL or compressed Data URL) to public.presentation_images.
+ */
+export async function savePresentationImage({ title, description = '', image_url, sort_order = 0 }) {
+  if (!supabase) return { data: null, error: new Error('Supabase belum dikonfigurasi') };
+  return supabase
+    .from('presentation_images')
+    .insert({
+      owner: DEFAULT_OWNER,
+      title: String(title || 'Materi Gambar').trim(),
+      description: String(description || '').trim(),
+      image_url: String(image_url || '').trim(),
+      sort_order: Number(sort_order) || 0,
+      is_active: true,
+    })
+    .select('id, owner, title, description, image_url, sort_order, is_active, created_at')
+    .single();
+}
+
+/**
+ * Delete an image material by id from public.presentation_images.
+ */
+export async function deletePresentationImage(id) {
+  if (!supabase) return { error: new Error('Supabase belum dikonfigurasi') };
+  return supabase.from('presentation_images').delete().eq('id', id).eq('owner', DEFAULT_OWNER);
+}
