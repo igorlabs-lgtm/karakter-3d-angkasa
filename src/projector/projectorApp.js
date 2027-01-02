@@ -24,6 +24,33 @@ import {
   playExpressionFx,
 } from './hologramFx.js';
 
+async function clearAllCachesAndReload(keepApiKey = false) {
+  const savedKey = keepApiKey ? localStorage.getItem('angkasa_gemini_key') || '' : '';
+  try { localStorage.clear(); } catch {}
+  try { sessionStorage.clear(); } catch {}
+  if (savedKey) {
+    try { localStorage.setItem('angkasa_gemini_key', savedKey); } catch {}
+  }
+  if ('caches' in window) {
+    try {
+      const names = await caches.keys();
+      await Promise.all(names.map((n) => caches.delete(n)));
+    } catch {}
+  }
+  if ('serviceWorker' in navigator) {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      await Promise.all(regs.map((r) => r.unregister()));
+    } catch {}
+  }
+  const cleanUrl = `${window.location.origin}${window.location.pathname}?clean=${Date.now()}`;
+  window.location.replace(cleanUrl);
+}
+
+if (new URLSearchParams(window.location.search).get('reset') === '1') {
+  clearAllCachesAndReload(false);
+}
+
 const PRESETS = {
   inggi: {
     name: 'Inggi',
@@ -937,6 +964,10 @@ function toggleHud() {
 }
 document.getElementById('btn-hud').addEventListener('click', toggleHud);
 btnUnhide.addEventListener('click', toggleHud);
+document.getElementById('btn-clear-cache')?.addEventListener('click', () => {
+  setStatus('Menghapus cache & memuat ulang halaman netral...', '#38bdf8');
+  clearAllCachesAndReload(false);
+});
 
 window.addEventListener('keydown', (e) => {
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
