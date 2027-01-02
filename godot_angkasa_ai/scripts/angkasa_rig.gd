@@ -45,6 +45,8 @@ var left_pupil: Node3D
 var right_pupil: Node3D
 var left_lid_top: MeshInstance3D
 var right_lid_top: MeshInstance3D
+var left_leg: Node3D
+var right_leg: Node3D
 var halo_ring: MeshInstance3D
 
 var ai_state: AIState = AIState.SLEEPING
@@ -65,6 +67,19 @@ var _prev_fft_raw: float = 0.0
 var _t: float = 0.0
 var _blink_timer: float = 2.2
 var _blink_phase: float = 0.0
+var pos_x: float = 0.0
+var pos_z: float = 0.0
+var target_x: float = 0.0
+var target_z: float = 0.0
+var walk_cycle: float = 0.0
+var walk_turn_yaw: float = 0.0
+var spin_remaining: float = 0.0
+var auto_walk_enabled: bool = true
+var _auto_walk_timer: float = 3.2
+var _auto_expr_timer: float = 3.5
+var _eye_glance_x: float = 0.0
+var _eye_glance_y: float = 0.0
+var _eye_glance_timer: float = 1.6
 
 
 func _ready() -> void:
@@ -142,6 +157,10 @@ func _build_inggi() -> void:
 		var shin := CylinderMesh.new()
 		shin.top_radius = 0.062; shin.bottom_radius = 0.056; shin.height = 0.24
 		_add_mesh(leg, shin, mat_orange, Vector3(0, -0.24, 0))
+		if sx < 0.0:
+			left_leg = leg
+		else:
+			right_leg = leg
 		for ang in [-28.0, 0.0, 28.0]:
 			var toe := CapsuleMesh.new()
 			toe.radius = 0.042; toe.height = 0.19
@@ -326,6 +345,28 @@ func _set_ring_color(col: Color, energy: float) -> void:
 		mat_ring.emission_energy_multiplier = energy
 
 
+func move_step(dir: String) -> void:
+	match dir:
+		"forward":
+			target_z = clampf(target_z + 0.36, -0.55, 0.55)
+		"backward":
+			target_z = clampf(target_z - 0.36, -0.55, 0.55)
+		"left":
+			target_x = clampf(target_x - 0.38, -0.85, 0.85)
+		"right":
+			target_x = clampf(target_x + 0.38, -0.85, 0.85)
+		"center":
+			target_x = 0.0
+			target_z = 0.0
+			rotation.y = 0.0
+	_auto_walk_timer = 5.5
+
+
+func trigger_spin() -> void:
+	spin_remaining += TAU
+	_auto_walk_timer = 5.0
+
+
 func _process(delta: float) -> void:
 	_t += delta
 	smoothed_amp = lerpf(smoothed_amp, speech_amp, clampf(delta * 18.0, 0.0, 1.0))
@@ -338,6 +379,70 @@ func _process(delta: float) -> void:
 		gesture_timer = maxf(0.0, gesture_timer - delta)
 		if gesture_timer == 0.0:
 			gesture = "none"
+
+	# Autonomous non-monotonous expression variety + 4-way stage walking & spin
+	if ai_state != AIState.SLEEPING:
+		_eye_glance_timer -= delta
+		if _eye_glance_timer <= 0.0:
+			_eye_glance_timer = randf_range(1.3, 3.2)
+			if randf() < 0.45:
+				_eye_glance_x = 0.0; _eye_glance_y = 0.0
+			else:
+				_eye_glance_x = randf_range(-0.04, 0.04)
+				_eye_glance_y = randf_range(-0.025, 0.025)
+
+		_auto_expr_timer -= delta
+		if _auto_expr_timer <= 0.0:
+			_auto_expr_timer = randf_range(2.4, 4.6) if ai_state == AIState.SPEAKING else randf_range(3.5, 6.2)
+			var pool := ["happy", "excited", "wink", "laughing", "surprised", "curious"]
+			expression = pool[randi() % pool.size()]
+
+		if auto_walk_enabled:
+			_auto_walk_timer -= delta
+			if _auto_walk_timer <= 0.0:
+				_auto_walk_timer = randf_range(3.8, 7.2)
+				var roll := randf()
+				if roll < 0.18:
+					spin_remaining += TAU
+				elif roll < 0.40:
+					target_z = clampf(pos_z + 0.34, -0.55, 0.55)
+					target_x = randf_range(-0.2, 0.2)
+				elif roll < 0.62:
+					target_z = clampf(pos_z - 0.34, -0.55, 0.55)
+					target_x = randf_range(-0.2, 0.2)
+				elif roll < 0.88:
+					target_x = (-1.0 if randf() < 0.5 else 1.0) * randf_range(0.32, 0.72)
+					target_z = randf_range(-0.2, 0.2)
+				else:
+					target_x = 0.0
+					target_z = 0.0
+
+	var dx := target_x - pos_x
+	var dz := target_z - pos_z
+	var dist := sqrt(dx * dx + dz * dz)
+	var move_factor := 0.0
+	if dist > 0.015:
+		var step_spd := minf(dist, delta * 0.92)
+		pos_x += (dx / dist) * step_spd
+		pos_z += (dz / dist) * step_spd
+		move_factor = minf(1.0, dist * 3.5)
+		walk_cycle += delta * (9.5 + move_factor * 3.5)
+		walk_turn_yaw = lerpf(walk_turn_yaw, clampf(atan2(dx, dz) * 0.42, -0.68, 0.68), clampf(delta * 7.0, 0.0, 1.0))
+	else:
+		walk_turn_yaw = lerpf(walk_turn_yaw, 0.0, clampf(delta * 6.0, 0.0, 1.0))
+
+	var is_spinning := false
+	if spin_remaining > 0.001:
+		is_spinning = true
+		var spin_step := minf(spin_remaining, delta * 6.8)
+		rotation.y += spin_step
+		spin_remaining -= spin_step
+		walk_cycle += delta * 11.0
+		move_factor = maxf(move_factor, 0.75)
+
+	position.x = pos_x
+	position.z = pos_z
+	body_root.rotation.y = lerpf(body_root.rotation.y, walk_turn_yaw, clampf(delta * 8.0, 0.0, 1.0))
 
 	var vocal := maxf(_sm_low * 0.8 + _sm_mid * 0.4, smoothed_amp)
 	var breath := sin(_t * (1.4 if ai_state == AIState.SLEEPING else 2.8))
@@ -355,6 +460,24 @@ func _process(delta: float) -> void:
 		ls_x = -0.35 - vocal * 0.25; ls_z = -0.45 - absf(sin(_t * 7.5)) * 0.45; le_x = -0.48
 		rs_x = -0.35 - vocal * 0.25; rs_z = 0.45 + absf(cos(_t * 7.0)) * 0.45; re_x = -0.48
 
+	var w_sin := sin(walk_cycle)
+	if move_factor > 0.02:
+		body_y += absf(w_sin) * 0.075 * move_factor
+		t_pitch += (0.08 if dz > 0.0 else (-0.06 if dz < 0.0 else 0.03)) * move_factor
+		t_roll += w_sin * 0.09 * move_factor
+		ls_x += w_sin * 0.55 * move_factor
+		rs_x -= w_sin * 0.55 * move_factor
+		if is_spinning:
+			ls_z = -1.35; rs_z = 1.35
+			body_y += 0.12
+
+	var leg_k := clampf(delta * 16.0, 0.0, 1.0)
+	if left_leg and right_leg:
+		left_leg.rotation.x = lerpf(left_leg.rotation.x, w_sin * 0.62 * move_factor, leg_k)
+		right_leg.rotation.x = lerpf(right_leg.rotation.x, -w_sin * 0.62 * move_factor, leg_k)
+		left_leg.position.y = lerpf(left_leg.position.y, 0.44 + maxf(0.0, w_sin) * 0.09 * move_factor, leg_k)
+		right_leg.position.y = lerpf(right_leg.position.y, 0.44 + maxf(0.0, -w_sin) * 0.09 * move_factor, leg_k)
+
 	match gesture:
 		"welcome", "wave":
 			ls_z = -1.45 + sin(_t * 10.0) * 0.18; rs_z = 1.45 + sin(_t * 12.0) * 0.26
@@ -369,7 +492,7 @@ func _process(delta: float) -> void:
 
 	var k := clampf(delta * 10.0, 0.0, 1.0)
 	body_root.position.y = lerpf(body_root.position.y, body_y, k)
-	var stretch := 1.0 + vocal * 0.065
+	var stretch := 1.0 + vocal * 0.065 + (absf(w_sin) * 0.04 if move_factor > 0.1 else 0.0)
 	var squash := 1.0 / sqrt(stretch)
 	body_root.scale = body_root.scale.lerp(Vector3(squash, stretch, squash), k)
 	torso_pivot.rotation.x = lerpf(torso_pivot.rotation.x, t_pitch, k)
@@ -391,22 +514,30 @@ func _process(delta: float) -> void:
 	var syll_wave := 0.35 + 0.65 * pow(0.5 + 0.5 * sin(_syllable_phase), 1.35)
 	var active_mouth := clampf(gated * (0.55 + syll_wave * 0.65) + minf(0.35, spike), 0.0, 1.0) if (ai_state == AIState.SPEAKING and gated > 0.01) else 0.0
 
-	head_pivot.rotation.y = lerpf(head_pivot.rotation.y, 0.0 if ai_state == AIState.SLEEPING else sin(_t * 1.5) * 0.16, k)
-	head_pivot.rotation.z = lerpf(head_pivot.rotation.z, 0.16 if ai_state == AIState.SLEEPING else sin(_t * 2.4) * (0.10 + gated * 0.08), k)
-	var mouth_open := active_mouth if ai_state == AIState.SPEAKING else (0.22 if expression == "excited" or expression == "laughing" else 0.0)
+	var expr_tilt := 0.20 if expression == "curious" else (-0.22 if expression == "thinking" else (0.15 if expression == "wink" else sin(_t * 2.4) * (0.10 + gated * 0.08)))
+	head_pivot.rotation.y = lerpf(head_pivot.rotation.y, 0.0 if ai_state == AIState.SLEEPING else sin(_t * 1.6) * 0.18 + _eye_glance_x * 2.5, k)
+	head_pivot.rotation.z = lerpf(head_pivot.rotation.z, 0.16 if ai_state == AIState.SLEEPING else expr_tilt, k)
+	if left_pupil and right_pupil:
+		left_pupil.position.x = lerpf(left_pupil.position.x, _eye_glance_x, k)
+		right_pupil.position.x = lerpf(right_pupil.position.x, _eye_glance_x, k)
+		left_pupil.position.y = lerpf(left_pupil.position.y, _eye_glance_y, k)
+		right_pupil.position.y = lerpf(right_pupil.position.y, _eye_glance_y, k)
+
+	var mouth_open := active_mouth if ai_state == AIState.SPEAKING else (0.24 if expression == "excited" or expression == "laughing" or expression == "surprised" else 0.0)
 	lower_beak_pivot.rotation.x = lerpf(lower_beak_pivot.rotation.x, mouth_open * 0.74, clampf(delta * 28.0, 0.0, 1.0))
 	upper_beak_pivot.rotation.x = lerpf(upper_beak_pivot.rotation.x, -(mouth_open * 0.15 + (_sm_high * 0.08 if gated > 0.02 else 0.0)), clampf(delta * 28.0, 0.0, 1.0))
 
-	# Blink & Wink
+	# Blink, Wink & Happy Squint
 	_blink_timer -= delta
 	if _blink_timer <= 0.0:
 		_blink_phase = 1.0; _blink_timer = randf_range(1.9, 4.2)
 	if _blink_phase > 0.0:
 		_blink_phase = maxf(0.0, _blink_phase - delta * 8.0)
 	var blink := sin(_blink_phase * PI) * 0.92
-	var lid_l := 0.92 if ai_state == AIState.SLEEPING or expression == "wink" else blink
-	var lid_r := 0.92 if ai_state == AIState.SLEEPING else blink
+	var squint := 0.42 if expression == "laughing" else 0.0
+	var lid_l := 0.92 if ai_state == AIState.SLEEPING or expression == "wink" else maxf(blink, squint)
+	var lid_r := 0.92 if ai_state == AIState.SLEEPING else maxf(blink, squint)
 	left_lid_top.scale.y = lerpf(left_lid_top.scale.y, lerpf(0.10, 0.96, lid_l), clampf(delta * 20.0, 0.0, 1.0))
 	right_lid_top.scale.y = lerpf(right_lid_top.scale.y, lerpf(0.10, 0.96, lid_r), clampf(delta * 20.0, 0.0, 1.0))
 	if halo_ring and halo_ring.visible:
-		halo_ring.rotation.y += delta * (1.0 if ai_state == AIState.SPEAKING else 0.35)
+		halo_ring.rotation.y += delta * (1.2 if ai_state == AIState.SPEAKING or is_spinning else 0.35)

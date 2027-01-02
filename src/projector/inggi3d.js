@@ -300,6 +300,8 @@ export function createInggiProjectorStage(container) {
   // Big Glossy Anime Sky-Blue Eyes + Eyelids + Cute Expressive Brows + Rosy Blush
   const eyelids = [];
   const brows = [];
+  const eyeMeshes = [];
+  const blushes = [];
   for (const side of [-1, 1]) {
     const ep = new THREE.Group();
     ep.position.set(side * 0.175, 0.40, 0.345);
@@ -311,6 +313,7 @@ export function createInggiProjectorStage(container) {
     eyeMesh.scale.set(0.95, 1.08, 0.48);
     eyeMesh.rotation.y = -Math.PI / 2;
     ep.add(eyeMesh);
+    eyeMeshes.push(eyeMesh);
 
     // Upper eyelid (sky-blue) for natural blink, wink & happy squint
     const lid = addM(ep, new THREE.SphereGeometry(0.122, 18, 14), mBlue, [0, 0.095, 0.012], [0, 0, 0], [1.04, 0.10, 0.56], 0.02);
@@ -321,7 +324,8 @@ export function createInggiProjectorStage(container) {
     brows.push(brow);
 
     // Rosy Pink Blush Patch under each eye!
-    addM(head, new THREE.PlaneGeometry(0.15, 0.085), mBlush, [side * 0.245, 0.265, 0.355], [0, side * 0.42, 0], [1, 1, 1], 0);
+    const blush = addM(head, new THREE.PlaneGeometry(0.15, 0.085), mBlush, [side * 0.245, 0.265, 0.355], [0, side * 0.42, 0], [1, 1, 1], 0);
+    blushes.push(blush);
   }
 
   // Sculpted Reference-Accurate Smiling Anime Beak (fits snugly when closed, opens cleanly!)
@@ -507,6 +511,21 @@ export function createInggiProjectorStage(container) {
     holoMode: 'solid', // 'blank' | 'appearing' | 'solid' | 'disappearing'
     holoProgress: 1.0,
     visualFxEnabled: true,
+    // Locomotion (maju, mundur, samping kiri/kanan, berputar 360°)
+    posX: 0.0,
+    posZ: 0.0,
+    targetX: 0.0,
+    targetZ: 0.0,
+    walkCycle: 0.0,
+    walkTurnYaw: 0.0,
+    spinRemaining: 0.0,
+    autoWalkEnabled: true,
+    autoWalkTimer: 3.2,
+    // Non-monotonous expression & eye-glance dynamics
+    autoExprTimer: 3.5,
+    eyeGlanceX: 0.0,
+    eyeGlanceY: 0.0,
+    eyeGlanceTimer: 1.6,
   };
 
   function resize() {
@@ -562,12 +581,102 @@ export function createInggiProjectorStage(container) {
     orbCoreMat.color.setHex(colHex);
     orbCoreMat.emissive.setHex(colHex);
 
-    stagePivot.rotation.y = lerp(stagePivot.rotation.y, animState.yaw, Math.min(1, dt * 10));
+    // --- AUTONOMOUS NON-MONOTONOUS EXPRESSION & STAGE WALKING ---
+    const isAwake = animState.aiState !== 'SLEEPING' && animState.holoMode === 'solid';
+    if (isAwake) {
+      // Natural eye glances so eyes are never frozen/monotonous
+      animState.eyeGlanceTimer -= dt;
+      if (animState.eyeGlanceTimer <= 0) {
+        animState.eyeGlanceTimer = 1.3 + Math.random() * 2.2;
+        const r = Math.random();
+        if (r < 0.45) {
+          animState.eyeGlanceX = 0; animState.eyeGlanceY = 0;
+        } else {
+          animState.eyeGlanceX = (Math.random() - 0.5) * 0.24;
+          animState.eyeGlanceY = (Math.random() - 0.5) * 0.14;
+        }
+      }
+
+      // Autonomous playful expression shifts so Inggi never looks monotonous
+      animState.autoExprTimer -= dt;
+      if (animState.autoExprTimer <= 0) {
+        animState.autoExprTimer = animState.aiState === 'SPEAKING'
+          ? (2.4 + Math.random() * 2.2)
+          : (3.6 + Math.random() * 3.0);
+        const pool = animState.aiState === 'SPEAKING'
+          ? ['happy', 'excited', 'wink', 'laughing', 'surprised', 'curious']
+          : ['happy', 'curious', 'wink', 'excited', 'thinking'];
+        animState.expression = pool[Math.floor(Math.random() * pool.length)];
+      }
+
+      // Autonomous stage roaming (maju, mundur, samping kiri/kanan, berputar 360°)
+      if (animState.autoWalkEnabled) {
+        animState.autoWalkTimer -= dt;
+        if (animState.autoWalkTimer <= 0) {
+          animState.autoWalkTimer = 3.8 + Math.random() * 3.6;
+          const roll = Math.random();
+          if (roll < 0.18) {
+            // Playful 360° spin!
+            animState.spinRemaining = Math.PI * 2;
+            if (animState.visualFxEnabled) spawnFxBurst('happy', 14);
+          } else if (roll < 0.40) {
+            // Walk forward closer to audience
+            animState.targetZ = Math.min(0.45, animState.posZ + 0.34);
+            animState.targetX = (Math.random() - 0.5) * 0.35;
+          } else if (roll < 0.62) {
+            // Walk backward
+            animState.targetZ = Math.max(-0.48, animState.posZ - 0.34);
+            animState.targetX = (Math.random() - 0.5) * 0.35;
+          } else if (roll < 0.88) {
+            // Walk sideways left or right
+            animState.targetX = (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.38);
+            animState.targetZ = (Math.random() - 0.5) * 0.25;
+          } else {
+            // Return smoothly to center
+            animState.targetX = 0;
+            animState.targetZ = 0;
+          }
+        }
+      }
+    }
+
+    // Smooth locomotion towards (targetX, targetZ)
+    const dx = animState.targetX - animState.posX;
+    const dz = animState.targetZ - animState.posZ;
+    const dist = Math.hypot(dx, dz);
+    let moveFactor = 0;
+    if (dist > 0.015) {
+      const stepSpd = Math.min(dist, dt * 0.92);
+      animState.posX += (dx / dist) * stepSpd;
+      animState.posZ += (dz / dist) * stepSpd;
+      moveFactor = Math.min(1, dist * 3.5);
+      animState.walkCycle += dt * (9.5 + moveFactor * 3.5);
+      // Turn gently toward walking direction (clamped so she still faces audience nicely)
+      const desiredTurn = Math.atan2(dx, dz) * 0.42;
+      animState.walkTurnYaw = lerp(animState.walkTurnYaw, Math.max(-0.68, Math.min(0.68, desiredTurn)), Math.min(1, dt * 7));
+    } else {
+      animState.walkTurnYaw = lerp(animState.walkTurnYaw, 0, Math.min(1, dt * 6));
+    }
+
+    // Playful 360° Spin animation
+    let isSpinning = false;
+    if (animState.spinRemaining > 0.001) {
+      isSpinning = true;
+      const spinStep = Math.min(animState.spinRemaining, dt * 6.8);
+      animState.yaw += spinStep;
+      animState.spinRemaining -= spinStep;
+      animState.walkCycle += dt * 11.0;
+      moveFactor = Math.max(moveFactor, 0.75);
+    }
+
+    stagePivot.position.x = animState.posX;
+    stagePivot.position.z = animState.posZ;
+    stagePivot.rotation.y = lerp(stagePivot.rotation.y, animState.yaw + animState.walkTurnYaw, Math.min(1, dt * 10));
     const s = animState.scale;
     stagePivot.scale.set(animState.mirror ? -s : s, s, s);
 
     if (pedestalRing.visible) {
-      pedestalRing.rotation.z += dt * (animState.aiState === 'SPEAKING' ? 1.0 : 0.35);
+      pedestalRing.rotation.z += dt * (animState.aiState === 'SPEAKING' || isSpinning ? 1.2 : 0.35);
       const ps = 1 + Math.sin(t * 3.5) * 0.03 + vocal * 0.10;
       pedestalRing.scale.set(ps, ps, 1);
     }
@@ -584,7 +693,7 @@ export function createInggiProjectorStage(container) {
       }
     }
 
-    // --- PLAYFUL, CHEERFUL, LIVELY CHILDLIKE ANIMATION FOR INGGI! ---
+    // --- PLAYFUL, CHEERFUL, NON-MONOTONOUS ANIMATION + WALKING LEGS FOR INGGI! ---
     if (inggiGroup.visible) {
       let bodyY = breath * 0.022;
       let tPitch = 0, tRoll = Math.sin(t * 1.8) * 0.045;
@@ -596,9 +705,10 @@ export function createInggiProjectorStage(container) {
         tPitch = 0.18; tRoll = 0.06;
         lsZ = -0.08; rsZ = 0.08;
       } else if (animState.aiState === 'LISTENING') {
-        bodyY = Math.abs(Math.sin(t * 2.2)) * 0.03;
-        tRoll = Math.sin(t * 2.2) * 0.07;
-        lsZ = -0.26; rsZ = 0.26;
+        bodyY = Math.abs(Math.sin(t * 2.4)) * 0.032;
+        tRoll = Math.sin(t * 2.2) * 0.075;
+        lsZ = -0.26 - Math.sin(t * 2.2) * 0.06;
+        rsZ = 0.26 + Math.sin(t * 2.2) * 0.06;
       } else if (animState.aiState === 'SPEAKING') {
         bodyY = 0.02 + Math.abs(Math.sin(t * 5.2)) * (0.04 + vocal * 0.08);
         tPitch = -0.04 - vocal * 0.05;
@@ -608,6 +718,28 @@ export function createInggiProjectorStage(container) {
         lsX = -0.35 - vocal * 0.25; lsZ = -0.45 - Math.abs(fL) * 0.45; leX = -0.48;
         rsX = -0.35 - vocal * 0.25; rsZ = 0.45 + Math.abs(fR) * 0.45; reX = -0.48;
       }
+
+      // Walking / Spinning leg stepping, bouncy hop & wing swing
+      const wSin = Math.sin(animState.walkCycle);
+      if (moveFactor > 0.02) {
+        bodyY += Math.abs(wSin) * 0.075 * moveFactor;
+        tPitch += (dz > 0 ? 0.08 : dz < 0 ? -0.06 : 0.03) * moveFactor;
+        tRoll += wSin * 0.09 * moveFactor;
+        lsX += wSin * 0.55 * moveFactor;
+        rsX -= wSin * 0.55 * moveFactor;
+        if (isSpinning) {
+          lsZ = -1.35; rsZ = 1.35;
+          bodyY += 0.12;
+        }
+      }
+      // Animate Left & Right Legs (stepping forward/backward/sideways)
+      const legSwing = wSin * 0.62 * moveFactor;
+      const legLiftL = Math.max(0, wSin) * 0.09 * moveFactor;
+      const legLiftR = Math.max(0, -wSin) * 0.09 * moveFactor;
+      legs[0].rotation.x = lerp(legs[0].rotation.x, legSwing, Math.min(1, dt * 16));
+      legs[1].rotation.x = lerp(legs[1].rotation.x, -legSwing, Math.min(1, dt * 16));
+      legs[0].position.y = lerp(legs[0].position.y, 0.44 + legLiftL, Math.min(1, dt * 16));
+      legs[1].position.y = lerp(legs[1].position.y, 0.44 + legLiftR, Math.min(1, dt * 16));
 
       if (animState.gesture === 'welcome' || animState.gesture === 'wave') {
         lsX = -0.22; lsZ = -1.45 + Math.sin(t * 10) * 0.18; leX = -0.15;
@@ -629,7 +761,7 @@ export function createInggiProjectorStage(container) {
       }
 
       bodyRoot.position.y = lerp(bodyRoot.position.y, bodyY, k);
-      const stretch = 1 + vocal * 0.065;
+      const stretch = 1 + vocal * 0.065 + (moveFactor > 0.1 ? Math.abs(wSin) * 0.04 : 0);
       const squash = 1 / Math.sqrt(stretch);
       bodyRoot.scale.lerp(new THREE.Vector3(squash, stretch, squash), k);
 
@@ -645,14 +777,44 @@ export function createInggiProjectorStage(container) {
       rightArm.el.rotation.x = lerp(rightArm.el.rotation.x, reX, k);
       rightArm.el.rotation.z = lerp(rightArm.el.rotation.z, reZ, k);
 
-      const hTilt = animState.aiState === 'SLEEPING' ? 0.16 :
-        (animState.gesture === 'thinking' ? -0.22 : Math.sin(t * 2.4) * (0.10 + vocal * 0.08));
-      head.rotation.y = lerp(head.rotation.y, animState.aiState === 'SLEEPING' ? 0 : Math.sin(t * 1.5) * 0.16, k);
-      head.rotation.x = lerp(head.rotation.x, animState.aiState === 'SLEEPING' ? 0.28 : -0.02 + Math.sin(t * 6.0) * vocal * 0.09, k);
+      const expr = animState.expression;
+      const exprHeadTilt =
+        expr === 'curious' ? 0.20 :
+        expr === 'thinking' ? -0.22 :
+        expr === 'wink' ? 0.15 :
+        expr === 'laughing' ? Math.sin(t * 9) * 0.10 :
+        Math.sin(t * 2.4) * (0.10 + vocal * 0.08);
+      const hTilt = animState.aiState === 'SLEEPING' ? 0.16 : exprHeadTilt;
+      head.rotation.y = lerp(head.rotation.y, animState.aiState === 'SLEEPING' ? 0 : Math.sin(t * 1.6) * 0.18 + animState.eyeGlanceX * 0.6, k);
+      head.rotation.x = lerp(head.rotation.x, animState.aiState === 'SLEEPING' ? 0.28 : -0.02 + Math.sin(t * 6.0) * vocal * 0.09 + animState.eyeGlanceY * 0.5, k);
       head.rotation.z = lerp(head.rotation.z, hTilt, k);
 
+      // Dynamic Eyebrows, Eye Glance & Rosy Blush (never monotonous!)
+      const ek = Math.min(1, dt * 14);
+      const browBaseY = 0.555;
+      const bY0 = expr === 'surprised' || expr === 'excited' ? browBaseY + 0.045 :
+                  expr === 'wink' ? browBaseY - 0.03 :
+                  expr === 'thinking' ? browBaseY - 0.02 : browBaseY + vocal * 0.022;
+      const bY1 = expr === 'surprised' || expr === 'excited' ? browBaseY + 0.045 :
+                  expr === 'wink' || expr === 'curious' || expr === 'thinking' ? browBaseY + 0.038 : browBaseY + vocal * 0.022;
+      const bZ0 = Math.PI / 2 + (expr === 'thinking' ? -0.22 : expr === 'surprised' ? 0.25 : 0.15);
+      const bZ1 = Math.PI / 2 + (expr === 'thinking' ? 0.25 : expr === 'surprised' ? -0.25 : -0.15);
+      brows[0].position.y = lerp(brows[0].position.y, bY0, ek);
+      brows[1].position.y = lerp(brows[1].position.y, bY1, ek);
+      brows[0].rotation.z = lerp(brows[0].rotation.z, bZ0, ek);
+      brows[1].rotation.z = lerp(brows[1].rotation.z, bZ1, ek);
+
+      const eyeScaleBoost = expr === 'surprised' ? 1.12 : expr === 'excited' ? 1.07 : 1.0;
+      for (let i = 0; i < 2; i++) {
+        eyeMeshes[i].rotation.y = lerp(eyeMeshes[i].rotation.y, -Math.PI / 2 + animState.eyeGlanceX, ek);
+        eyeMeshes[i].rotation.x = lerp(eyeMeshes[i].rotation.x, animState.eyeGlanceY, ek);
+        eyeMeshes[i].scale.y = lerp(eyeMeshes[i].scale.y, 1.08 * eyeScaleBoost, ek);
+        const blushS = (expr === 'happy' || expr === 'laughing' || expr === 'wink' || expr === 'excited') ? 1.18 + Math.sin(t * 5) * 0.06 : 0.92;
+        blushes[i].scale.setScalar(lerp(blushes[i].scale.x, blushS, ek));
+      }
+
       // Active Up-Down Syllabic Beak Articulation (closes cleanly below FFT threshold!)
-      const exprOpen = animState.aiState !== 'SPEAKING' && (animState.expression === 'excited' || animState.expression === 'laughing' || animState.expression === 'surprised') ? 0.28 : 0.0;
+      const exprOpen = animState.aiState !== 'SPEAKING' && (expr === 'excited' || expr === 'laughing' || expr === 'surprised') ? 0.28 : 0.0;
       const jawAmt = animState.aiState === 'SPEAKING' ? activeMouth : exprOpen;
       const mk = Math.min(1, dt * 30);
       lowerBeak.rotation.x = lerp(lowerBeak.rotation.x, jawAmt * 0.72, mk);
@@ -665,8 +827,9 @@ export function createInggiProjectorStage(container) {
       if (animState.blinkTimer <= 0) { animState.blinkPhase = 1; animState.blinkTimer = 1.9 + Math.random() * 2.4; }
       if (animState.blinkPhase > 0) animState.blinkPhase = Math.max(0, animState.blinkPhase - dt * 8);
       const blink = Math.sin(animState.blinkPhase * Math.PI) * 0.92;
-      const lidL = animState.aiState === 'SLEEPING' ? 0.92 : (animState.expression === 'wink' || animState.gesture === 'thumbs_up' ? 0.92 : blink);
-      const lidR = animState.aiState === 'SLEEPING' ? 0.92 : blink;
+      const happySquint = expr === 'laughing' ? 0.42 : 0.0;
+      const lidL = animState.aiState === 'SLEEPING' ? 0.92 : (expr === 'wink' || animState.gesture === 'thumbs_up' ? 0.92 : Math.max(blink, happySquint));
+      const lidR = animState.aiState === 'SLEEPING' ? 0.92 : Math.max(blink, happySquint);
       eyelids[0].scale.y = lerp(eyelids[0].scale.y, 0.10 + lidL * 0.88, Math.min(1, dt * 20));
       eyelids[1].scale.y = lerp(eyelids[1].scale.y, 0.10 + lidR * 0.88, Math.min(1, dt * 20));
       eyelids[0].position.y = lerp(eyelids[0].position.y, 0.095 - lidL * 0.085, Math.min(1, dt * 20));
@@ -841,6 +1004,22 @@ export function createInggiProjectorStage(container) {
     setScale(s) { animState.scale = s; },
     setRingVisible(v) { pedestalRing.visible = v; },
     addYaw(deltaRad) { animState.yaw += deltaRad; },
+    moveStep(dir) {
+      const clampX = (v) => Math.max(-0.85, Math.min(0.85, v));
+      const clampZ = (v) => Math.max(-0.55, Math.min(0.55, v));
+      if (dir === 'forward') animState.targetZ = clampZ(animState.targetZ + 0.36);
+      else if (dir === 'backward') animState.targetZ = clampZ(animState.targetZ - 0.36);
+      else if (dir === 'left') animState.targetX = clampX(animState.targetX - 0.38);
+      else if (dir === 'right') animState.targetX = clampX(animState.targetX + 0.38);
+      else if (dir === 'center') { animState.targetX = 0; animState.targetZ = 0; animState.yaw = 0; }
+      animState.autoWalkTimer = 5.5;
+    },
+    triggerSpin() {
+      animState.spinRemaining += Math.PI * 2;
+      if (animState.visualFxEnabled) spawnFxBurst('celebrate', 18);
+      animState.autoWalkTimer = 5.0;
+    },
+    setAutoWalk(en) { animState.autoWalkEnabled = Boolean(en); },
     loadGlbFile(arrayBuffer, onDone, onErr) {
       const loader = new GLTFLoader();
       loader.parse(arrayBuffer, '', (gltf) => {

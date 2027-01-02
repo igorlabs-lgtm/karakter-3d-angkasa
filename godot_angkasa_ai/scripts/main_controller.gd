@@ -195,6 +195,16 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_fullscreen()
 			KEY_SPACE:
 				_toggle_power()
+			KEY_UP:
+				angkasa_rig.move_step("forward")
+			KEY_DOWN:
+				angkasa_rig.move_step("backward")
+			KEY_LEFT:
+				angkasa_rig.move_step("left")
+			KEY_RIGHT:
+				angkasa_rig.move_step("right")
+			KEY_R:
+				angkasa_rig.trigger_spin()
 
 	if event is InputEventMouseButton:
 		var mb := event as InputEventMouseButton

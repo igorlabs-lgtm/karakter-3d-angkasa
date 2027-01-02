@@ -1523,6 +1523,37 @@ document.querySelectorAll('.pose-btn').forEach((btn) => {
   });
 });
 
+// 4-Way Stage Walking (Maju, Mundur, Samping Kiri/Kanan), 360° Spin & Auto-Walk
+let autoWalkOn = true;
+const btnAutoWalk = document.getElementById('btn-auto-walk');
+btnAutoWalk?.addEventListener('click', () => {
+  autoWalkOn = !autoWalkOn;
+  stage3D.setAutoWalk(autoWalkOn);
+  btnAutoWalk.textContent = autoWalkOn ? 'Auto-Jalan: ON' : 'Auto-Jalan: OFF';
+  btnAutoWalk.classList.toggle('active', autoWalkOn);
+});
+document.querySelectorAll('.move-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const dir = btn.dataset.move;
+    if (dir) stage3D.moveStep(dir);
+  });
+});
+document.getElementById('btn-spin-360')?.addEventListener('click', () => {
+  stage3D.triggerSpin();
+  if (fxCfg.exprSfx) playExpressionFx('celebrate', fxCfg.volume);
+});
+window.addEventListener('keydown', (e) => {
+  if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+  if (e.key === 'ArrowUp') { e.preventDefault(); stage3D.moveStep('forward'); }
+  else if (e.key === 'ArrowDown') { e.preventDefault(); stage3D.moveStep('backward'); }
+  else if (e.key === 'ArrowLeft') { e.preventDefault(); stage3D.moveStep('left'); }
+  else if (e.key === 'ArrowRight') { e.preventDefault(); stage3D.moveStep('right'); }
+  else if (e.key === 'r' || e.key === 'R') {
+    stage3D.triggerSpin();
+    if (fxCfg.exprSfx) playExpressionFx('celebrate', fxCfg.volume);
+  }
+});
+
 syncFxPanelUI();
 initPermanentQrAndRealtime();
 
