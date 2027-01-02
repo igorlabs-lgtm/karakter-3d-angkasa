@@ -21,6 +21,45 @@ export const supabase = isSupabaseConfigured
   : null;
 
 /**
+ * Ubah error supabase-js/PostgREST jadi pesan singkat yang bisa langsung
+ * ditindaklanjuti user. `table` opsional — kalau kosong, nama tabel diambil
+ * dari `error.hint` bawaan PostgREST.
+ */
+export function explainSupabaseError(error, table) {
+  if (!error) return null;
+  const code = String(error.code || '');
+  const msg = String(error.message || error || '');
+  const hint = String(error.hint || '');
+  const found = table || (hint.match(/public\.([a-z_]+)/i) || [])[1];
+  const t = found ? `"${found}"` : '';
+
+  if (/failed to fetch|networkerror|err_network|load failed/i.test(msg)) {
+    return `Koneksi ke Supabase mati — cek jaringan, VITE_SUPABASE_URL, dan CORS${t ? ` (${t})` : ''}.`;
+  }
+  if (code === '42501' || /insufficient privilege/i.test(msg)) {
+    return `Akses ditolak: GRANT untuk role anon belum ada di ${t || 'tabel ini'}. Jalankan di Supabase SQL Editor: GRANT SELECT, INSERT, UPDATE, DELETE ON public.${found || '<tabel>'} TO anon;`;
+  }
+  if (code === '42P01' || /relation .* does not exist/i.test(msg)) {
+    return `Tabel ${t || 'yang diminta'} belum dibuat di schema public Supabase.`;
+  }
+  if (code === 'PGRST205' || /could not find the table/i.test(msg)) {
+    return `PostgREST tidak melihat tabel ${t || 'yang diminta'} — pastikan ada di schema public.`;
+  }
+  if (code === 'PGRST116' || /no rows/i.test(msg)) {
+    return `Tidak ada baris yang cocok di ${t || 'tabel ini'} (kemungkinan RLS memfilter semua data).`;
+  }
+  if (code === '23505') return `Gagal simpan: data duplikat (unique constraint) di ${t || 'tabel ini'}.`;
+  if (code === '23502') return `Gagal simpan: ada kolom wajib (NOT NULL) yang kosong di ${t || 'tabel ini'}.`;
+  if (code === '22P02' || /invalid input syntax/i.test(msg)) {
+    return `Gagal simpan: tipe data kolom tidak cocok untuk ${t || 'tabel ini'}.`;
+  }
+  if (code === 'PGRST301' || /jwt/i.test(msg)) {
+    return 'Publishable key tidak valid — periksa VITE_SUPABASE_PUBLISHABLE_KEY.';
+  }
+  return msg;
+}
+
+/**
  * Fetch saved character rig presets from public.rig_presets.
  */
 export async function fetchRigPresets() {

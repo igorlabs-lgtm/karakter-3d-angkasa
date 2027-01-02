@@ -5,6 +5,7 @@ import { renderAppShell, buildTabHtml } from './ui/appUI.js';
 import { COSTUME_PRESETS, ANIMATION_LIBRARY } from './data/gddData.js';
 import {
   isSupabaseConfigured,
+  explainSupabaseError,
   fetchRigPresets,
   saveRigPreset,
   deleteRigPreset,
@@ -39,6 +40,7 @@ const appState = {
   cloudStatus: isSupabaseConfigured ? 'connecting' : 'unconfigured',
   cloudPresets: [],
   cloudSaving: false,
+  cloudError: null,
 };
 
 const appEl = document.getElementById('app');
@@ -61,11 +63,11 @@ const supabaseStatusPill = document.getElementById('supabase-status-pill');
 const supabaseStatusText = document.getElementById('supabase-status-text');
 
 let toastTimer = 0;
-function showToast(msg) {
+function showToast(msg, ms = 2500) {
   toastEl.textContent = msg;
   toastEl.classList.add('visible');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), 2500);
+  toastTimer = setTimeout(() => toastEl.classList.remove('visible'), ms);
 }
 
 function updateCloudStatusPill() {
@@ -76,7 +78,8 @@ function updateCloudStatusPill() {
     supabaseStatusText.textContent = `Supabase (${appState.cloudPresets.length})`;
   } else if (appState.cloudStatus === 'offline') {
     supabaseStatusPill.classList.add('cloud-pill--offline');
-    supabaseStatusText.textContent = 'Supabase Offline';
+    supabaseStatusText.textContent = 'Supabase Error';
+    supabaseStatusPill.title = appState.cloudError || 'Supabase tidak dapat dihubungi';
   } else if (appState.cloudStatus === 'unconfigured') {
     supabaseStatusPill.classList.add('cloud-pill--pending');
     supabaseStatusText.textContent = 'Supabase Local';
@@ -98,10 +101,13 @@ async function loadCloudPresets(notify = false) {
   const { data, error } = await fetchRigPresets();
   if (error) {
     appState.cloudStatus = 'offline';
+    appState.cloudError = explainSupabaseError(error, 'rig_presets');
+    console.error('[supabase] fetchRigPresets gagal:', error);
     updateCloudStatusPill();
-    if (notify) showToast('Gagal memuat preset dari Supabase');
+    if (notify) showToast(`Supabase error: ${appState.cloudError}`, 9000);
   } else {
     appState.cloudStatus = 'connected';
+    appState.cloudError = null;
     appState.cloudPresets = data || [];
     updateCloudStatusPill();
     if (notify) showToast(`Sinkron Supabase: ${appState.cloudPresets.length} preset dimuat`);
@@ -331,9 +337,14 @@ function bindTabContentEvents() {
 
       appState.cloudSaving = false;
       if (error) {
-        showToast('Gagal menyimpan preset ke Supabase');
+        appState.cloudStatus = 'offline';
+        appState.cloudError = explainSupabaseError(error, 'rig_presets');
+        console.error('[supabase] saveRigPreset gagal:', error);
+        updateCloudStatusPill();
+        showToast(`Gagal simpan preset: ${appState.cloudError}`, 9000);
       } else if (data) {
         appState.cloudStatus = 'connected';
+        appState.cloudError = null;
         appState.cloudPresets = [data, ...appState.cloudPresets];
         updateCloudStatusPill();
         showToast(`Preset "${data.name}" tersimpan di Supabase`);
@@ -392,7 +403,9 @@ function bindTabContentEvents() {
       const id = btn.dataset.deleteCloudPreset;
       const { error } = await deleteRigPreset(id);
       if (error) {
-        showToast('Gagal menghapus preset dari Supabase');
+        appState.cloudError = explainSupabaseError(error, 'rig_presets');
+        console.error('[supabase] deleteRigPreset gagal:', error);
+        showToast(`Gagal hapus preset: ${appState.cloudError}`, 9000);
         return;
       }
       appState.cloudPresets = appState.cloudPresets.filter((p) => p.id !== id);
@@ -622,5 +635,9 @@ window.addEventListener('pagehide', () => {
   if (sessionLogged || !isSupabaseConfigured) return;
   sessionLogged = true;
   const seconds = Math.max(1, Math.round((Date.now() - sessionStartMs) / 1000));
-  logShowcaseSession({ mode: appState.viewMode, ai_used: false, seconds }).catch(() => {});
+  logShowcaseSession({ mode: appState.viewMode, ai_used: false, seconds })
+    .then(({ error }) => {
+      if (error) console.warn('[supabase] logShowcaseSession gagal:', explainSupabaseError(error, 'showcase_sessions'));
+    })
+    .catch(() => {});
 });

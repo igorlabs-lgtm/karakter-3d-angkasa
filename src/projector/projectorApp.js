@@ -3,6 +3,7 @@ import { createInggiProjectorStage } from './inggi3d.js';
 import {
   supabase,
   isSupabaseConfigured,
+  explainSupabaseError,
   fetchPresentationImages,
   savePresentationImage,
   deletePresentationImage,
@@ -1230,9 +1231,19 @@ function saveLocalMediaCache() {
 
 async function loadMediaFromDatabase() {
   if (mediaDbStatus) mediaDbStatus.textContent = 'Memuat materi dari database...';
+  let dbFailed = false;
   if (isSupabaseConfigured) {
     const { data, error } = await fetchPresentationImages();
-    if (!error && Array.isArray(data)) {
+    if (error) {
+      dbFailed = true;
+      const why = explainSupabaseError(error, 'presentation_images');
+      console.error('[supabase] fetchPresentationImages gagal:', error);
+      if (mediaDbStatus) {
+        mediaDbStatus.textContent = `Supabase GAGAL: ${why}`;
+        mediaDbStatus.style.color = '#f87171';
+      }
+      setStatus(`Materi Supabase gagal dimuat — memakai cache lokal. ${why}`, '#f87171');
+    } else if (Array.isArray(data)) {
       mediaState.items = data;
       saveLocalMediaCache();
       if (mediaDbStatus) {
@@ -1248,7 +1259,7 @@ async function loadMediaFromDatabase() {
   try {
     mediaState.items = JSON.parse(localStorage.getItem('inggi_media_items') || '[]');
   } catch { mediaState.items = []; }
-  if (mediaDbStatus) {
+  if (mediaDbStatus && !dbFailed) {
     mediaDbStatus.textContent = `Penyimpanan Lokal · ${mediaState.items.length} materi`;
     mediaDbStatus.style.color = '#fbbf24';
   }
@@ -1325,6 +1336,7 @@ document.getElementById('btn-media-save')?.addEventListener('click', async () =>
   }
   if (mediaDbStatus) mediaDbStatus.textContent = 'Menyimpan ke database...';
   let savedItem = null;
+  let saveErr = null;
   if (isSupabaseConfigured) {
     const { data, error } = await savePresentationImage({
       title,
@@ -1333,6 +1345,7 @@ document.getElementById('btn-media-save')?.addEventListener('click', async () =>
       sort_order: mediaState.items.length,
     });
     if (!error && data) savedItem = data;
+    else saveErr = error || new Error('Supabase tidak mengembalikan baris.');
   }
   if (!savedItem) {
     savedItem = { id: 'local-' + Date.now(), title, description, image_url, sort_order: mediaState.items.length };
@@ -1346,11 +1359,20 @@ document.getElementById('btn-media-save')?.addEventListener('click', async () =>
   if (inpMediaUrl) inpMediaUrl.value = '';
   renderActiveSlide();
   restartMediaAutoplay();
+  const mediaSaveWhy = saveErr ? explainSupabaseError(saveErr, 'presentation_images') : null;
+  if (mediaSaveWhy) console.error('[supabase] savePresentationImage gagal:', saveErr);
   if (mediaDbStatus) {
-    mediaDbStatus.textContent = `${isSupabaseConfigured ? 'Supabase Aktif' : 'Lokal'} · ${mediaState.items.length} materi tersimpan`;
-    mediaDbStatus.style.color = '#22c55e';
+    mediaDbStatus.textContent = mediaSaveWhy
+      ? `Supabase GAGAL simpan: ${mediaSaveWhy}`
+      : `${isSupabaseConfigured ? 'Supabase Aktif' : 'Lokal'} · ${mediaState.items.length} materi tersimpan`;
+    mediaDbStatus.style.color = mediaSaveWhy ? '#f87171' : '#22c55e';
   }
-  setStatus(`Materi "${title}" tersimpan & ditampilkan ✓`, '#22c55e');
+  setStatus(
+    mediaSaveWhy
+      ? `Materi "${title}" HANYA masuk cache lokal — Supabase menolak: ${mediaSaveWhy}`
+      : `Materi "${title}" tersimpan ke Supabase & ditampilkan ✓`,
+    mediaSaveWhy ? '#f87171' : '#22c55e'
+  );
 });
 
 btnMediaToggle?.addEventListener('click', () => {
@@ -1920,8 +1942,10 @@ async function handleAiRememberVisitor(visitorName, favoriteTopic = '', notes = 
   memoryState.activeVisitorName = name;
   localStorage.setItem('inggi_active_visitor', name);
   if (inpVisitorName) inpVisitorName.value = name;
+  let rememberErr = null;
   if (isSupabaseConfigured) {
-    await upsertVisitorMemory({ visitor_name: name, favorite_topic: favoriteTopic, notes });
+    const { error } = await upsertVisitorMemory({ visitor_name: name, favorite_topic: favoriteTopic, notes });
+    if (error) rememberErr = error;
     await loadVisitorMemories();
   } else {
     const exists = memoryState.visitors.find((v) => v.visitor_name.toLowerCase() === name.toLowerCase());
@@ -1933,7 +1957,14 @@ async function handleAiRememberVisitor(visitorName, favoriteTopic = '', notes = 
     }
     renderVisitorMemories();
   }
-  setStatus(`Inggi mengingat "${name}" di Database ✓`, '#22c55e');
+  const rememberWhy = rememberErr ? explainSupabaseError(rememberErr, 'visitor_memories') : null;
+  if (rememberWhy) console.error('[supabase] upsertVisitorMemory gagal:', rememberErr);
+  setStatus(
+    rememberWhy
+      ? `Inggi mengingat "${name}" sesi ini saja — Supabase menolak: ${rememberWhy}`
+      : `Inggi mengingat "${name}" di Database ✓`,
+    rememberWhy ? '#f87171' : '#22c55e'
+  );
   return { status: 'remembered', visitor_name: name };
 }
 
@@ -1989,9 +2020,19 @@ function renderVisitorMemories() {
 }
 
 async function loadVisitorMemories() {
+  let dbFailed = false;
   if (isSupabaseConfigured) {
     const { data, error } = await fetchVisitorMemories(20);
-    if (!error && Array.isArray(data)) {
+    if (error) {
+      dbFailed = true;
+      const why = explainSupabaseError(error, 'visitor_memories');
+      console.error('[supabase] fetchVisitorMemories gagal:', error);
+      if (memoryDbStatus) {
+        memoryDbStatus.textContent = `Supabase GAGAL: ${why}`;
+        memoryDbStatus.style.color = '#f87171';
+      }
+      setStatus(`Memori pengunjung Supabase gagal dimuat — memakai memori sesi lokal. ${why}`, '#f87171');
+    } else if (Array.isArray(data)) {
       memoryState.visitors = data;
       if (memoryDbStatus) {
         memoryDbStatus.textContent = `Supabase Memori Aktif · ${data.length} pengunjung diingat`;
@@ -2001,7 +2042,7 @@ async function loadVisitorMemories() {
       return;
     }
   }
-  if (memoryDbStatus) {
+  if (memoryDbStatus && !dbFailed) {
     memoryDbStatus.textContent = `Memori Sesi Lokal · ${memoryState.visitors.length} pengunjung`;
     memoryDbStatus.style.color = '#fbbf24';
   }
@@ -2184,9 +2225,19 @@ function renderKnowledgeDocs() {
 
 async function loadKnowledgeDocuments() {
   if (kbDbStatus) kbDbStatus.textContent = 'Memuat dokumen dari database...';
+  let dbFailed = false;
   if (isSupabaseConfigured) {
     const { data, error } = await fetchKnowledgeDocuments(50);
-    if (!error && Array.isArray(data)) {
+    if (error) {
+      dbFailed = true;
+      const why = explainSupabaseError(error, 'knowledge_documents');
+      console.error('[supabase] fetchKnowledgeDocuments gagal:', error);
+      if (kbDbStatus) {
+        kbDbStatus.textContent = `Supabase GAGAL: ${why}`;
+        kbDbStatus.style.color = '#f87171';
+      }
+      setStatus(`Knowledge Base Supabase gagal dimuat — AI hanya punya dokumen lokal. ${why}`, '#f87171');
+    } else if (Array.isArray(data)) {
       knowledgeState.docs = data;
       if (kbDbStatus) {
         kbDbStatus.textContent = `Supabase Knowledge Base Aktif · ${data.length} dokumen siap dibaca AI`;
@@ -2196,7 +2247,7 @@ async function loadKnowledgeDocuments() {
       return;
     }
   }
-  if (kbDbStatus) {
+  if (kbDbStatus && !dbFailed) {
     kbDbStatus.textContent = `Dokumen Lokal · ${knowledgeState.docs.length} dokumen`;
     kbDbStatus.style.color = '#fbbf24';
   }
@@ -2230,9 +2281,11 @@ document.getElementById('btn-kb-save')?.addEventListener('click', async () => {
     return;
   }
   let saved = null;
+  let saveErr = null;
   if (isSupabaseConfigured) {
     const { data, error } = await saveKnowledgeDocument({ title, content, tags, linked_image_title, source_type: 'manual' });
     if (!error && data) saved = data;
+    else saveErr = error || new Error('Supabase tidak mengembalikan baris.');
   }
   if (!saved) {
     saved = { id: 'local-' + Date.now(), title, content, tags, linked_image_title };
@@ -2243,8 +2296,20 @@ document.getElementById('btn-kb-save')?.addEventListener('click', async () => {
   if (inpKbLinkImg) inpKbLinkImg.value = '';
   if (inpKbContent) inpKbContent.value = '';
   renderKnowledgeDocs();
-  if (kbDbStatus) kbDbStatus.textContent = `Supabase Knowledge Base Aktif · ${knowledgeState.docs.length} dokumen siap dibaca AI`;
-  setStatus(`Dokumen "${title}" tersimpan ke Database & siap dibaca Inggi ✓`, '#22c55e');
+  const kbSaveWhy = saveErr ? explainSupabaseError(saveErr, 'knowledge_documents') : null;
+  if (kbSaveWhy) console.error('[supabase] saveKnowledgeDocument gagal:', saveErr);
+  if (kbDbStatus) {
+    kbDbStatus.textContent = kbSaveWhy
+      ? `Supabase GAGAL simpan: ${kbSaveWhy}`
+      : `Supabase Knowledge Base Aktif · ${knowledgeState.docs.length} dokumen siap dibaca AI`;
+    kbDbStatus.style.color = kbSaveWhy ? '#f87171' : '#22c55e';
+  }
+  setStatus(
+    kbSaveWhy
+      ? `Dokumen "${title}" HANYA tersimpan lokal — Inggi belum bisa membacanya dari DB. ${kbSaveWhy}`
+      : `Dokumen "${title}" tersimpan ke Database & siap dibaca Inggi ✓`,
+    kbSaveWhy ? '#f87171' : '#22c55e'
+  );
 });
 
 document.getElementById('btn-kb-reload')?.addEventListener('click', () => loadKnowledgeDocuments());
@@ -2365,7 +2430,11 @@ function renderSavedBgList() {
 async function loadSavedStageBackgrounds() {
   if (isSupabaseConfigured) {
     const { data, error } = await fetchStageBackgrounds(30);
-    if (!error && Array.isArray(data)) {
+    if (error) {
+      const why = explainSupabaseError(error, 'stage_backgrounds');
+      console.error('[supabase] fetchStageBackgrounds gagal:', error);
+      setStatus(`Background Supabase gagal dimuat — memakai galeri lokal. ${why}`, '#f87171');
+    } else if (Array.isArray(data)) {
       bgImgState.items = data.filter((d) => d.bg_type === 'image');
       try { localStorage.setItem('inggi_saved_bgs', JSON.stringify(bgImgState.items)); } catch {}
       const active = bgImgState.items.find((d) => d.is_active);
@@ -2416,6 +2485,7 @@ btnSaveBgImgDb?.addEventListener('click', async () => {
   if (!bgImgState.currentUrl) return;
   const settings = { zoom: bgImgState.zoom, x: bgImgState.x, y: bgImgState.y, opacity: bgImgState.opacity, fit: bgImgState.fit };
   let saved = null;
+  let saveErr = null;
   if (isSupabaseConfigured) {
     const { data, error } = await saveStageBackground({
       name: bgImgState.currentName || 'Background Inggi',
@@ -2425,6 +2495,7 @@ btnSaveBgImgDb?.addEventListener('click', async () => {
       is_active: true,
     });
     if (!error && data) saved = data;
+    else saveErr = error || new Error('Supabase tidak mengembalikan baris.');
   }
   if (!saved) {
     saved = { id: 'local-' + Date.now(), name: bgImgState.currentName || 'Background Inggi', bg_type: 'image', asset_url: bgImgState.currentUrl, settings, is_active: true };
@@ -2433,7 +2504,14 @@ btnSaveBgImgDb?.addEventListener('click', async () => {
   bgImgState.activeId = saved.id;
   try { localStorage.setItem('inggi_saved_bgs', JSON.stringify(bgImgState.items)); } catch {}
   renderSavedBgList();
-  setStatus(`Background "${saved.name}" tersimpan ke Database Supabase ✓`, '#22c55e');
+  const bgSaveWhy = saveErr ? explainSupabaseError(saveErr, 'stage_backgrounds') : null;
+  if (bgSaveWhy) console.error('[supabase] saveStageBackground gagal:', saveErr);
+  setStatus(
+    bgSaveWhy
+      ? `Background "${saved.name}" HANYA tersimpan di galeri lokal — Supabase menolak: ${bgSaveWhy}`
+      : `Background "${saved.name}" tersimpan ke Database Supabase ✓`,
+    bgSaveWhy ? '#f87171' : '#22c55e'
+  );
 });
 
 btnBgImgVis?.addEventListener('click', () => { bgImgState.visible = !bgImgState.visible; applyBgImageStyle(); });
