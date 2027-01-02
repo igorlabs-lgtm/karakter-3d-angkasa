@@ -35,7 +35,8 @@ export function createInggiProjectorStage(container) {
   pmrem.dispose();
 
   // Bright Sunny Tropical Daylight + Wide 2048px Soft Shadows (follows Inggi in Game Mode!)
-  scene.add(new THREE.HemisphereLight(0xcbeeff, 0x4b7840, 0.74));
+  const hemiLight = new THREE.HemisphereLight(0xcbeeff, 0x4b7840, 0.74);
+  scene.add(hemiLight);
 
   const keyLight = new THREE.DirectionalLight(0xfff6e0, 1.68);
   keyLight.position.set(10.0, 16.0, 11.0);
@@ -59,6 +60,18 @@ export function createInggiProjectorStage(container) {
   const rimLight = new THREE.DirectionalLight(0xfff0c8, 0.65);
   rimLight.position.set(-4.0, 7.0, -14.0);
   scene.add(rimLight);
+
+  // Dark cinematic battle lighting targets (lerped in while a snake attacks!)
+  const battleLight = new THREE.PointLight(0xff2a44, 0, 14, 1.6);
+  scene.add(battleLight);
+  const _baseKeyCol = new THREE.Color(0xfff6e0);
+  const _battleKeyCol = new THREE.Color(0xff7a4a);
+  const _baseFillCol = new THREE.Color(0x9bd8ff);
+  const _battleFillCol = new THREE.Color(0x7c3aed);
+  const _baseRimCol = new THREE.Color(0xfff0c8);
+  const _battleRimCol = new THREE.Color(0xff2a55);
+  const _battleFogCol = new THREE.Color(0x1a0812);
+  const _anchorV = new THREE.Vector3();
 
   // --- 10X WIDER 4-ZONE ADVENTURE WORLD (VALLEY, RAINBOW WATERFALL, ANCIENT RUINS, WINDMILL HILL) ---
   const rockEnvGroup = new THREE.Group();
@@ -701,16 +714,68 @@ export function createInggiProjectorStage(container) {
   gameItemsGroup.visible = false; // Visible when Mode Game is active!
   scene.add(gameItemsGroup);
 
-  const coinMat = new THREE.MeshPhysicalMaterial({
-    color: 0xffd23f,
+  // 🌽 JAGUNG (corn cob) collectibles: glossy yellow kernels + green husk leaves
+  const cornKernelMat = new THREE.MeshPhysicalMaterial({
+    color: 0xffc629,
     emissive: 0xf59e0b,
-    emissiveIntensity: 0.55,
-    roughness: 0.18,
-    metalness: 0.88,
-    clearcoat: 0.85,
+    emissiveIntensity: 0.32,
+    roughness: 0.38,
+    clearcoat: 0.7,
+    clearcoatRoughness: 0.28,
   });
-  const coinGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.10, 20);
-  coinGeo.rotateX(Math.PI / 2);
+  const cornCobMat = new THREE.MeshStandardMaterial({ color: 0xf2b01e, roughness: 0.55 });
+  const cornHuskMat = new THREE.MeshStandardMaterial({ color: 0x5fb84a, roughness: 0.62, side: THREE.DoubleSide });
+  const cornHuskDarkMat = new THREE.MeshStandardMaterial({ color: 0x3f8f34, roughness: 0.66, side: THREE.DoubleSide });
+  const cornCobGeo = new THREE.CapsuleGeometry(0.15, 0.40, 6, 14);
+  const cornKernelGeo = new THREE.SphereGeometry(0.05, 7, 5);
+  const cornHuskGeo = new THREE.ConeGeometry(0.11, 0.62, 8, 1, true);
+  cornHuskGeo.scale(1, 1, 0.38);
+  cornHuskGeo.translate(0, 0.31, 0);
+  const cornStemGeo = new THREE.CylinderGeometry(0.035, 0.05, 0.14, 8);
+  const _kernelDummy = new THREE.Object3D();
+  function createCorn() {
+    const g = new THREE.Group();
+    const inner = new THREE.Group();
+    inner.rotation.z = 0.28;
+    g.add(inner);
+    const cob = new THREE.Mesh(cornCobGeo, cornCobMat);
+    cob.castShadow = true;
+    inner.add(cob);
+    const rows = 10;
+    const rings = 7;
+    const kernels = new THREE.InstancedMesh(cornKernelGeo, cornKernelMat, rows * rings);
+    let ki = 0;
+    for (let r = 0; r < rings; r++) {
+      const y = -0.27 + (r / (rings - 1)) * 0.54;
+      const taper = 1 - Math.pow(Math.abs(y) / 0.42, 2) * 0.55;
+      for (let c = 0; c < rows; c++) {
+        const ang = (c / rows) * Math.PI * 2 + (r % 2) * (Math.PI / rows);
+        const rad = 0.15 * taper + 0.012;
+        _kernelDummy.position.set(Math.cos(ang) * rad, y, Math.sin(ang) * rad);
+        _kernelDummy.scale.set(1, 1.15, 1).multiplyScalar(0.8 + taper * 0.35);
+        _kernelDummy.updateMatrix();
+        kernels.setMatrixAt(ki++, _kernelDummy.matrix);
+      }
+    }
+    kernels.castShadow = true;
+    inner.add(kernels);
+    for (let i = 0; i < 4; i++) {
+      const piv = new THREE.Group();
+      piv.position.y = -0.32;
+      piv.rotation.y = (i / 4) * Math.PI * 2 + 0.4;
+      const leaf = new THREE.Mesh(cornHuskGeo, i % 2 ? cornHuskDarkMat : cornHuskMat);
+      leaf.position.z = 0.1;
+      leaf.rotation.x = 0.32 + (i % 2) * 0.12;
+      leaf.scale.y = 0.85 + (i % 2) * 0.2;
+      leaf.castShadow = true;
+      piv.add(leaf);
+      inner.add(piv);
+    }
+    const stem = new THREE.Mesh(cornStemGeo, cornHuskDarkMat);
+    stem.position.y = -0.4;
+    inner.add(stem);
+    return g;
+  }
 
   const coinPositions = [
     // Trail from Center Valley toward Waterfall (NW)
@@ -723,9 +788,8 @@ export function createInggiProjectorStage(container) {
     [-4.5, 4.2], [4.6, 4.8], [-9.2, 2.5], [9.5, 3.2], [0.0, 7.5], [-12.5, -4.5],
   ];
   const gameCoins = coinPositions.map(([cx, cz], idx) => {
-    const mesh = new THREE.Mesh(coinGeo, coinMat);
+    const mesh = createCorn();
     mesh.position.set(cx, 0.85, cz);
-    mesh.castShadow = true;
     gameItemsGroup.add(mesh);
     return { mesh, x: cx, z: cz, phase: idx * 0.55, collected: false };
   });
@@ -759,64 +823,309 @@ export function createInggiProjectorStage(container) {
     return { ...cp, group: g, beamMat, ringMat: ringMatCp, ring, crystal };
   });
 
-  // 13. SHADOW GUARDIAN ENEMIES (6 in World 1 + 6 Elite in World 2 Kota Avessia!)
-  function createShadowEnemy(x, z, world, elite = false) {
+  // 13. 🐍 SNAKE AMBUSH: 5 Ular (2 kecil, 2 sedang, 1 besar) suddenly appear & attack ONE AT A TIME!
+  const SNAKE_DEFS = [
+    { id: 'kecil-1', name: 'Ular Kecil', size: 'small', scale: 0.72, hp: 2, dmg: 8, speed: 3.9, biteCd: 1.05, pts: 20, color: 0x7cb518, stripe: 0x2f4a09, belly: 0xe9f5a1 },
+    { id: 'kecil-2', name: 'Ular Kecil', size: 'small', scale: 0.78, hp: 2, dmg: 8, speed: 3.9, biteCd: 1.05, pts: 20, color: 0x9a7b1c, stripe: 0x3b2a06, belly: 0xf6e7a8 },
+    { id: 'sedang-1', name: 'Ular Sedang', size: 'medium', scale: 1.12, hp: 3, dmg: 12, speed: 3.4, biteCd: 1.25, pts: 35, color: 0x2f7d32, stripe: 0x0f2e10, belly: 0xfde68a },
+    { id: 'sedang-2', name: 'Ular Sedang', size: 'medium', scale: 1.18, hp: 3, dmg: 12, speed: 3.4, biteCd: 1.25, pts: 35, color: 0x5b3a8a, stripe: 0x1e1033, belly: 0xf0abfc },
+    { id: 'besar', name: 'Ular Besar', size: 'big', scale: 1.7, hp: 5, dmg: 20, speed: 3.0, biteCd: 1.55, pts: 60, color: 0x1f3d1a, stripe: 0xb45309, belly: 0xfacc15 },
+  ];
+  const snakeSegGeo = new THREE.SphereGeometry(1, 14, 10);
+  const snakeEyeGeo = new THREE.SphereGeometry(1, 12, 10);
+  const snakeFangGeo = new THREE.ConeGeometry(1, 1, 6);
+  const snakeEyeMat = new THREE.MeshStandardMaterial({ color: 0xfde047, emissive: 0xf59e0b, emissiveIntensity: 1.1, roughness: 0.2 });
+  const snakePupilMat = new THREE.MeshBasicMaterial({ color: 0x050505 });
+  const snakeFangMat = new THREE.MeshStandardMaterial({ color: 0xfffbeb, roughness: 0.3 });
+  const snakeTongueMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, emissive: 0x9f1239, emissiveIntensity: 0.6, roughness: 0.4 });
+  const SNAKE_SEGS = 16;
+  function createSnake(def) {
+    const sc = def.scale;
     const g = new THREE.Group();
-    g.position.set(x, 0.9, z);
+    g.visible = false;
     const bodyMat = new THREE.MeshPhysicalMaterial({
-      color: elite ? 0x1e1038 : 0x161822,
-      emissive: elite ? 0x581c87 : 0x3b0764,
-      emissiveIntensity: 0.65,
-      roughness: 0.25,
-      metalness: 0.72,
-      clearcoat: 0.6,
+      color: def.color, roughness: 0.34, clearcoat: 0.8, clearcoatRoughness: 0.22, emissive: 0x000000, emissiveIntensity: 0,
     });
-    const body = new THREE.Mesh(new THREE.OctahedronGeometry(elite ? 0.72 : 0.56, 1), bodyMat);
-    body.castShadow = true;
-    g.add(body);
-    const eyeMat = new THREE.MeshBasicMaterial({ color: elite ? 0xfbbf24 : 0xff2a55 });
-    for (const sx of [-0.18, 0.18]) {
-      const eye = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 8), eyeMat);
-      eye.position.set(sx, 0.10, elite ? 0.58 : 0.46);
-      g.add(eye);
+    const stripeMat = new THREE.MeshPhysicalMaterial({
+      color: def.stripe, roughness: 0.4, clearcoat: 0.6, emissive: 0x000000, emissiveIntensity: 0,
+    });
+    const bellyMat = new THREE.MeshStandardMaterial({ color: def.belly, roughness: 0.5 });
+    const segs = [];
+    const segPos = [];
+    for (let i = 0; i < SNAKE_SEGS; i++) {
+      const f = i / (SNAKE_SEGS - 1);
+      const r = sc * 0.2 * (1 - f * 0.78) + 0.02;
+      const m = new THREE.Mesh(snakeSegGeo, i % 3 === 1 ? stripeMat : bodyMat);
+      m.scale.set(r, r * 0.8, r * 1.15);
+      m.castShadow = true;
+      g.add(m);
+      segs.push({ mesh: m, r });
+      segPos.push(new THREE.Vector3());
     }
-    const auraMat = new THREE.MeshBasicMaterial({
-      color: elite ? 0xf59e0b : 0xa855f7,
-      transparent: true, opacity: 0.55, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
-    });
-    const aura = new THREE.Mesh(new THREE.TorusGeometry(elite ? 0.92 : 0.72, 0.045, 8, 28), auraMat);
-    aura.rotation.x = Math.PI / 2;
-    g.add(aura);
+    const head = new THREE.Group();
+    const skull = new THREE.Mesh(snakeSegGeo, bodyMat);
+    skull.scale.set(0.27 * sc, 0.19 * sc, 0.36 * sc);
+    skull.position.z = 0.08 * sc;
+    skull.castShadow = true;
+    head.add(skull);
+    const jaw = new THREE.Group();
+    jaw.position.set(0, -0.06 * sc, -0.08 * sc);
+    const jawMesh = new THREE.Mesh(snakeSegGeo, bellyMat);
+    jawMesh.scale.set(0.22 * sc, 0.08 * sc, 0.3 * sc);
+    jawMesh.position.z = 0.16 * sc;
+    jaw.add(jawMesh);
+    head.add(jaw);
+    for (const sx of [-1, 1]) {
+      const eye = new THREE.Mesh(snakeEyeGeo, snakeEyeMat);
+      eye.scale.setScalar(0.065 * sc);
+      eye.position.set(sx * 0.15 * sc, 0.09 * sc, 0.2 * sc);
+      head.add(eye);
+      const pupil = new THREE.Mesh(snakeEyeGeo, snakePupilMat);
+      pupil.scale.set(0.018 * sc, 0.055 * sc, 0.02 * sc);
+      pupil.position.set(sx * 0.19 * sc, 0.09 * sc, 0.235 * sc);
+      head.add(pupil);
+      const fang = new THREE.Mesh(snakeFangGeo, snakeFangMat);
+      fang.scale.set(0.022 * sc, 0.09 * sc, 0.022 * sc);
+      fang.rotation.x = Math.PI;
+      fang.position.set(sx * 0.09 * sc, -0.08 * sc, 0.34 * sc);
+      head.add(fang);
+    }
+    const tongue = new THREE.Group();
+    tongue.position.set(0, -0.03 * sc, 0.42 * sc);
+    for (const sx of [-1, 1]) {
+      const prong = new THREE.Mesh(new THREE.BoxGeometry(0.018 * sc, 0.01 * sc, 0.16 * sc), snakeTongueMat);
+      prong.position.set(sx * 0.02 * sc, 0, 0.08 * sc);
+      prong.rotation.y = sx * 0.25;
+      tongue.add(prong);
+    }
+    head.add(tongue);
+    g.add(head);
     gameItemsGroup.add(g);
     return {
-      group: g, body, bodyMat, aura,
-      homeX: x, homeZ: z, x, z,
-      vx: 0, vz: 0,
-      world, elite,
-      maxHp: elite ? 3 : 2,
-      hp: elite ? 3 : 2,
-      alive: true,
-      hitFlash: 0,
-      phase: Math.random() * Math.PI * 2,
+      def, group: g, head, jaw, tongue, segs, segPos, bodyMat, stripeMat,
+      x: 0, z: 0, vx: 0, vz: 0, dirYaw: 0,
+      state: 'hidden', hp: def.hp, biteTimer: 0, lunge: 0, hitFlash: 0, dieTimer: 0, slither: Math.random() * 10,
     };
   }
+  const snakes = SNAKE_DEFS.map(createSnake);
+  const computeKeysFromPts = (pts) => (pts >= 80 ? 3 : pts >= 40 ? 2 : pts >= 10 ? 1 : 0);
 
-  const shadowEnemies = [
-    // World 1 Shadow Guardians patrolling near trails & checkpoints
-    createShadowEnemy(-3.2, -5.2, 1, false),
-    createShadowEnemy(5.5, -4.5, 1, false),
-    createShadowEnemy(-7.5, -12.0, 1, false),
-    createShadowEnemy(14.5, -8.5, 1, false),
-    createShadowEnemy(8.5, -17.5, 1, false),
-    createShadowEnemy(0.0, -9.8, 1, false),
-    // World 2 Elite Avessia Guardians
-    createShadowEnemy(-5.5, -6.5, 2, true),
-    createShadowEnemy(5.5, -6.5, 2, true),
-    createShadowEnemy(-7.0, -14.5, 2, true),
-    createShadowEnemy(7.0, -14.5, 2, true),
-    createShadowEnemy(0.0, -18.5, 2, true),
-    createShadowEnemy(0.0, -22.0, 2, true),
-  ];
+  function resetSnakeWave(delay = 5.0) {
+    for (const sn of snakes) {
+      sn.state = 'hidden';
+      sn.group.visible = false;
+      sn.hp = sn.def.hp;
+      sn.group.scale.setScalar(1);
+    }
+    animState.snakeIndex = 0;
+    animState.activeSnake = null;
+    animState.snakeSpawnTimer = delay;
+    animState.snakesCleared = false;
+  }
+
+  function spawnSnake(sn) {
+    const ang = Math.random() * Math.PI * 2;
+    const dist = 10.5 + Math.random() * 3.0;
+    sn.x = Math.max(-27, Math.min(27, animState.posX + Math.sin(ang) * dist));
+    sn.z = Math.max(-31, Math.min(17, animState.posZ + Math.cos(ang) * dist));
+    sn.vx = 0; sn.vz = 0;
+    sn.hp = sn.def.hp;
+    sn.state = 'approaching';
+    sn.biteTimer = 1.0;
+    sn.lunge = 0;
+    sn.hitFlash = 0;
+    sn.dieTimer = 0;
+    sn.group.visible = true;
+    sn.group.scale.setScalar(1);
+    sn.dirYaw = Math.atan2(animState.posX - sn.x, animState.posZ - sn.z);
+    const bx = -Math.sin(sn.dirYaw);
+    const bz = -Math.cos(sn.dirYaw);
+    for (let i = 0; i < sn.segPos.length; i++) {
+      sn.segPos[i].set(sn.x + bx * (i + 1) * 0.2 * sn.def.scale, 0, sn.z + bz * (i + 1) * 0.2 * sn.def.scale);
+    }
+    animState.activeSnake = sn;
+    if (animState.visualFxEnabled) spawnFxBurst('hologram', 10);
+    animState.onGameEvent?.({
+      type: 'snake_spawn',
+      name: sn.def.name,
+      size: sn.def.size,
+      hp: sn.hp,
+      maxHp: sn.def.hp,
+      index: animState.snakeIndex + 1,
+      total: snakes.length,
+    });
+  }
+
+  function damageSnake(sn, dmg, knock, move) {
+    if (!sn || sn.state === 'dying' || sn.state === 'hidden') return;
+    sn.hp = Math.max(0, sn.hp - dmg);
+    sn.hitFlash = 0.22;
+    const d = Math.hypot(sn.x - animState.posX, sn.z - animState.posZ) || 1;
+    sn.vx = ((sn.x - animState.posX) / d) * knock;
+    sn.vz = ((sn.z - animState.posZ) / d) * knock;
+    sn.biteTimer = Math.max(sn.biteTimer, 0.55);
+    if (animState.visualFxEnabled) spawnFxBurst('speak', 10);
+    if (sn.hp <= 0) {
+      sn.state = 'dying';
+      sn.dieTimer = 0.9;
+      animState.defeatedEnemies++;
+      animState.gamePoints += sn.def.pts;
+      const prevKeys = animState.keysFound;
+      animState.keysFound = Math.max(animState.keysFound, computeKeysFromPts(animState.gamePoints));
+      animState.expression = 'laughing';
+      if (animState.visualFxEnabled) spawnFxBurst('celebrate', 24);
+      animState.onGameEvent?.({
+        type: 'snake_defeated',
+        move,
+        name: sn.def.name,
+        size: sn.def.size,
+        pointsDelta: sn.def.pts,
+        points: animState.gamePoints,
+        keysFound: animState.keysFound,
+        newKeyUnlocked: animState.keysFound > prevKeys,
+        worldLevel: animState.worldLevel,
+        defeatedEnemies: animState.defeatedEnemies,
+        snakesDefeated: animState.snakeIndex + 1,
+        totalSnakes: snakes.length,
+      });
+    } else {
+      animState.onGameEvent?.({ type: 'snake_hit', move, name: sn.def.name, size: sn.def.size, hp: sn.hp, maxHp: sn.def.hp });
+    }
+  }
+
+  function hurtPlayer(sn) {
+    if (animState.playerDead) return;
+    animState.playerHp = Math.max(0, animState.playerHp - sn.def.dmg);
+    animState.hurtFlash = 0.35;
+    const d = Math.hypot(animState.posX - sn.x, animState.posZ - sn.z) || 1;
+    animState.posX = Math.max(-28, Math.min(28, animState.posX + ((animState.posX - sn.x) / d) * 0.9));
+    animState.posZ = Math.max(-32, Math.min(18, animState.posZ + ((animState.posZ - sn.z) / d) * 0.9));
+    animState.targetX = animState.posX; animState.targetZ = animState.posZ;
+    animState.expression = 'surprised';
+    if (animState.playerHp <= 0) {
+      animState.playerDead = true;
+      sn.state = 'idle';
+      animState.onGameEvent?.({ type: 'player_dead', name: sn.def.name, size: sn.def.size, points: animState.gamePoints });
+    } else {
+      animState.onGameEvent?.({ type: 'player_hurt', hp: animState.playerHp, maxHp: animState.playerMaxHp, dmg: sn.def.dmg, name: sn.def.name, size: sn.def.size });
+    }
+  }
+
+  function updateSnakes(dt, t) {
+    // Schedule next ambush (one snake at a time, in turn: kecil → kecil → sedang → sedang → besar)
+    if (!animState.activeSnake && !animState.playerDead && animState.snakeIndex < snakes.length) {
+      animState.snakeSpawnTimer -= dt;
+      if (animState.snakeSpawnTimer <= 0) spawnSnake(snakes[animState.snakeIndex]);
+    }
+    const sn = animState.activeSnake;
+    if (!sn) return;
+    const sc = sn.def.scale;
+    sn.slither += dt * (sn.state === 'approaching' ? 9.0 : 5.0);
+
+    if (sn.state === 'dying') {
+      sn.dieTimer -= dt;
+      const p = Math.max(0, sn.dieTimer / 0.9);
+      sn.group.scale.setScalar(0.2 + p * 0.8);
+      sn.bodyMat.emissive.setHex(0xffffff);
+      sn.bodyMat.emissiveIntensity = (1 - p) * 1.6;
+      if (sn.dieTimer <= 0) {
+        sn.state = 'hidden';
+        sn.group.visible = false;
+        sn.bodyMat.emissiveIntensity = 0;
+        animState.activeSnake = null;
+        animState.snakeIndex++;
+        animState.snakeSpawnTimer = 3.5 + Math.random() * 2.5;
+        if (animState.snakeIndex >= snakes.length && !animState.snakesCleared) {
+          animState.snakesCleared = true;
+          animState.gamePoints += 100;
+          animState.keysFound = Math.max(animState.keysFound, computeKeysFromPts(animState.gamePoints));
+          animState.jumpVel = Math.max(animState.jumpVel, 7.0);
+          animState.onGameEvent?.({ type: 'snakes_cleared', pointsDelta: 100, points: animState.gamePoints, keysFound: animState.keysFound, worldLevel: animState.worldLevel });
+        }
+      }
+      return;
+    }
+
+    const dx = animState.posX - sn.x;
+    const dz = animState.posZ - sn.z;
+    const dist = Math.hypot(dx, dz) || 0.001;
+    const reach = 0.95 + 0.55 * sc;
+    let spd = 0;
+    if (sn.state === 'idle' || animState.playerDead) {
+      // Coil & sway victoriously near fallen Inggi
+      spd = 0;
+    } else if (dist > reach) {
+      sn.state = 'approaching';
+      spd = sn.def.speed * (dist > 7 ? 1.15 : 1.0);
+    } else {
+      sn.state = 'attacking';
+    }
+    const wantYaw = Math.atan2(dx, dz);
+    let dy = wantYaw - sn.dirYaw;
+    while (dy > Math.PI) dy -= Math.PI * 2;
+    while (dy < -Math.PI) dy += Math.PI * 2;
+    sn.dirYaw += dy * Math.min(1, dt * 5.5);
+    const wig = Math.sin(sn.slither) * (spd > 0 ? 0.55 : 0.2);
+    const mvx = Math.sin(sn.dirYaw + wig);
+    const mvz = Math.cos(sn.dirYaw + wig);
+    sn.x += (mvx * spd + sn.vx) * dt;
+    sn.z += (mvz * spd + sn.vz) * dt;
+    sn.vx *= Math.pow(0.02, dt);
+    sn.vz *= Math.pow(0.02, dt);
+    sn.x = Math.max(-28, Math.min(28, sn.x));
+    sn.z = Math.max(-32, Math.min(18, sn.z));
+
+    // Bite attack (jump over the bite to dodge!)
+    if (sn.state === 'attacking') {
+      sn.biteTimer -= dt;
+      if (sn.biteTimer <= 0) {
+        sn.biteTimer = sn.def.biteCd;
+        sn.lunge = 0.32;
+        if (animState.jumpY < 0.75) hurtPlayer(sn);
+      }
+    }
+    if (sn.lunge > 0) sn.lunge = Math.max(0, sn.lunge - dt);
+    const lungeP = sn.lunge > 0 ? Math.sin((1 - sn.lunge / 0.32) * Math.PI) : 0;
+
+    // Head: raised cobra-style when close, lunges forward on bite
+    const raise = (sn.state === 'attacking' || sn.state === 'idle' ? 0.55 : 0.18) * sc + Math.sin(t * 3 + sn.slither * 0.2) * 0.05 * sc;
+    const hx = sn.x + Math.sin(sn.dirYaw) * lungeP * 0.7 * sc;
+    const hz = sn.z + Math.cos(sn.dirYaw) * lungeP * 0.7 * sc;
+    sn.head.position.set(hx, 0.16 * sc + raise - lungeP * 0.2 * sc, hz);
+    sn.head.rotation.set(-0.15 + lungeP * 0.35, sn.dirYaw, Math.sin(sn.slither) * 0.12);
+    sn.jaw.rotation.x = 0.1 + lungeP * 0.75 + (sn.state === 'attacking' ? Math.max(0, Math.sin(t * 7)) * 0.2 : 0);
+    sn.tongue.visible = Math.sin(t * 11 + sn.slither) > 0.2;
+    sn.tongue.scale.z = 0.6 + Math.abs(Math.sin(t * 22)) * 0.6;
+
+    // Body chain follows head like a real slithering snake
+    const spacing = 0.2 * sc;
+    let px = sn.x, pz = sn.z, py = sn.head.position.y;
+    for (let i = 0; i < sn.segs.length; i++) {
+      const sp = sn.segPos[i];
+      const ddx = sp.x - px;
+      const ddz = sp.z - pz;
+      const dd = Math.hypot(ddx, ddz) || 0.0001;
+      if (dd > spacing) {
+        sp.x = px + (ddx / dd) * spacing;
+        sp.z = pz + (ddz / dd) * spacing;
+      }
+      const seg = sn.segs[i];
+      const lift = i < 4 ? Math.max(seg.r * 0.8, py * (1 - (i + 1) / 5)) : seg.r * 0.8;
+      seg.mesh.position.set(sp.x, lift, sp.z);
+      seg.mesh.rotation.y = Math.atan2(px - sp.x, pz - sp.z);
+      px = sp.x; pz = sp.z;
+    }
+
+    // Hit flash
+    if (sn.hitFlash > 0) {
+      sn.hitFlash = Math.max(0, sn.hitFlash - dt);
+      const on = sn.hitFlash > 0;
+      sn.bodyMat.emissive.setHex(on ? 0xffffff : 0x000000);
+      sn.bodyMat.emissiveIntensity = on ? 1.6 : 0;
+      sn.stripeMat.emissive.setHex(on ? 0xffffff : 0x000000);
+      sn.stripeMat.emissiveIntensity = on ? 1.6 : 0;
+    }
+  }
 
   // 14. COMBAT & JURUS 3D VFX (Wing Slash + Jurus Badai Angkasa + Action Scan Pulse)
   const combatFxGroup = new THREE.Group();
@@ -1715,6 +2024,20 @@ export function createInggiProjectorStage(container) {
     avessiaReached: false,
     slashTimer: 0,
     jurusTimer: 0,
+    punchTimer: 0,
+    punchSide: false,
+    kickTimer: 0,
+    jurusCd: 0,
+    playerHp: 100,
+    playerMaxHp: 100,
+    playerDead: false,
+    hurtFlash: 0,
+    snakeIndex: 0,
+    snakeSpawnTimer: 5.0,
+    activeSnake: null,
+    snakesCleared: false,
+    battleIntensity: 0,
+    battleWasOn: false,
     actionTimer: 0,
     onGameEvent: null,
   };
@@ -1857,8 +2180,8 @@ export function createInggiProjectorStage(container) {
 
     if (animState.gameMode) {
       // --- PLAYABLE MODE GAME: 3RD-PERSON FREE-ROAM ACROSS 10X 4-ZONE OPEN WORLD! ---
-      const inX = animState.moveInputX;
-      const inZ = animState.moveInputZ;
+      const inX = animState.playerDead ? 0 : animState.moveInputX;
+      const inZ = animState.playerDead ? 0 : animState.moveInputZ;
       const fwdX = -Math.sin(animState.gameCamYaw);
       const fwdZ = -Math.cos(animState.gameCamYaw);
       const rightX = Math.cos(animState.gameCamYaw);
@@ -1961,7 +2284,7 @@ export function createInggiProjectorStage(container) {
           cp.beamMat.color.setHex(0x22c55e);
           cp.ringMat.color.setHex(0x22c55e);
           cp.ringMat.emissive.setHex(0x22c55e);
-          animState.saltoProgress = 0.0;
+          animState.jumpVel = Math.max(animState.jumpVel, 7.2);
           animState.expression = 'excited';
           if (animState.visualFxEnabled) spawnFxBurst('celebrate', 28);
           animState.onGameEvent?.({
@@ -1983,29 +2306,8 @@ export function createInggiProjectorStage(container) {
         }
       }
 
-      // Animate Shadow Guardian Enemies (patrol + knockback + hit flash!)
-      for (let i = 0; i < shadowEnemies.length; i++) {
-        const en = shadowEnemies[i];
-        const showEn = en.alive && en.world === animState.worldLevel;
-        en.group.visible = showEn;
-        if (!showEn) continue;
-        en.x += en.vx * dt;
-        en.z += en.vz * dt;
-        en.vx *= Math.pow(0.08, dt);
-        en.vz *= Math.pow(0.08, dt);
-        const patrolX = en.homeX + Math.sin(t * 0.9 + en.phase) * 1.9;
-        const patrolZ = en.homeZ + Math.cos(t * 0.75 + en.phase) * 1.9;
-        en.x = lerp(en.x, patrolX, Math.min(1, dt * 1.6));
-        en.z = lerp(en.z, patrolZ, Math.min(1, dt * 1.6));
-        en.group.position.set(en.x, 1.0 + Math.sin(t * 3.2 + en.phase) * 0.24, en.z);
-        en.body.rotation.y += dt * 1.8;
-        en.aura.rotation.z -= dt * 2.4;
-        if (en.hitFlash > 0) {
-          en.hitFlash = Math.max(0, en.hitFlash - dt);
-          en.bodyMat.emissive.setHex(en.hitFlash > 0 ? 0xffffff : (en.elite ? 0x581c87 : 0x3b0764));
-          en.bodyMat.emissiveIntensity = en.hitFlash > 0 ? 2.4 : 0.65;
-        }
-      }
+      // 🐍 Snake ambush wave update (spawn in turn, slither, bite, knockback, die)
+      updateSnakes(dt, t);
 
       // World 1 Portal Dimensi Avessia (appears once 1+ key unlocked, active glow when 3 keys!)
       const showPortal = animState.worldLevel === 1 && animState.keysFound >= 1;
@@ -2024,6 +2326,7 @@ export function createInggiProjectorStage(container) {
           animState.posX = 0; animState.posZ = 6.0;
           animState.targetX = 0; animState.targetZ = 6.0;
           animState.gameCamYaw = 0;
+          resetSnakeWave(6.0);
           if (animState.visualFxEnabled) spawnFxBurst('hologram', 28);
           animState.onGameEvent?.({
             type: 'world_change',
@@ -2046,7 +2349,7 @@ export function createInggiProjectorStage(container) {
         if (!animState.avessiaReached && Math.hypot(animState.posX - 0, animState.posZ + 26.0) < 3.4) {
           animState.avessiaReached = true;
           animState.gamePoints += 200;
-          animState.saltoProgress = 0.0;
+          animState.jumpVel = Math.max(animState.jumpVel, 7.2);
           if (animState.visualFxEnabled) spawnFxBurst('celebrate', 28);
           animState.onGameEvent?.({
             type: 'avessia_complete',
@@ -2093,6 +2396,10 @@ export function createInggiProjectorStage(container) {
       } else {
         actionPulse.visible = false;
       }
+      if (animState.punchTimer > 0) animState.punchTimer = Math.max(0, animState.punchTimer - dt);
+      if (animState.kickTimer > 0) animState.kickTimer = Math.max(0, animState.kickTimer - dt);
+      if (animState.jurusCd > 0) animState.jurusCd = Math.max(0, animState.jurusCd - dt);
+      if (animState.hurtFlash > 0) animState.hurtFlash = Math.max(0, animState.hurtFlash - dt);
     } else {
       // Smooth wide-arena locomotion towards (targetX, targetZ)
       const dx = animState.targetX - animState.posX;
@@ -2123,6 +2430,38 @@ export function createInggiProjectorStage(container) {
       keyLight.position.set(4.5, 9.5, 5.8);
       keyLight.target.position.set(0, 0.8, 0);
       keyLight.target.updateMatrixWorld();
+    }
+
+    // 🎬 DARK CINEMATIC BATTLE LIGHTING: dims sun, red/purple rim, dark fog while a snake attacks
+    {
+      const bsn = animState.activeSnake;
+      const battleTarget = animState.gameMode && ((bsn && bsn.state !== 'hidden' && bsn.state !== 'dying') || animState.playerDead) ? 1 : 0;
+      animState.battleIntensity = lerp(animState.battleIntensity, battleTarget, Math.min(1, dt * (battleTarget ? 2.4 : 1.3)));
+      if (animState.battleIntensity < 0.002 && !battleTarget) animState.battleIntensity = 0;
+      const b = animState.battleIntensity;
+      if (b > 0 || animState.battleWasOn) {
+        hemiLight.intensity = lerp(0.74, 0.16, b);
+        keyLight.intensity = lerp(1.68, 0.72, b);
+        keyLight.color.copy(_baseKeyCol).lerp(_battleKeyCol, b);
+        fillLight.intensity = lerp(0.45, 0.95, b);
+        fillLight.color.copy(_baseFillCol).lerp(_battleFillCol, b);
+        rimLight.intensity = lerp(0.65, 1.9, b);
+        rimLight.color.copy(_baseRimCol).lerp(_battleRimCol, b);
+        renderer.toneMappingExposure = lerp(1.02, 0.8, b);
+        scene.environmentIntensity = lerp(0.45, 0.16, b);
+        if (scene.fog) {
+          const w2 = animState.worldLevel === 2;
+          scene.fog.color.setHex(w2 ? 0x160f2e : 0xbde7ff).lerp(_battleFogCol, b * 0.85);
+          scene.fog.density = lerp(w2 ? 0.011 : 0.0095, 0.024, b);
+        }
+        if (bsn && bsn.group.visible) {
+          battleLight.position.set(bsn.head.position.x, bsn.head.position.y + 1.2, bsn.head.position.z);
+        } else {
+          battleLight.position.set(animState.posX, 2.2, animState.posZ);
+        }
+        battleLight.intensity = b * (3.2 + Math.sin(t * 6) * 0.8 + (animState.hurtFlash > 0 ? 4 : 0));
+        animState.battleWasOn = b > 0;
+      }
     }
 
     // Playful 360° Spin animation
@@ -2270,8 +2609,43 @@ export function createInggiProjectorStage(container) {
         lsX = -0.22; lsZ = -0.55; leX = -0.75; leZ = 0.55;
       }
 
+      // 👊🦵 Mode Game combat poses: Pukul (punch), Tendang (kick) & Kalah (knocked out)
+      if (animState.gameMode && animState.punchTimer > 0) {
+        const pp = 1 - animState.punchTimer / 0.3;
+        const ext = pp < 0.45 ? Math.sin((pp / 0.45) * Math.PI * 0.5) : Math.max(0, 1 - (pp - 0.45) / 0.55);
+        if (animState.punchSide) {
+          rsX = -0.25 - ext * 1.35; rsZ = 0.32 - ext * 0.22; reX = -1.1 + ext * 1.05; reZ = -0.1;
+          lsX = -0.85; lsZ = -0.55; leX = -1.2; leZ = 0.6;
+        } else {
+          lsX = -0.25 - ext * 1.35; lsZ = -0.32 + ext * 0.22; leX = -1.1 + ext * 1.05; leZ = 0.1;
+          rsX = -0.85; rsZ = 0.55; reX = -1.2; reZ = -0.6;
+        }
+        tPitch += ext * 0.14;
+        tRoll += (animState.punchSide ? -1 : 1) * ext * 0.12;
+      }
+      if (animState.gameMode && animState.kickTimer > 0) {
+        const kp = 1 - animState.kickTimer / 0.55;
+        const kx = Math.sin(kp * Math.PI);
+        legs[0].rotation.x = -kx * 1.55;
+        legs[0].position.y = 0.44 + kx * 0.12;
+        legs[1].rotation.x = lerp(legs[1].rotation.x, kx * 0.22, Math.min(1, dt * 16));
+        tPitch -= kx * 0.22;
+        bodyY += kx * 0.1;
+        if (animState.punchTimer <= 0) { lsX = -0.7; lsZ = -0.9; leX = -0.9; rsX = -0.7; rsZ = 0.9; reX = -0.9; }
+      }
+      if (animState.gameMode && animState.playerDead) {
+        lsX = -0.1; lsZ = -1.3; leX = 0; rsX = -0.1; rsZ = 1.3; reX = 0;
+        tPitch = 0.1; tRoll = 0;
+        bodyY = -0.05;
+      }
+      if (animState.gameMode && animState.hurtFlash > 0) {
+        tPitch -= animState.hurtFlash * 0.6;
+        tRoll += Math.sin(t * 60) * animState.hurtFlash * 0.25;
+      }
+
       bodyRoot.position.y = isSalto ? (bodyY + saltoY) : lerp(bodyRoot.position.y, bodyY, k);
       bodyRoot.rotation.x = isSalto ? saltoPitch : lerp(bodyRoot.rotation.x, 0, Math.min(1, dt * 14));
+      bodyRoot.rotation.z = lerp(bodyRoot.rotation.z, animState.gameMode && animState.playerDead ? 1.42 : 0, Math.min(1, dt * 5));
       const stretch = 1 + vocal * 0.065 + (moveFactor > 0.1 ? Math.abs(wSin) * 0.04 : 0) + (isSalto ? 0.08 : 0);
       const squash = 1 / Math.sqrt(stretch);
       bodyRoot.scale.lerp(new THREE.Vector3(squash, stretch, squash), k);
@@ -2560,6 +2934,11 @@ export function createInggiProjectorStage(container) {
         animState.moveInputX = 0;
         animState.moveInputZ = 0;
         animState.gameCamYaw = 0;
+        if (animState.playerDead || animState.playerHp <= 0) {
+          animState.playerHp = animState.playerMaxHp;
+          animState.playerDead = false;
+        }
+        if (!animState.activeSnake) animState.snakeSpawnTimer = Math.max(animState.snakeSpawnTimer, 5.0);
         if (animState.visualFxEnabled) spawnFxBurst('celebrate', 22);
       } else {
         animState.moveInputX = 0;
@@ -2592,91 +2971,90 @@ export function createInggiProjectorStage(container) {
       animState.moveInputZ = Number(mz) || 0;
     },
     triggerJump() {
-      if (animState.gameMode && animState.jumpY <= 0.02) {
+      if (animState.gameMode && !animState.playerDead && animState.jumpY <= 0.02) {
         animState.jumpVel = 8.4;
         if (animState.visualFxEnabled) spawnFxBurst('jumping', 12);
       }
     },
     triggerAttack() {
-      if (!animState.gameMode) return;
-      animState.slashTimer = 0.32;
-      animState.spinRemaining = Math.max(animState.spinRemaining, Math.PI * 0.85);
+      // 👊 PUKUL: alternating left/right punch (auto-aims at the attacking snake!)
+      if (!animState.gameMode || animState.playerDead) return;
+      if (animState.punchTimer > 0.12) return;
+      animState.punchTimer = 0.3;
+      animState.punchSide = !animState.punchSide;
+      animState.slashTimer = 0.18;
       animState.expression = 'excited';
-      if (animState.visualFxEnabled) spawnFxBurst('speak', 14);
-      let hits = 0;
-      let defeated = 0;
-      const computeKeys = (pts) => (pts >= 80 ? 3 : pts >= 40 ? 2 : pts >= 10 ? 1 : 0);
-      for (const en of shadowEnemies) {
-        if (!en.alive || en.world !== animState.worldLevel) continue;
-        const d = Math.hypot(en.x - animState.posX, en.z - animState.posZ);
-        if (d < 4.2) {
-          hits++;
-          en.hp -= 1;
-          en.hitFlash = 0.22;
-          const nx = d > 0.01 ? (en.x - animState.posX) / d : 0;
-          const nz = d > 0.01 ? (en.z - animState.posZ) / d : -1;
-          en.vx = nx * 9.5;
-          en.vz = nz * 9.5;
-          if (en.hp <= 0) {
-            en.alive = false;
-            en.group.visible = false;
-            defeated++;
-            animState.defeatedEnemies++;
-            animState.gamePoints += 25;
-            const prevKeys = animState.keysFound;
-            animState.keysFound = Math.max(animState.keysFound, computeKeys(animState.gamePoints));
-            if (animState.visualFxEnabled) spawnFxBurst('celebrate', 24);
-            animState.onGameEvent?.({
-              type: 'enemy_defeated',
-              pointsDelta: 25,
-              points: animState.gamePoints,
-              keysFound: animState.keysFound,
-              newKeyUnlocked: animState.keysFound > prevKeys,
-              worldLevel: animState.worldLevel,
-              defeatedEnemies: animState.defeatedEnemies,
-            });
-          }
+      const sn = animState.activeSnake;
+      let hit = false;
+      if (sn && (sn.state === 'approaching' || sn.state === 'attacking' || sn.state === 'idle')) {
+        const d = Math.hypot(sn.x - animState.posX, sn.z - animState.posZ);
+        if (d < 4.5) animState.yaw = Math.atan2(sn.x - animState.posX, sn.z - animState.posZ);
+        if (d < 2.5 + sn.def.scale * 0.55) {
+          hit = true;
+          damageSnake(sn, 1, 5.5, 'punch');
         }
       }
-      if (hits > 0 && defeated === 0) {
-        animState.onGameEvent?.({ type: 'combat_hit', hits, points: animState.gamePoints, keysFound: animState.keysFound, worldLevel: animState.worldLevel });
-      }
+      if (!hit) animState.onGameEvent?.({ type: 'swing', move: 'punch' });
     },
     triggerJurus() {
-      if (!animState.gameMode) return;
-      animState.jurusTimer = 0.75;
-      animState.saltoProgress = 0.0;
+      // 🦵 JURUS: Pukul + Tendang combo (NO salto) — 2 damage + big knockback
+      if (!animState.gameMode || animState.playerDead) return;
+      if (animState.jurusCd > 0) return;
+      animState.jurusCd = 0.85;
+      animState.punchTimer = 0.3;
+      animState.punchSide = !animState.punchSide;
+      animState.kickTimer = 0.55;
+      animState.jurusTimer = 0.6;
       animState.expression = 'excited';
-      if (animState.visualFxEnabled) spawnFxBurst('celebrate', 28);
-      const computeKeys = (pts) => (pts >= 80 ? 3 : pts >= 40 ? 2 : pts >= 10 ? 1 : 0);
-      let defeated = 0;
-      for (const en of shadowEnemies) {
-        if (!en.alive || en.world !== animState.worldLevel) continue;
-        const d = Math.hypot(en.x - animState.posX, en.z - animState.posZ);
-        if (d < 8.5) {
-          en.hp = 0;
-          en.alive = false;
-          en.group.visible = false;
-          defeated++;
-          animState.defeatedEnemies++;
-          animState.gamePoints += 25;
-          const prevKeys = animState.keysFound;
-          animState.keysFound = Math.max(animState.keysFound, computeKeys(animState.gamePoints));
-          animState.onGameEvent?.({
-            type: 'enemy_defeated',
-            jurus: true,
-            pointsDelta: 25,
-            points: animState.gamePoints,
-            keysFound: animState.keysFound,
-            newKeyUnlocked: animState.keysFound > prevKeys,
-            worldLevel: animState.worldLevel,
-            defeatedEnemies: animState.defeatedEnemies,
-          });
+      if (animState.visualFxEnabled) spawnFxBurst('speak', 12);
+      const sn = animState.activeSnake;
+      let hit = false;
+      if (sn && (sn.state === 'approaching' || sn.state === 'attacking' || sn.state === 'idle')) {
+        const d = Math.hypot(sn.x - animState.posX, sn.z - animState.posZ);
+        if (d < 5) animState.yaw = Math.atan2(sn.x - animState.posX, sn.z - animState.posZ);
+        if (d < 3.3 + sn.def.scale * 0.6) {
+          hit = true;
+          damageSnake(sn, 2, 10, 'kick');
         }
       }
-      if (defeated === 0) {
-        animState.onGameEvent?.({ type: 'jurus_cast', points: animState.gamePoints, keysFound: animState.keysFound, worldLevel: animState.worldLevel });
+      if (!hit) animState.onGameEvent?.({ type: 'swing', move: 'kick' });
+    },
+    respawnPlayer() {
+      animState.playerHp = animState.playerMaxHp;
+      animState.playerDead = false;
+      animState.hurtFlash = 0;
+      animState.expression = 'happy';
+      animState.posX = 0; animState.targetX = 0;
+      animState.posZ = animState.worldLevel === 2 ? 6.0 : 0; animState.targetZ = animState.posZ;
+      animState.yaw = 0; animState.gameCamYaw = 0;
+      animState.jumpY = 0; animState.jumpVel = 0;
+      // The snake that beat Inggi slithers away, and will come back for a rematch!
+      const sn = animState.activeSnake;
+      if (sn) { sn.state = 'hidden'; sn.group.visible = false; sn.hp = sn.def.hp; }
+      animState.activeSnake = null;
+      animState.snakeSpawnTimer = 4.5;
+      if (animState.visualFxEnabled) spawnFxBurst('hologram', 22);
+      animState.onGameEvent?.({ type: 'respawn', hp: animState.playerHp, maxHp: animState.playerMaxHp });
+    },
+    getScreenAnchors() {
+      const el = renderer.domElement;
+      const rect = el.getBoundingClientRect();
+      const proj = (x, y, z) => {
+        _anchorV.set(x, y, z).project(camera);
+        return {
+          x: rect.left + (_anchorV.x * 0.5 + 0.5) * rect.width,
+          y: rect.top + (-_anchorV.y * 0.5 + 0.5) * rect.height,
+          visible: _anchorV.z > -1 && _anchorV.z < 1,
+        };
+      };
+      const sc = animState.scale || 1;
+      const inggi = proj(animState.posX, animState.jumpY + (animState.playerDead ? 1.0 : 2.35 * sc), animState.posZ);
+      let snake = null;
+      const sn = animState.activeSnake;
+      if (sn && sn.group.visible) {
+        snake = proj(sn.head.position.x, sn.head.position.y + 0.55 * sn.def.scale + 0.35, sn.head.position.z);
       }
+      return { inggi, snake };
     },
     triggerAction() {
       if (!animState.gameMode) return;
@@ -2728,6 +3106,7 @@ export function createInggiProjectorStage(container) {
       animState.posX = 0; animState.posZ = 6.0;
       animState.targetX = 0; animState.targetZ = 6.0;
       animState.yaw = 0; animState.gameCamYaw = 0;
+      resetSnakeWave(6.0);
       if (animState.visualFxEnabled) spawnFxBurst('hologram', 28);
       animState.onGameEvent?.({
         type: 'world_change',
@@ -2744,6 +3123,7 @@ export function createInggiProjectorStage(container) {
       animState.posX = 0; animState.posZ = 0;
       animState.targetX = 0; animState.targetZ = 0;
       animState.yaw = 0; animState.gameCamYaw = 0;
+      resetSnakeWave(6.0);
       animState.onGameEvent?.({
         type: 'world_change',
         worldLevel: 1,
@@ -2783,13 +3163,9 @@ export function createInggiProjectorStage(container) {
         cp.ringMat.color.setHex(cp.color);
         cp.ringMat.emissive.setHex(cp.color);
       }
-      for (const en of shadowEnemies) {
-        en.alive = true;
-        en.hp = en.maxHp;
-        en.x = en.homeX;
-        en.z = en.homeZ;
-        en.vx = 0; en.vz = 0;
-      }
+      animState.playerHp = animState.playerMaxHp;
+      animState.playerDead = false;
+      resetSnakeWave(5.0);
       animState.onGameEvent?.({
         type: 'reset',
         points: 0,
@@ -2816,6 +3192,15 @@ export function createInggiProjectorStage(container) {
         totalCoins: gameCoins.length,
         reachedCount: animState.reachedCheckpoints,
         totalCheckpoints: journeyCheckpoints.length,
+        playerHp: animState.playerHp,
+        playerMaxHp: animState.playerMaxHp,
+        playerDead: animState.playerDead,
+        battle: animState.battleIntensity,
+        snakesDefeated: animState.snakeIndex,
+        totalSnakes: snakes.length,
+        activeSnake: animState.activeSnake && animState.activeSnake.state !== 'hidden'
+          ? { name: animState.activeSnake.def.name, size: animState.activeSnake.def.size, hp: animState.activeSnake.hp, maxHp: animState.activeSnake.def.hp, state: animState.activeSnake.state }
+          : null,
         nextCheckpoint: animState.worldLevel === 2
           ? (animState.avessiaReached ? '👑 Kota Avessia Ditemukan!' : '🏰 Gerbang Inti Kota Avessia')
           : (animState.keysFound >= 3 ? '🌀 Portal Dimensi Avessia (Z -12)' : (journeyCheckpoints.find((c) => !c.reached)?.name || '🌀 Cari Kunci Avessia')),

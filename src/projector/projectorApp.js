@@ -23,6 +23,7 @@ import {
   playHologramDespawnSfx,
   playSpeakStartFx,
   playExpressionFx,
+  playGameSfx,
 } from './hologramFx.js';
 
 async function clearAllCachesAndReload(keepApiKey = false) {
@@ -1063,7 +1064,7 @@ document.getElementById('btn-clear-cache')?.addEventListener('click', () => {
   clearAllCachesAndReload(false);
 });
 
-// --- PLAYABLE MODE GAME (10X OPEN-WORLD + D-PAD + COMBAT/JURUS + DARK CINEMATIC KOTA AVESSIA) ---
+// --- PLAYABLE MODE GAME (10X OPEN-WORLD + JAGUNG + 5 ULAR + PUKUL/TENDANG + HEAD DIALOGS) ---
 let gameModeOn = false;
 let actionPadOpen = true;
 const keysHeld = new Set();
@@ -1072,66 +1073,104 @@ const btnGameMode = document.getElementById('btn-game-mode');
 const btnGameExit = document.getElementById('btn-game-exit');
 const btnGameReset = document.getElementById('btn-game-reset');
 const btnEnterAvessia = document.getElementById('btn-enter-avessia');
+const btnRespawn = document.getElementById('btn-respawn');
 const gameHudEl = document.getElementById('game-hud');
 const gameHintEl = document.getElementById('game-controls-hint');
 const gameToastEl = document.getElementById('game-toast');
+const gameHpTextEl = document.getElementById('game-hp-text');
+const gameHpFillEl = document.getElementById('game-hp-fill');
 const gamePointsEl = document.getElementById('game-points');
 const gameKeysEl = document.getElementById('game-keys');
 const gameCoinsEl = document.getElementById('game-coins');
+const gameSnakesEl = document.getElementById('game-snakes');
 const gameJourneyEl = document.getElementById('game-journey');
 const gameNextZoneEl = document.getElementById('game-next-zone');
 const gameDpadEl = document.getElementById('game-dpad');
 const gameActionWrapEl = document.getElementById('game-action-wrap');
 const gameActionPadEl = document.getElementById('game-action-pad');
 const btnPadToggle = document.getElementById('btn-pad-toggle');
-const darkCineEl = document.getElementById('dark-cinematic');
-const cineTagEl = document.getElementById('cine-tag');
-const cineTitleEl = document.getElementById('cine-title');
-const cineDescEl = document.getElementById('cine-desc');
-const btnCineAvessia = document.getElementById('btn-cine-avessia');
-const btnCineClose = document.getElementById('btn-cine-close');
+const battleLetterboxEl = document.getElementById('battle-letterbox');
+const gameOverPanelEl = document.getElementById('game-over-panel');
+const dlgInggiEl = document.getElementById('dlg-inggi');
+const dlgInggiTextEl = document.getElementById('dlg-inggi-text');
+const dlgSnakeEl = document.getElementById('dlg-snake');
+const dlgSnakeWhoEl = document.getElementById('dlg-snake-who');
+const dlgSnakeTextEl = document.getElementById('dlg-snake-text');
+const stageWrapEl = document.getElementById('stage-wrap');
 let gameToastTimer = null;
-let cineAutoTimer = null;
-let clueCursor = 0;
+let dlgInggiTimer = null;
+let dlgSnakeTimer = null;
+let dlgInggiActive = false;
+let dlgSnakeActive = false;
 
-const AVESSIA_CLUES = [
-  {
-    tag: '🌑 DARK CINEMATIC · PETUNJUK #1',
-    title: 'Jejak Bayangan di Lembah Ceria',
-    desc: 'Poin energimu membangkitkan bisikan kuno: "Tiga Kunci Jawaban tersembunyi di balik koin emas & Penjaga Bayangan. Kumpulkan untuk membuka Gerbang Kota Avessia!"',
-  },
-  {
-    tag: '🌑 DARK CINEMATIC · PETUNJUK #2',
-    title: 'Sandi Air Terjun Pelangi',
-    desc: 'Kabut gelap menyibak prasasti: "Saat cahaya langit bertemu obsidian, Portal Dimensi Kota Avessia akan muncul di utara lembah..."',
-  },
-  {
-    tag: '🌑 DARK CINEMATIC · PETUNJUK #3',
-    title: 'Kunci Jawaban Terkumpul — Gerbang Terbuka!',
-    desc: 'Seluruh 3 Kunci Jawaban bersatu! Portal ungu menuju Lingkungan ke-2: KOTA KUNO AVESSIA kini terbuka. Masuki portal atau tekan tombol di bawah!',
-  },
-  {
-    tag: '🌑 DARK CINEMATIC · KOTA AVESSIA',
-    title: 'Aura Penjaga Kuno Avessia',
-    desc: 'Di dalam Kota Avessia yang diselimuti senja mistis, kalahkan Penjaga Bayangan Elite dengan ⚔️ Serang & 🔥 Jurus, lalu tembus Gerbang Inti di ujung utara!',
-  },
-];
-
-function closeDarkCinematic() {
-  if (cineAutoTimer) { clearTimeout(cineAutoTimer); cineAutoTimer = null; }
-  darkCineEl?.classList.add('hidden');
+function showHeadDialog(who, text, ms = 3200, label = '') {
+  if (!gameModeOn) return;
+  if (who === 'inggi') {
+    if (!dlgInggiEl) return;
+    if (dlgInggiTextEl) dlgInggiTextEl.textContent = text;
+    dlgInggiActive = true;
+    dlgInggiEl.classList.remove('hidden');
+    if (dlgInggiTimer) clearTimeout(dlgInggiTimer);
+    if (ms > 0) {
+      dlgInggiTimer = setTimeout(() => {
+        dlgInggiActive = false;
+        dlgInggiEl.classList.add('hidden');
+      }, ms);
+    }
+  } else if (who === 'snake') {
+    if (!dlgSnakeEl) return;
+    if (dlgSnakeWhoEl) dlgSnakeWhoEl.textContent = label || '🐍 ULAR';
+    if (dlgSnakeTextEl) dlgSnakeTextEl.textContent = text;
+    dlgSnakeActive = true;
+    dlgSnakeEl.classList.remove('hidden');
+    if (dlgSnakeTimer) clearTimeout(dlgSnakeTimer);
+    if (ms > 0) {
+      dlgSnakeTimer = setTimeout(() => {
+        dlgSnakeActive = false;
+        dlgSnakeEl.classList.add('hidden');
+      }, ms);
+    }
+  }
 }
 
-function showDarkCinematic({ tag, title, desc, showAvessiaBtn = false, autoCloseMs = 3600 }) {
-  if (!darkCineEl) return;
-  if (cineAutoTimer) clearTimeout(cineAutoTimer);
-  if (cineTagEl) cineTagEl.textContent = tag;
-  if (cineTitleEl) cineTitleEl.textContent = title;
-  if (cineDescEl) cineDescEl.textContent = desc;
-  btnCineAvessia?.classList.toggle('hidden', !showAvessiaBtn);
-  darkCineEl.classList.remove('hidden');
-  if (autoCloseMs > 0) {
-    cineAutoTimer = setTimeout(() => closeDarkCinematic(), autoCloseMs);
+function hideHeadDialogs() {
+  if (dlgInggiTimer) { clearTimeout(dlgInggiTimer); dlgInggiTimer = null; }
+  if (dlgSnakeTimer) { clearTimeout(dlgSnakeTimer); dlgSnakeTimer = null; }
+  dlgInggiActive = false;
+  dlgSnakeActive = false;
+  dlgInggiEl?.classList.add('hidden');
+  dlgSnakeEl?.classList.add('hidden');
+}
+
+function updateHeadDialogs() {
+  if (!gameModeOn || !stageWrapEl) return;
+  const gs = stage3D.getGameState();
+  battleLetterboxEl?.classList.toggle('active', gs.battle > 0.15);
+  if (!dlgInggiActive && !dlgSnakeActive) return;
+  const anchors = stage3D.getScreenAnchors();
+  const wRect = stageWrapEl.getBoundingClientRect();
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  if (dlgInggiActive && dlgInggiEl) {
+    if (anchors.inggi && anchors.inggi.visible) {
+      const lx = clamp(anchors.inggi.x - wRect.left, 90, Math.max(90, wRect.width - 90));
+      const ly = clamp(anchors.inggi.y - wRect.top - 10, 72, Math.max(72, wRect.height - 80));
+      dlgInggiEl.style.left = `${lx}px`;
+      dlgInggiEl.style.top = `${ly}px`;
+      dlgInggiEl.style.opacity = '1';
+    } else {
+      dlgInggiEl.style.opacity = '0';
+    }
+  }
+  if (dlgSnakeActive && dlgSnakeEl) {
+    if (anchors.snake && anchors.snake.visible) {
+      const lx = clamp(anchors.snake.x - wRect.left, 90, Math.max(90, wRect.width - 90));
+      const ly = clamp(anchors.snake.y - wRect.top - 10, 72, Math.max(72, wRect.height - 80));
+      dlgSnakeEl.style.left = `${lx}px`;
+      dlgSnakeEl.style.top = `${ly}px`;
+      dlgSnakeEl.style.opacity = '1';
+    } else {
+      dlgSnakeEl.style.opacity = '0';
+    }
   }
 }
 
@@ -1143,16 +1182,33 @@ function showGameToast(msg) {
   gameToastTimer = setTimeout(() => {
     gameToastEl.classList.add('fade-out');
     setTimeout(() => gameToastEl.classList.add('hidden'), 380);
-  }, 2400);
+  }, 2200);
 }
 
 function syncGameHud() {
   const gs = stage3D.getGameState();
-  if (gamePointsEl) gamePointsEl.textContent = `⭐ Poin: ${gs.points}`;
+  const hp = Math.max(0, Math.round(gs.playerHp ?? 100));
+  const maxHp = gs.playerMaxHp || 100;
+  const pct = Math.max(0, Math.min(100, (hp / maxHp) * 100));
+  if (gameHpTextEl) gameHpTextEl.textContent = `${hp}`;
+  if (gameHpFillEl) {
+    gameHpFillEl.style.width = `${pct}%`;
+    gameHpFillEl.style.background = pct <= 30
+      ? 'linear-gradient(90deg, #dc2626, #f97316)'
+      : pct <= 60
+        ? 'linear-gradient(90deg, #f59e0b, #eab308)'
+        : 'linear-gradient(90deg, #16a34a, #22c55e)';
+  }
+  if (gamePointsEl) gamePointsEl.textContent = `🌽 Poin: ${gs.points}`;
   if (gameKeysEl) gameKeysEl.textContent = `🔑 Kunci: ${gs.keysFound}/3`;
-  if (gameCoinsEl) gameCoinsEl.textContent = `🪙 Koin: ${gs.collectedCoins}/${gs.totalCoins}`;
+  if (gameCoinsEl) gameCoinsEl.textContent = `🌽 Jagung: ${gs.collectedCoins}/${gs.totalCoins}`;
+  if (gameSnakesEl) {
+    const active = gs.activeSnake ? ` (${gs.activeSnake.name} HP ${gs.activeSnake.hp}/${gs.activeSnake.maxHp})` : '';
+    gameSnakesEl.textContent = `🐍 Ular: ${gs.snakesDefeated || 0}/${gs.totalSnakes || 5}${active}`;
+  }
   if (gameJourneyEl) gameJourneyEl.textContent = gs.worldLevel === 2 ? '🏰 Dunia 2: Avessia' : `🗺️ Journey: ${gs.reachedCount}/${gs.totalCheckpoints}`;
   if (gameNextZoneEl) gameNextZoneEl.textContent = `📍 ${gs.nextCheckpoint}`;
+  gameOverPanelEl?.classList.toggle('hidden', !gs.playerDead);
   if (btnEnterAvessia) {
     const canEnterW2 = gs.worldLevel === 1 && gs.keysFound >= 3;
     const inW2 = gs.worldLevel === 2;
@@ -1177,9 +1233,11 @@ function setGameModeUI(on) {
     floatingStatus?.classList.add('hidden');
     fftHud?.classList.add('hidden');
     syncGameHud();
-    showGameToast('🎮 Mode Game Aktif! Cari Kunci Jawaban Menuju Kota Avessia!');
+    showHeadDialog('inggi', 'Ayo cari 🌽 Jagung & waspada 5 Ular! Pukul (J) atau Jurus Tendang (K)!', 4200);
   } else {
-    closeDarkCinematic();
+    hideHeadDialogs();
+    battleLetterboxEl?.classList.remove('active');
+    gameOverPanelEl?.classList.add('hidden');
     subtitleBox?.classList.toggle('hidden', state.hudHidden);
     floatingStatus?.classList.toggle('hidden', state.hudHidden);
     fftHud?.classList.toggle('hidden', state.hudHidden);
@@ -1189,84 +1247,95 @@ function setGameModeUI(on) {
 
 stage3D.setGameEventHandler((ev) => {
   syncGameHud();
-  if (ev.type === 'coin' || ev.type === 'checkpoint' || ev.type === 'enemy_defeated') {
+  if (ev.type === 'coin') {
     const gain = ev.pointsDelta || 10;
-    const isUnlocked = ev.keysFound >= 3 && ev.worldLevel === 1;
-    const label = ev.type === 'enemy_defeated'
-      ? `⚔️ Penjaga Bayangan Kalah! +${gain} Poin`
-      : ev.type === 'checkpoint'
-        ? `✨ Tiba di ${ev.name}! +${gain} Poin`
-        : `🪙 Koin Emas! +${gain} Poin`;
-    showGameToast(`${label} · 🔑 Kunci ${ev.keysFound}/3`);
-    playExpressionFx(ev.type === 'coin' ? 'happy' : 'celebrate', 0.6);
-
-    // Trigger Dark Cinematic Clue on every point gain!
-    const clue = ev.worldLevel === 2
-      ? AVESSIA_CLUES[3]
-      : isUnlocked
-        ? AVESSIA_CLUES[2]
-        : AVESSIA_CLUES[Math.min(1, clueCursor++ % 2)];
-    showDarkCinematic({
-      tag: `${clue.tag} · +${gain} POIN (🔑 ${ev.keysFound}/3)`,
-      title: isUnlocked ? '🔑 3/3 Kunci Jawaban Lengkap — Portal Kota Avessia Terbuka!' : clue.title,
-      desc: clue.desc,
-      showAvessiaBtn: isUnlocked,
-      autoCloseMs: isUnlocked ? 0 : 2800,
-    });
+    playGameSfx('corn', 0.85);
+    const keyMsg = ev.newKeyUnlocked
+      ? (ev.keysFound >= 3
+        ? ' 🔑 3/3 Kunci lengkap! Portal Kota Avessia terbuka!'
+        : ` 🔑 Kunci Avessia ${ev.keysFound}/3 ditemukan!`)
+      : '';
+    showHeadDialog('inggi', `🌽 Nyam! Jagung manis +${gain} poin!${keyMsg}`, 2800);
+    if (ev.newKeyUnlocked) showGameToast(`🔑 Kunci Avessia ${ev.keysFound}/3 Terbuka!`);
+  } else if (ev.type === 'checkpoint') {
+    const gain = ev.pointsDelta || 50;
+    playGameSfx('victory', 0.75);
+    const keyMsg = ev.keysFound >= 3 ? ' Portal Kota Avessia terbuka!' : '';
+    showHeadDialog('inggi', `✨ Sampai di ${ev.name}! +${gain} poin!${keyMsg}`, 3400);
+    showGameToast(`✨ ${ev.name} (+${gain} Poin)`);
+  } else if (ev.type === 'snake_spawn') {
+    playGameSfx('hiss', 0.9);
+    playGameSfx('battle', 0.75);
+    const snakeTaunt = ev.size === 'big'
+      ? 'SSSHHH! Aku Ular Besar penjaga lembah, bersiaplah!'
+      : ev.size === 'medium'
+        ? 'Ssshh! Ular Sedang datang menyerangmu!'
+        : 'Sss! Jangan lari, aku Ular Kecil yang lincah!';
+    const inggiReply = ev.size === 'big'
+      ? 'Waduh, Ular Besar! Saatnya Jurus Pukul + Tendang!'
+      : `Hiii! ${ev.name} muncul tiba-tiba! Ayo lawan!`;
+    showHeadDialog('snake', snakeTaunt, 4000, `🐍 ${ev.name.toUpperCase()} (${ev.index}/${ev.total})`);
+    showHeadDialog('inggi', inggiReply, 3400);
+  } else if (ev.type === 'snake_hit') {
+    playGameSfx(ev.move === 'kick' ? 'kick' : 'punch', 0.9);
+    playGameSfx('snake_hit', 0.8);
+    showHeadDialog('inggi', ev.move === 'kick' ? '🦵 HIAATT! Tendangan Jurus kena!' : '👊 RASAKAN PUKULANKU!', 1800);
+    showHeadDialog('snake', `Sssakh! (HP ${ev.hp}/${ev.maxHp})`, 1800, `🐍 ${ev.name.toUpperCase()}`);
+  } else if (ev.type === 'snake_defeated') {
+    playGameSfx(ev.move === 'kick' ? 'kick' : 'punch', 0.85);
+    playGameSfx('snake_die', 0.9);
+    const gain = ev.pointsDelta || 20;
+    showHeadDialog('snake', 'Ssshhh... aku kalah...', 1600, `🐍 ${ev.name.toUpperCase()}`);
+    showHeadDialog('inggi', `🎉 ${ev.name} kalah! +${gain} poin! (${ev.snakesDefeated}/${ev.totalSnakes})`, 3200);
+    showGameToast(`🐍 ${ev.name} Kalah! +${gain} Poin`);
+  } else if (ev.type === 'snakes_cleared') {
+    playGameSfx('victory', 0.95);
+    showHeadDialog('inggi', '🏆 Hore! Semua 5 Ular dikalahkan! +100 poin bonus!', 4500);
+    showGameToast('🏆 Semua 5 Ular Dikalahkan! +100 Poin!');
+  } else if (ev.type === 'player_hurt') {
+    playGameSfx('hurt', 0.9);
+    showHeadDialog('inggi', `😣 Aduh! Digigit ${ev.name} (-${ev.dmg} HP)! Lompat atau pukul!`, 2400);
+    showHeadDialog('snake', 'Hiss! Kena gigitanku!', 1800, `🐍 ${ev.name.toUpperCase()}`);
+  } else if (ev.type === 'player_dead') {
+    playGameSfx('death', 0.95);
+    showHeadDialog('inggi', '😵 Aduh... Inggi kalah, HP habis! Klik Bangkit Lagi ya!', 6000);
+    showHeadDialog('snake', 'Ssshhh... Lembah ini milikku!', 4500, `🐍 ${ev.name.toUpperCase()}`);
+  } else if (ev.type === 'respawn') {
+    playGameSfx('respawn', 0.85);
+    showHeadDialog('inggi', '💪 Inggi bangkit lagi! Ayo balas ular-ular itu!', 3000);
+  } else if (ev.type === 'swing') {
+    playGameSfx(ev.move === 'kick' ? 'kick' : 'punch', 0.65);
   } else if (ev.type === 'world_change') {
-    closeDarkCinematic();
     if (ev.worldLevel === 2) {
-      playHologramSpawnSfx(0.65);
-      showDarkCinematic({
-        tag: '🏰 LINGKUNGAN KE-2 · KOTA KUNO AVESSIA',
-        title: 'Selamat Datang di Kota Avessia!',
-        desc: 'Langit senja mistis dan pilar obsidian menyambutmu. Kalahkan Penjaga Bayangan Elite dengan ⚔️ Serang & 🔥 Jurus, lalu temukan Gerbang Inti Kota Avessia di ujung utara!',
-        showAvessiaBtn: false,
-        autoCloseMs: 3600,
-      });
+      playHologramSpawnSfx('hologram', 0.7);
+      showHeadDialog('inggi', '🏰 Wah! Ini Kota Kuno Avessia! Cari Gerbang Inti di utara & hati-hati ular!', 4500);
+      showGameToast('🏰 Memasuki Lingkungan 2: Kota Avessia!');
     } else {
-      showGameToast('🌿 Kembali ke Lingkungan 1: Lembah Ceria');
+      showHeadDialog('inggi', '🌿 Kembali ke Lembah Ceria!', 2600);
     }
   } else if (ev.type === 'avessia_complete') {
-    playExpressionFx('celebrate', 0.8);
-    showDarkCinematic({
-      tag: '👑 MISI KOTA AVESSIA SELESAI! · +200 POIN',
-      title: `Kota Kuno Avessia Ditemukan! (Total ${ev.points} Poin)`,
-      desc: 'Luar biasa! Inggi berhasil memecahkan Kunci Jawaban dan mencapai Gerbang Inti Kota Avessia!',
-      showAvessiaBtn: false,
-      autoCloseMs: 0,
-    });
-  } else if (ev.type === 'combat_hit') {
-    showGameToast('⚔️ Serangan Mengenai Penjaga Bayangan!');
-    playExpressionFx('happy', 0.45);
-  } else if (ev.type === 'jurus_cast') {
-    showGameToast('🔥 JURUS BADAI ANGKASA!');
-    playExpressionFx('celebrate', 0.65);
+    playGameSfx('victory', 0.95);
+    showHeadDialog('inggi', `👑 Yey! Gerbang Inti Kota Avessia ditemukan! Total ${ev.points} Poin!`, 5500);
+    showGameToast(`👑 Misi Kota Avessia Selesai! +200 Poin!`);
   } else if (ev.type === 'action_scan') {
-    showGameToast('⚡ Radar Action: Cari Koin Emas & Penjaga Bayangan!');
-    playExpressionFx('happy', 0.4);
+    playGameSfx('whoosh', 0.6);
+    showHeadDialog('inggi', '⚡ Scan aktif! Ayo cari 🌽 Jagung di sekitar sini!', 2200);
   } else if (ev.type === 'reset') {
-    clueCursor = 0;
-    closeDarkCinematic();
-    showGameToast('↻ Misi di-reset! Ayo mulai pencarian Kota Avessia!');
+    showHeadDialog('inggi', '↻ Mulai baru! Ayo kumpulkan 🌽 Jagung & kalahkan 5 Ular!', 3200);
   }
 });
 
 btnGameMode?.addEventListener('click', () => setGameModeUI(!gameModeOn));
 btnGameExit?.addEventListener('click', () => setGameModeUI(false));
 btnGameReset?.addEventListener('click', () => stage3D.resetGameJourney());
+btnRespawn?.addEventListener('click', () => stage3D.respawnPlayer());
 btnEnterAvessia?.addEventListener('click', () => {
   const gs = stage3D.getGameState();
   if (gs.worldLevel === 2) stage3D.returnWorld1();
   else stage3D.enterWorld2Avessia();
 });
-btnCineClose?.addEventListener('click', closeDarkCinematic);
-btnCineAvessia?.addEventListener('click', () => {
-  closeDarkCinematic();
-  stage3D.enterWorld2Avessia();
-});
 
-// Bottom-Right Tab Toggle (show/hide Jump, Action, Serang, Jurus pad)
+// Bottom-Right Tab Toggle (show/hide Jump, Action, Pukul, Jurus pad)
 btnPadToggle?.addEventListener('click', () => {
   actionPadOpen = !actionPadOpen;
   gameActionPadEl?.classList.toggle('hidden', !actionPadOpen);
@@ -1283,11 +1352,9 @@ document.getElementById('btn-pad-action')?.addEventListener('click', () => {
 });
 document.getElementById('btn-pad-attack')?.addEventListener('click', () => {
   stage3D.triggerAttack();
-  playExpressionFx('happy', 0.5);
 });
 document.getElementById('btn-pad-jurus')?.addEventListener('click', () => {
   stage3D.triggerJurus();
-  playExpressionFx('celebrate', 0.7);
 });
 
 // Bottom-Left On-Screen WASD D-Pad (supports press-and-hold via mouse & touch!)
@@ -1326,18 +1393,15 @@ window.addEventListener('keydown', (e) => {
     if (k === 'j') {
       e.preventDefault();
       stage3D.triggerAttack();
-      playExpressionFx('happy', 0.5);
       return;
     }
     if (k === 'k' || e.key === 'Shift') {
       e.preventDefault();
       stage3D.triggerJurus();
-      playExpressionFx('celebrate', 0.7);
       return;
     }
     if (e.key === 'Escape') {
-      if (!darkCineEl?.classList.contains('hidden')) closeDarkCinematic();
-      else setGameModeUI(false);
+      setGameModeUI(false);
       return;
     }
   }
@@ -1406,6 +1470,7 @@ function loop(now) {
     const mz = (keysHeld.has('w') || keysHeld.has('arrowup') || dpadHeld.has('w') ? 1 : 0)
       - (keysHeld.has('s') || keysHeld.has('arrowdown') || dpadHeld.has('s') ? 1 : 0);
     stage3D.setGameMoveInput(mx, mz);
+    updateHeadDialogs();
   }
   sampleFFT(dt);
   stage3D.update(dt);

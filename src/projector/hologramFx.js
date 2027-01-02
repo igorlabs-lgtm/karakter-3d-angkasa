@@ -154,3 +154,79 @@ export function playExpressionFx(expression = 'happy', volume = 0.75) {
       break;
   }
 }
+
+/**
+ * Exciting synthesized battle SFX for Mode Game (punch, kick, snake hiss, corn crunch, hurt, death, victory...).
+ * All sounds are generated live with WebAudio (no asset downloads).
+ */
+export function playGameSfx(name = 'punch', volume = 0.8) {
+  const ac = getFxAudioContext();
+  if (!ac) return;
+  const v = Math.max(0, Math.min(1.5, volume));
+  const tone = (o) => playTone(ac, { ...o, gain: (o.gain ?? 0.2) * v });
+  const noise = (o) => playNoiseSweep(ac, { ...o, gain: (o.gain ?? 0.14) * v });
+  switch (name) {
+    case 'punch':
+      noise({ duration: 0.09, freqStart: 2400, freqEnd: 500, gain: 0.34 });
+      tone({ type: 'sine', freqStart: 170, freqEnd: 55, duration: 0.16, gain: 0.42 });
+      tone({ type: 'square', freqStart: 90, freqEnd: 60, duration: 0.05, gain: 0.08 });
+      break;
+    case 'kick':
+      noise({ duration: 0.14, freqStart: 1600, freqEnd: 260, gain: 0.4 });
+      tone({ type: 'sine', freqStart: 120, freqEnd: 38, duration: 0.26, gain: 0.55 });
+      noise({ start: 0.02, duration: 0.2, freqStart: 5200, freqEnd: 1800, gain: 0.12 });
+      break;
+    case 'whoosh':
+      noise({ duration: 0.22, freqStart: 600, freqEnd: 3200, gain: 0.16 });
+      break;
+    case 'hiss':
+      noise({ duration: 1.1, freqStart: 5200, freqEnd: 7800, gain: 0.22 });
+      noise({ start: 0.15, duration: 0.8, freqStart: 7000, freqEnd: 4200, gain: 0.16 });
+      tone({ type: 'sawtooth', freqStart: 90, freqEnd: 70, duration: 0.9, gain: 0.05 });
+      break;
+    case 'snake_hit':
+      noise({ duration: 0.12, freqStart: 3000, freqEnd: 700, gain: 0.3 });
+      tone({ type: 'triangle', freqStart: 880, freqEnd: 420, start: 0.03, duration: 0.18, gain: 0.14 });
+      tone({ type: 'sine', freqStart: 140, freqEnd: 60, duration: 0.15, gain: 0.35 });
+      break;
+    case 'snake_die':
+      tone({ type: 'sawtooth', freqStart: 520, freqEnd: 60, duration: 0.9, gain: 0.16 });
+      noise({ duration: 0.7, freqStart: 6000, freqEnd: 900, gain: 0.16 });
+      tone({ type: 'sine', freqStart: 90, freqEnd: 40, start: 0.1, duration: 0.5, gain: 0.35 });
+      [660, 880, 1320].forEach((f, i) => tone({ type: 'triangle', freqStart: f, freqEnd: f, start: 0.55 + i * 0.08, duration: 0.18, gain: 0.1 }));
+      break;
+    case 'corn':
+      noise({ duration: 0.08, freqStart: 3600, freqEnd: 1400, gain: 0.22 });
+      noise({ start: 0.06, duration: 0.07, freqStart: 3000, freqEnd: 1200, gain: 0.18 });
+      tone({ type: 'triangle', freqStart: 988, freqEnd: 988, start: 0.02, duration: 0.12, gain: 0.14 });
+      tone({ type: 'triangle', freqStart: 1480, freqEnd: 1480, start: 0.1, duration: 0.2, gain: 0.12 });
+      break;
+    case 'hurt':
+      tone({ type: 'square', freqStart: 520, freqEnd: 140, duration: 0.28, gain: 0.12 });
+      noise({ duration: 0.15, freqStart: 1800, freqEnd: 400, gain: 0.22 });
+      tone({ type: 'sine', freqStart: 110, freqEnd: 50, duration: 0.2, gain: 0.3 });
+      break;
+    case 'death':
+      [392, 330, 262, 196].forEach((f, i) => tone({ type: 'triangle', freqStart: f, freqEnd: f * 0.94, start: i * 0.32, duration: 0.42, gain: 0.18 }));
+      tone({ type: 'sine', freqStart: 80, freqEnd: 32, start: 1.0, duration: 1.2, gain: 0.4 });
+      noise({ start: 0.9, duration: 1.0, freqStart: 800, freqEnd: 120, gain: 0.12 });
+      break;
+    case 'battle':
+      [0, 0.18, 0.36].forEach((s) => tone({ type: 'sine', freqStart: 95, freqEnd: 42, start: s, duration: 0.2, gain: 0.5 }));
+      tone({ type: 'sawtooth', freqStart: 233, freqEnd: 220, start: 0.5, duration: 0.9, gain: 0.08 });
+      tone({ type: 'sawtooth', freqStart: 330, freqEnd: 311, start: 0.5, duration: 0.9, gain: 0.07 });
+      noise({ start: 0.5, duration: 0.6, freqStart: 200, freqEnd: 2600, gain: 0.1 });
+      break;
+    case 'victory':
+      [523, 659, 784, 1047].forEach((f, i) => tone({ type: 'triangle', freqStart: f, freqEnd: f, start: i * 0.12, duration: 0.22, gain: 0.16 }));
+      tone({ type: 'triangle', freqStart: 1047, freqEnd: 1047, start: 0.5, duration: 0.6, gain: 0.16 });
+      tone({ type: 'sine', freqStart: 523, freqEnd: 523, start: 0.5, duration: 0.6, gain: 0.12 });
+      break;
+    case 'respawn':
+      noise({ duration: 0.6, freqStart: 300, freqEnd: 4200, gain: 0.12 });
+      [440, 660, 880].forEach((f, i) => tone({ type: 'sine', freqStart: f, freqEnd: f, start: 0.1 + i * 0.1, duration: 0.2, gain: 0.12 }));
+      break;
+    default:
+      tone({ type: 'sine', freqStart: 660, freqEnd: 660, duration: 0.12, gain: 0.12 });
+  }
+}
