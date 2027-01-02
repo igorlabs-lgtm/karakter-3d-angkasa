@@ -12,53 +12,225 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 export function createInggiProjectorStage(container) {
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(33, 16 / 9, 0.1, 60);
-  camera.position.set(0, 1.14, 3.92);
-  camera.lookAt(0, 1.04, 0);
+  const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 80);
+  camera.position.set(0, 1.48, 5.15);
+  camera.lookAt(0, 0.96, -0.55);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.94;
+  renderer.toneMappingExposure = 0.96;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
-  // Real HDR Studio Reflection Environment (balanced for rich Pixar color saturation)
+  // Real HDR Studio Reflection Environment (balanced for rich Pixar/RTX color saturation)
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.38;
+  scene.environmentIntensity = 0.42;
   pmrem.dispose();
 
-  // Cinematic 3-Point Pixar Studio Lighting + Soft Shadows
-  scene.add(new THREE.HemisphereLight(0xdff2ff, 0x1e2c42, 0.38));
+  // Cinematic 3-Point RTX Studio Lighting + Wide 2048px Soft Shadows
+  scene.add(new THREE.HemisphereLight(0xdff2ff, 0x1e2c42, 0.42));
 
-  const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.38);
-  keyLight.position.set(2.4, 4.4, 3.6);
+  const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.48);
+  keyLight.position.set(3.4, 6.2, 4.8);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
   keyLight.shadow.camera.near = 0.5;
-  keyLight.shadow.camera.far = 14;
-  keyLight.shadow.camera.left = -2.2;
-  keyLight.shadow.camera.right = 2.2;
-  keyLight.shadow.camera.top = 2.8;
-  keyLight.shadow.camera.bottom = -0.6;
-  keyLight.shadow.bias = -0.0005;
+  keyLight.shadow.camera.far = 22;
+  keyLight.shadow.camera.left = -5.8;
+  keyLight.shadow.camera.right = 5.8;
+  keyLight.shadow.camera.top = 4.8;
+  keyLight.shadow.camera.bottom = -2.0;
+  keyLight.shadow.bias = -0.0004;
   keyLight.shadow.radius = 4;
   scene.add(keyLight);
 
-  const fillLight = new THREE.DirectionalLight(0x9bd8ff, 0.42);
-  fillLight.position.set(-2.8, 2.2, 2.2);
+  const fillLight = new THREE.DirectionalLight(0x9bd8ff, 0.45);
+  fillLight.position.set(-4.0, 2.8, 3.0);
   scene.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight(0x5cc8ff, 1.15);
-  rimLight.position.set(-1.8, 2.8, -3.4);
+  const rimLight = new THREE.DirectionalLight(0x5cc8ff, 1.18);
+  rimLight.position.set(-2.4, 3.4, -4.5);
   scene.add(rimLight);
 
-  const warmBackRim = new THREE.DirectionalLight(0xffa458, 0.42);
-  warmBackRim.position.set(2.2, 1.8, -3.0);
+  const warmBackRim = new THREE.DirectionalLight(0xffa458, 0.46);
+  warmBackRim.position.set(3.2, 2.2, -4.2);
   scene.add(warmBackRim);
+
+  // --- NATURAL 3D ROCK / STONE ENVIRONMENT ASSETS (RTX PBR SCULPTED BOULDERS) ---
+  const rockEnvGroup = new THREE.Group();
+  scene.add(rockEnvGroup);
+
+  function createNaturalRockTextures(mossTint = false) {
+    const cCol = document.createElement('canvas');
+    cCol.width = 512; cCol.height = 512;
+    const g = cCol.getContext('2d');
+    g.fillStyle = mossTint ? '#505a52' : '#585c63';
+    g.fillRect(0, 0, 512, 512);
+
+    // Layered mineral patches & natural stone strata
+    for (let i = 0; i < 420; i++) {
+      const x = (Math.sin(i * 12.9898) * 0.5 + 0.5) * 512;
+      const y = (Math.sin(i * 78.233) * 0.5 + 0.5) * 512;
+      const r = 10 + (i % 38);
+      const v = 64 + (i * 19) % 58;
+      if (mossTint && i % 5 === 0) {
+        g.fillStyle = `rgba(${56 + (i % 24)}, ${88 + (i % 34)}, ${52 + (i % 20)}, 0.34)`;
+      } else {
+        g.fillStyle = `rgba(${v + 4}, ${v + 2}, ${v - 2}, 0.32)`;
+      }
+      g.beginPath();
+      g.ellipse(x, y, r * 1.3, r * 0.8, (i % 7) * 0.4, 0, Math.PI * 2);
+      g.fill();
+    }
+    // Fine natural rock cracks & mineral grain
+    for (let i = 0; i < 160; i++) {
+      const x = (Math.sin(i * 45.164) * 0.5 + 0.5) * 512;
+      const y = (Math.sin(i * 93.719) * 0.5 + 0.5) * 512;
+      g.strokeStyle = i % 3 === 0 ? 'rgba(28, 30, 35, 0.42)' : 'rgba(155, 160, 168, 0.22)';
+      g.lineWidth = 1 + (i % 3);
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + Math.cos(i) * 28, y + Math.sin(i * 1.7) * 18);
+      g.stroke();
+    }
+    const mapTex = new THREE.CanvasTexture(cCol);
+    mapTex.colorSpace = THREE.SRGBColorSpace;
+    mapTex.wrapS = THREE.RepeatWrapping;
+    mapTex.wrapT = THREE.RepeatWrapping;
+    mapTex.repeat.set(2, 2);
+
+    // Matching high-contrast rocky bump/roughness map
+    const cBump = document.createElement('canvas');
+    cBump.width = 256; cBump.height = 256;
+    const gb = cBump.getContext('2d');
+    gb.fillStyle = '#808080';
+    gb.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 360; i++) {
+      const x = (Math.sin(i * 19.31) * 0.5 + 0.5) * 256;
+      const y = (Math.sin(i * 63.77) * 0.5 + 0.5) * 256;
+      const r = 4 + (i % 18);
+      const shade = i % 2 === 0 ? 185 : 55;
+      gb.fillStyle = `rgba(${shade},${shade},${shade},0.38)`;
+      gb.beginPath();
+      gb.arc(x, y, r, 0, Math.PI * 2);
+      gb.fill();
+    }
+    const bumpTex = new THREE.CanvasTexture(cBump);
+    bumpTex.wrapS = THREE.RepeatWrapping;
+    bumpTex.wrapT = THREE.RepeatWrapping;
+    bumpTex.repeat.set(3, 3);
+    return { mapTex, bumpTex };
+  }
+
+  const rockTexMain = createNaturalRockTextures(false);
+  const rockTexMoss = createNaturalRockTextures(true);
+
+  const mRockMain = new THREE.MeshPhysicalMaterial({
+    map: rockTexMain.mapTex,
+    bumpMap: rockTexMain.bumpTex,
+    bumpScale: 0.065,
+    roughness: 0.86,
+    metalness: 0.06,
+    clearcoat: 0.08,
+    clearcoatRoughness: 0.72,
+  });
+  const mRockMoss = new THREE.MeshPhysicalMaterial({
+    map: rockTexMoss.mapTex,
+    bumpMap: rockTexMoss.bumpTex,
+    bumpScale: 0.072,
+    roughness: 0.88,
+    metalness: 0.04,
+    sheen: 0.25,
+    sheenRoughness: 0.85,
+    sheenColor: new THREE.Color(0x6fa866),
+  });
+
+  // Sculpted organic vertex-displaced 3D rock generator (natural craggy facets!)
+  function createNaturalRockMesh(radius, seed, scaleVec, mossy = false) {
+    const geo = new THREE.IcosahedronGeometry(radius, 3);
+    const pos = geo.attributes.position;
+    const v = new THREE.Vector3();
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i);
+      const nx = v.x / radius;
+      const ny = v.y / radius;
+      const nz = v.z / radius;
+      const n1 = Math.sin(nx * 2.4 + seed) * Math.cos(ny * 2.7 - seed * 0.7) * Math.sin(nz * 2.2 + seed * 1.3);
+      const n2 = Math.sin(nx * 5.3 - seed * 1.4) * Math.sin(ny * 4.8 + seed) * 0.45;
+      const n3 = Math.cos((nx + nz) * 7.1 + seed * 2.1) * 0.22;
+      const disp = 1 + n1 * 0.24 + n2 * 0.14 + n3 * 0.08;
+      v.multiplyScalar(disp);
+      if (v.y < -radius * 0.42) v.y = -radius * 0.42 + (v.y + radius * 0.42) * 0.28;
+      pos.setXYZ(i, v.x, v.y, v.z);
+    }
+    geo.computeVertexNormals();
+    const mesh = new THREE.Mesh(geo, mossy ? mRockMoss : mRockMain);
+    mesh.scale.set(...scaleVec);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    return mesh;
+  }
+
+  // Subtle dark basalt stone arena floor with soft radial fade into projector background
+  const floorAlphaCanvas = document.createElement('canvas');
+  floorAlphaCanvas.width = 256; floorAlphaCanvas.height = 256;
+  const fg = floorAlphaCanvas.getContext('2d');
+  const fGrad = fg.createRadialGradient(128, 128, 38, 128, 128, 126);
+  fGrad.addColorStop(0, 'rgba(255,255,255,0.92)');
+  fGrad.addColorStop(0.68, 'rgba(255,255,255,0.58)');
+  fGrad.addColorStop(1, 'rgba(255,255,255,0)');
+  fg.fillStyle = fGrad;
+  fg.fillRect(0, 0, 256, 256);
+  const floorAlphaTex = new THREE.CanvasTexture(floorAlphaCanvas);
+
+  const rockGround = new THREE.Mesh(
+    new THREE.CircleGeometry(6.8, 64),
+    new THREE.MeshStandardMaterial({
+      map: rockTexMain.mapTex,
+      bumpMap: rockTexMain.bumpTex,
+      bumpScale: 0.035,
+      alphaMap: floorAlphaTex,
+      transparent: true,
+      color: 0x3b424d,
+      roughness: 0.92,
+      metalness: 0.05,
+    })
+  );
+  rockGround.rotation.x = -Math.PI / 2;
+  rockGround.position.set(0, -0.004, -1.0);
+  rockGround.receiveShadow = true;
+  rockEnvGroup.add(rockGround);
+
+  // Scenic Natural 3D Rock Formations framing the wide arena (clear center so Inggi roams freely!)
+  const rockPlacements = [
+    // Deep background scenic cliff boulders (z = -4.2 to -5.5)
+    { r: 1.05, seed: 1.2, pos: [-3.4, 0.42, -4.4], rot: [0.1, 0.6, 0], scl: [1.45, 0.95, 1.1], mossy: true },
+    { r: 1.25, seed: 2.7, pos: [-1.4, 0.55, -5.1], rot: [0, 1.2, 0.08], scl: [1.55, 1.08, 1.05], mossy: false },
+    { r: 1.15, seed: 4.1, pos: [1.6, 0.48, -5.0], rot: [0.05, 2.3, -0.06], scl: [1.5, 1.0, 1.1], mossy: true },
+    { r: 1.10, seed: 5.8, pos: [3.6, 0.45, -4.3], rot: [0, 0.4, 0], scl: [1.4, 0.92, 1.15], mossy: false },
+    // Midground flanking boulders (left & right framing depth)
+    { r: 0.68, seed: 7.3, pos: [-3.5, 0.22, -2.1], rot: [0.1, 1.8, 0], scl: [1.25, 0.72, 1.05], mossy: true },
+    { r: 0.64, seed: 8.9, pos: [3.5, 0.20, -2.2], rot: [0, 2.6, 0.05], scl: [1.3, 0.68, 1.0], mossy: false },
+    { r: 0.46, seed: 10.4, pos: [-2.8, 0.14, -3.3], rot: [0, 0.9, 0], scl: [1.2, 0.62, 0.95], mossy: false },
+    { r: 0.50, seed: 11.7, pos: [2.7, 0.15, -3.4], rot: [0.06, 1.4, 0], scl: [1.18, 0.65, 1.0], mossy: true },
+    // Foreground subtle accent stones & flat stepping rocks
+    { r: 0.34, seed: 13.2, pos: [-3.1, 0.08, 0.35], rot: [0, 0.5, 0], scl: [1.25, 0.48, 0.95], mossy: true },
+    { r: 0.32, seed: 15.1, pos: [3.15, 0.08, 0.25], rot: [0, 2.1, 0], scl: [1.2, 0.46, 1.0], mossy: false },
+    { r: 0.22, seed: 17.6, pos: [-2.35, 0.05, -0.8], rot: [0, 1.1, 0], scl: [1.3, 0.38, 1.1], mossy: false },
+    { r: 0.24, seed: 19.3, pos: [2.45, 0.05, -1.1], rot: [0, 2.8, 0], scl: [1.25, 0.40, 1.05], mossy: true },
+    { r: 0.18, seed: 21.8, pos: [-1.1, 0.03, -2.9], rot: [0, 0.3, 0], scl: [1.4, 0.30, 1.2], mossy: false },
+    { r: 0.20, seed: 24.2, pos: [1.25, 0.03, -2.7], rot: [0, 1.9, 0], scl: [1.35, 0.32, 1.1], mossy: true },
+  ];
+  for (const rp of rockPlacements) {
+    const rk = createNaturalRockMesh(rp.r, rp.seed, rp.scl, rp.mossy);
+    rk.position.set(...rp.pos);
+    rk.rotation.set(...rp.rot);
+    rockEnvGroup.add(rk);
+  }
 
   const stagePivot = new THREE.Group();
   scene.add(stagePivot);
@@ -755,7 +927,7 @@ export function createInggiProjectorStage(container) {
     holoMode: 'solid', // 'blank' | 'appearing' | 'solid' | 'disappearing'
     holoProgress: 1.0,
     visualFxEnabled: true,
-    // Locomotion (maju, mundur, samping kiri/kanan, berputar 360°)
+    // Locomotion (area luas: maju, mundur jauh, samping kiri/kanan, berputar 360°, salto!)
     posX: 0.0,
     posZ: 0.0,
     targetX: 0.0,
@@ -763,6 +935,7 @@ export function createInggiProjectorStage(container) {
     walkCycle: 0.0,
     walkTurnYaw: 0.0,
     spinRemaining: 0.0,
+    saltoProgress: -1.0, // -1 = inactive, 0..1 = active 360° acrobatic backflip!
     autoWalkEnabled: true,
     autoWalkTimer: 3.2,
     // Non-monotonous expression & eye-glance dynamics
@@ -825,7 +998,7 @@ export function createInggiProjectorStage(container) {
     orbCoreMat.color.setHex(colHex);
     orbCoreMat.emissive.setHex(colHex);
 
-    // --- AUTONOMOUS NON-MONOTONOUS EXPRESSION & STAGE WALKING ---
+    // --- AUTONOMOUS NON-MONOTONOUS EXPRESSION & WIDE ARENA ROAMING ---
     const isAwake = animState.aiState !== 'SLEEPING' && animState.holoMode === 'solid';
     if (isAwake) {
       // Natural eye glances so eyes are never frozen/monotonous
@@ -853,28 +1026,37 @@ export function createInggiProjectorStage(container) {
         animState.expression = pool[Math.floor(Math.random() * pool.length)];
       }
 
-      // Autonomous stage roaming (maju, mundur, samping kiri/kanan, berputar 360°)
+      // Autonomous wide arena roaming (maju, mundur jauh ke belakang, kiri/kanan luas, spin, salto, pose lucu!)
       if (animState.autoWalkEnabled) {
         animState.autoWalkTimer -= dt;
         if (animState.autoWalkTimer <= 0) {
-          animState.autoWalkTimer = 3.8 + Math.random() * 3.6;
+          animState.autoWalkTimer = 4.0 + Math.random() * 3.8;
           const roll = Math.random();
-          if (roll < 0.18) {
+          if (roll < 0.12 && animState.saltoProgress < 0) {
+            // Playful acrobatic salto!
+            animState.saltoProgress = 0.0;
+            if (animState.visualFxEnabled) spawnFxBurst('celebrate', 22);
+          } else if (roll < 0.24) {
             // Playful 360° spin!
             animState.spinRemaining = Math.PI * 2;
             if (animState.visualFxEnabled) spawnFxBurst('happy', 14);
-          } else if (roll < 0.40) {
+          } else if (roll < 0.36 && animState.gesture === 'none') {
+            // Autonomous cute pose!
+            const cutePool = ['cute_shy', 'cute_dance', 'cute_peace'];
+            animState.gesture = cutePool[Math.floor(Math.random() * cutePool.length)];
+            animState.gestureTimer = 3.0;
+          } else if (roll < 0.56) {
+            // Walk far back into the rocky depth
+            animState.targetZ = Math.max(-3.1, animState.posZ - (0.8 + Math.random() * 1.1));
+            animState.targetX = (Math.random() - 0.5) * 2.8;
+          } else if (roll < 0.74) {
             // Walk forward closer to audience
-            animState.targetZ = Math.min(0.45, animState.posZ + 0.34);
-            animState.targetX = (Math.random() - 0.5) * 0.35;
-          } else if (roll < 0.62) {
-            // Walk backward
-            animState.targetZ = Math.max(-0.48, animState.posZ - 0.34);
-            animState.targetX = (Math.random() - 0.5) * 0.35;
-          } else if (roll < 0.88) {
-            // Walk sideways left or right
-            animState.targetX = (Math.random() < 0.5 ? -1 : 1) * (0.35 + Math.random() * 0.38);
-            animState.targetZ = (Math.random() - 0.5) * 0.25;
+            animState.targetZ = Math.min(1.05, animState.posZ + (0.7 + Math.random() * 0.9));
+            animState.targetX = (Math.random() - 0.5) * 2.0;
+          } else if (roll < 0.90) {
+            // Walk wide sideways left or right
+            animState.targetX = (Math.random() < 0.5 ? -1 : 1) * (1.1 + Math.random() * 1.25);
+            animState.targetZ = -0.3 + (Math.random() - 0.5) * 1.6;
           } else {
             // Return smoothly to center
             animState.targetX = 0;
@@ -884,20 +1066,20 @@ export function createInggiProjectorStage(container) {
       }
     }
 
-    // Smooth locomotion towards (targetX, targetZ)
+    // Smooth wide-arena locomotion towards (targetX, targetZ)
     const dx = animState.targetX - animState.posX;
     const dz = animState.targetZ - animState.posZ;
     const dist = Math.hypot(dx, dz);
     let moveFactor = 0;
     if (dist > 0.015) {
-      const stepSpd = Math.min(dist, dt * 0.92);
+      const stepSpd = Math.min(dist, dt * 1.45);
       animState.posX += (dx / dist) * stepSpd;
       animState.posZ += (dz / dist) * stepSpd;
-      moveFactor = Math.min(1, dist * 3.5);
-      animState.walkCycle += dt * (9.5 + moveFactor * 3.5);
-      // Turn gently toward walking direction (clamped so she still faces audience nicely)
-      const desiredTurn = Math.atan2(dx, dz) * 0.42;
-      animState.walkTurnYaw = lerp(animState.walkTurnYaw, Math.max(-0.68, Math.min(0.68, desiredTurn)), Math.min(1, dt * 7));
+      moveFactor = Math.min(1, dist * 3.0);
+      animState.walkCycle += dt * (10.5 + moveFactor * 4.0);
+      // Turn gently toward walking direction
+      const desiredTurn = Math.atan2(dx, dz) * 0.48;
+      animState.walkTurnYaw = lerp(animState.walkTurnYaw, Math.max(-0.85, Math.min(0.85, desiredTurn)), Math.min(1, dt * 7));
     } else {
       animState.walkTurnYaw = lerp(animState.walkTurnYaw, 0, Math.min(1, dt * 6));
     }
@@ -913,6 +1095,25 @@ export function createInggiProjectorStage(container) {
       moveFactor = Math.max(moveFactor, 0.75);
     }
 
+    // Acrobatic 360° Salto (Backflip!) physics
+    let saltoY = 0;
+    let saltoPitch = 0;
+    let isSalto = false;
+    if (animState.saltoProgress >= 0) {
+      isSalto = true;
+      animState.saltoProgress += dt / 0.92;
+      if (animState.saltoProgress >= 1.0) {
+        animState.saltoProgress = -1.0;
+        if (animState.visualFxEnabled) spawnFxBurst('jumping', 20);
+      } else {
+        const p = animState.saltoProgress;
+        // High smooth parabolic arc + full 360° backward flip
+        saltoY = Math.sin(p * Math.PI) * 1.38;
+        const easeFlip = p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+        saltoPitch = -easeFlip * Math.PI * 2;
+      }
+    }
+
     stagePivot.position.x = animState.posX;
     stagePivot.position.z = animState.posZ;
     stagePivot.rotation.y = lerp(stagePivot.rotation.y, animState.yaw + animState.walkTurnYaw, Math.min(1, dt * 10));
@@ -920,8 +1121,8 @@ export function createInggiProjectorStage(container) {
     stagePivot.scale.set(animState.mirror ? -s : s, s, s);
 
     if (pedestalRing.visible) {
-      pedestalRing.rotation.z += dt * (animState.aiState === 'SPEAKING' || isSpinning ? 1.2 : 0.35);
-      const ps = 1 + Math.sin(t * 3.5) * 0.03 + vocal * 0.10;
+      pedestalRing.rotation.z += dt * (animState.aiState === 'SPEAKING' || isSpinning || isSalto ? 1.4 : 0.35);
+      const ps = 1 + Math.sin(t * 3.5) * 0.03 + vocal * 0.10 + (isSalto ? 0.18 : 0);
       pedestalRing.scale.set(ps, ps, 1);
     }
 
@@ -937,7 +1138,7 @@ export function createInggiProjectorStage(container) {
       }
     }
 
-    // --- PLAYFUL, CHEERFUL, NON-MONOTONOUS ANIMATION + WALKING LEGS FOR INGGI! ---
+    // --- PLAYFUL, CHEERFUL, NON-MONOTONOUS ANIMATION + SALTO + CUTE POSES FOR INGGI! ---
     if (inggiGroup.visible) {
       let bodyY = breath * 0.022;
       let tPitch = 0, tRoll = Math.sin(t * 1.8) * 0.045;
@@ -965,8 +1166,8 @@ export function createInggiProjectorStage(container) {
 
       // Walking / Spinning leg stepping, bouncy hop & wing swing
       const wSin = Math.sin(animState.walkCycle);
-      if (moveFactor > 0.02) {
-        bodyY += Math.abs(wSin) * 0.075 * moveFactor;
+      if (moveFactor > 0.02 && !isSalto) {
+        bodyY += Math.abs(wSin) * 0.085 * moveFactor;
         tPitch += (dz > 0 ? 0.08 : dz < 0 ? -0.06 : 0.03) * moveFactor;
         tRoll += wSin * 0.09 * moveFactor;
         lsX += wSin * 0.55 * moveFactor;
@@ -976,16 +1177,20 @@ export function createInggiProjectorStage(container) {
           bodyY += 0.12;
         }
       }
-      // Animate Left & Right Legs (stepping forward/backward/sideways)
-      const legSwing = wSin * 0.62 * moveFactor;
-      const legLiftL = Math.max(0, wSin) * 0.09 * moveFactor;
-      const legLiftR = Math.max(0, -wSin) * 0.09 * moveFactor;
+
+      // Animate Left & Right Legs (tucked during Salto, stepping during walk/dance!)
+      const legSwing = isSalto ? -0.85 : wSin * 0.65 * moveFactor;
+      const legLiftL = isSalto ? 0.14 : Math.max(0, wSin) * 0.09 * moveFactor;
+      const legLiftR = isSalto ? 0.14 : Math.max(0, -wSin) * 0.09 * moveFactor;
       legs[0].rotation.x = lerp(legs[0].rotation.x, legSwing, Math.min(1, dt * 16));
-      legs[1].rotation.x = lerp(legs[1].rotation.x, -legSwing, Math.min(1, dt * 16));
+      legs[1].rotation.x = lerp(legs[1].rotation.x, isSalto ? -0.85 : -legSwing, Math.min(1, dt * 16));
       legs[0].position.y = lerp(legs[0].position.y, 0.44 + legLiftL, Math.min(1, dt * 16));
       legs[1].position.y = lerp(legs[1].position.y, 0.44 + legLiftR, Math.min(1, dt * 16));
 
-      if (animState.gesture === 'welcome' || animState.gesture === 'wave') {
+      if (isSalto) {
+        lsX = -0.65; lsZ = -1.75; leX = -0.55;
+        rsX = -0.65; rsZ = 1.75; reX = -0.55;
+      } else if (animState.gesture === 'welcome' || animState.gesture === 'wave') {
         lsX = -0.22; lsZ = -1.45 + Math.sin(t * 10) * 0.18; leX = -0.15;
         rsX = -0.22; rsZ = 1.45 + Math.sin(t * 12) * 0.26; reX = -0.15;
         bodyY += Math.abs(Math.sin(t * 6)) * 0.06;
@@ -1002,10 +1207,31 @@ export function createInggiProjectorStage(container) {
       } else if (animState.gesture === 'thumbs_up') {
         rsX = -0.95; rsZ = 0.24; reX = -0.68;
         lsX = -0.10; lsZ = -0.32; leX = -0.30; leZ = 0.55;
+      } else if (animState.gesture === 'cute_shy') {
+        // Pose Lucu Malu-Malu / Centil: wings tucked near rosy cheeks + cute sway!
+        tRoll = Math.sin(t * 4.5) * 0.14;
+        tPitch = 0.08;
+        bodyY += Math.abs(Math.sin(t * 4.5)) * 0.045;
+        lsX = -1.05; lsZ = -0.45; leX = -1.15; leZ = 0.72;
+        rsX = -1.05; rsZ = 0.45; reX = -1.15; reZ = -0.72;
+      } else if (animState.gesture === 'cute_dance') {
+        // Pose Joget Lucu: rhythmic bouncy wiggle + alternating wing flaps!
+        const d = Math.sin(t * 8.5);
+        bodyY += Math.abs(d) * 0.14;
+        tRoll = d * 0.22;
+        lsX = -0.45; lsZ = -1.25 + d * 0.55; leX = -0.35;
+        rsX = -0.45; rsZ = 1.25 + d * 0.55; reX = -0.35;
+      } else if (animState.gesture === 'cute_peace') {
+        // Pose Imut Ceria: playful hop + right wing high + head tilt!
+        bodyY += Math.abs(Math.sin(t * 6.5)) * 0.10;
+        tRoll = -0.16;
+        rsX = -0.85; rsZ = 1.68 + Math.sin(t * 11) * 0.16; reX = -0.25;
+        lsX = -0.22; lsZ = -0.55; leX = -0.75; leZ = 0.55;
       }
 
-      bodyRoot.position.y = lerp(bodyRoot.position.y, bodyY, k);
-      const stretch = 1 + vocal * 0.065 + (moveFactor > 0.1 ? Math.abs(wSin) * 0.04 : 0);
+      bodyRoot.position.y = isSalto ? (bodyY + saltoY) : lerp(bodyRoot.position.y, bodyY, k);
+      bodyRoot.rotation.x = isSalto ? saltoPitch : lerp(bodyRoot.rotation.x, 0, Math.min(1, dt * 14));
+      const stretch = 1 + vocal * 0.065 + (moveFactor > 0.1 ? Math.abs(wSin) * 0.04 : 0) + (isSalto ? 0.08 : 0);
       const squash = 1 / Math.sqrt(stretch);
       bodyRoot.scale.lerp(new THREE.Vector3(squash, stretch, squash), k);
 
@@ -1249,19 +1475,28 @@ export function createInggiProjectorStage(container) {
     setRingVisible(v) { pedestalRing.visible = v; },
     addYaw(deltaRad) { animState.yaw += deltaRad; },
     moveStep(dir) {
-      const clampX = (v) => Math.max(-0.85, Math.min(0.85, v));
-      const clampZ = (v) => Math.max(-0.55, Math.min(0.55, v));
-      if (dir === 'forward') animState.targetZ = clampZ(animState.targetZ + 0.36);
-      else if (dir === 'backward') animState.targetZ = clampZ(animState.targetZ - 0.36);
-      else if (dir === 'left') animState.targetX = clampX(animState.targetX - 0.38);
-      else if (dir === 'right') animState.targetX = clampX(animState.targetX + 0.38);
+      const clampX = (v) => Math.max(-2.6, Math.min(2.6, v));
+      const clampZ = (v) => Math.max(-3.4, Math.min(1.25, v));
+      if (dir === 'forward') animState.targetZ = clampZ(animState.targetZ + 0.72);
+      else if (dir === 'backward') animState.targetZ = clampZ(animState.targetZ - 0.85);
+      else if (dir === 'left') animState.targetX = clampX(animState.targetX - 0.78);
+      else if (dir === 'right') animState.targetX = clampX(animState.targetX + 0.78);
       else if (dir === 'center') { animState.targetX = 0; animState.targetZ = 0; animState.yaw = 0; }
-      animState.autoWalkTimer = 5.5;
+      animState.autoWalkTimer = 6.0;
     },
     triggerSpin() {
       animState.spinRemaining += Math.PI * 2;
       if (animState.visualFxEnabled) spawnFxBurst('celebrate', 18);
       animState.autoWalkTimer = 5.0;
+    },
+    triggerSalto() {
+      animState.saltoProgress = 0.0;
+      animState.expression = 'excited';
+      if (animState.visualFxEnabled) spawnFxBurst('celebrate', 24);
+      animState.autoWalkTimer = 5.5;
+    },
+    setRocksVisible(v) {
+      rockEnvGroup.visible = Boolean(v);
     },
     setAutoWalk(en) { animState.autoWalkEnabled = Boolean(en); },
     loadGlbFile(arrayBuffer, onDone, onErr) {

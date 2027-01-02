@@ -1893,14 +1893,22 @@ document.querySelectorAll('.pose-btn').forEach((btn) => {
   });
 });
 
-// 4-Way Stage Walking (Maju, Mundur, Samping Kiri/Kanan), 360° Spin & Auto-Walk
+// 4-Way Wide Arena Walking, 360° Spin, Acrobatic Salto & Natural 3D Rocks Toggle
 let autoWalkOn = true;
+let rocks3dOn = true;
 const btnAutoWalk = document.getElementById('btn-auto-walk');
+const btnRocks3d = document.getElementById('btn-rocks-3d');
 btnAutoWalk?.addEventListener('click', () => {
   autoWalkOn = !autoWalkOn;
   stage3D.setAutoWalk(autoWalkOn);
   btnAutoWalk.textContent = autoWalkOn ? 'Auto-Jalan: ON' : 'Auto-Jalan: OFF';
   btnAutoWalk.classList.toggle('active', autoWalkOn);
+});
+btnRocks3d?.addEventListener('click', () => {
+  rocks3dOn = !rocks3dOn;
+  stage3D.setRocksVisible(rocks3dOn);
+  btnRocks3d.textContent = rocks3dOn ? '🪨 Batu 3D: ON' : '🪨 Batu 3D: OFF';
+  btnRocks3d.classList.toggle('active', rocks3dOn);
 });
 document.querySelectorAll('.move-btn').forEach((btn) => {
   btn.addEventListener('click', () => {
@@ -1912,6 +1920,10 @@ document.getElementById('btn-spin-360')?.addEventListener('click', () => {
   stage3D.triggerSpin();
   if (fxCfg.exprSfx) playExpressionFx('celebrate', fxCfg.volume);
 });
+document.getElementById('btn-salto')?.addEventListener('click', () => {
+  stage3D.triggerSalto();
+  if (fxCfg.exprSfx) playExpressionFx('jumping', fxCfg.volume);
+});
 window.addEventListener('keydown', (e) => {
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
   if (e.key === 'ArrowUp') { e.preventDefault(); stage3D.moveStep('forward'); }
@@ -1921,6 +1933,9 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'r' || e.key === 'R') {
     stage3D.triggerSpin();
     if (fxCfg.exprSfx) playExpressionFx('celebrate', fxCfg.volume);
+  } else if (e.key === 's' || e.key === 'S') {
+    stage3D.triggerSalto();
+    if (fxCfg.exprSfx) playExpressionFx('jumping', fxCfg.volume);
   }
 });
 
