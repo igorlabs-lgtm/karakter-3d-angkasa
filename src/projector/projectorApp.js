@@ -60,6 +60,13 @@ const PRESETS = {
       'Berbicaralah dalam Bahasa Indonesia dengan gaya anak cewek yang ceria, ekspresif, ramah, sering menyapa dengan manis (misal "Haiii Kakak~!", "Ih seru banget tau!", "Hehehe~"), ' +
       'ringkas (2-3 kalimat per giliran, JAWAB HANYA SATU KALI tanpa mengulang), dan penuh energi!',
   },
+  inggi_kid: {
+    name: 'Inggi',
+    prompt:
+      'Kamu adalah INGGI, anak kecil perempuan usia 7 tahun yang super ceria, centil, menggemaskan, manja, dan sangat ekspresif! ' +
+      'Berbicaralah dalam Bahasa Indonesia dengan nada riang khas anak perempuan kecil (misal "Haiii Kakak~!", "Hihihi~ lucu banget!", "Wahhh keren banget tau!"), ' +
+      'penuh antusiasme, ringkas (2-3 kalimat per giliran, JAWAB HANYA SATU KALI tanpa mengulang), dan ramah!',
+  },
   sahabat: {
     name: 'Inggi Sahabat',
     prompt:
@@ -70,6 +77,22 @@ const PRESETS = {
     prompt:
       'Kamu adalah Inggi, pembawa acara cilik holografis yang energik, centil, dan ramah menyambut semua pengunjung!',
   },
+};
+
+const VOICE_STYLES = {
+  normal_leda: { voice: 'Leda', pitch: 1.0, kidPrompt: '' },
+  kid_girl: {
+    voice: 'Leda',
+    pitch: 1.18,
+    kidPrompt: 'GAYA SUARA WAJIB: Bicaralah seperti anak kecil perempuan usia 7-8 tahun yang super ceria, menggemaskan, lincah, centil, dan penuh ekspresi (suka bilang "Hihihi~", "Wahhh!", "Kakak tau nggak?").',
+  },
+  kid_girl_sweet: {
+    voice: 'Aoede',
+    pitch: 1.16,
+    kidPrompt: 'GAYA SUARA WAJIB: Bicaralah seperti anak kecil perempuan yang manis, ceria, lembut, agak manja, dan sangat ekspresif!',
+  },
+  kore_energetic: { voice: 'Kore', pitch: 1.06, kidPrompt: '' },
+  zephyr_cheerful: { voice: 'Zephyr', pitch: 1.08, kidPrompt: '' },
 };
 
 const stageHost = document.getElementById('stage-host');
@@ -127,6 +150,8 @@ const state = {
   personaName: localStorage.getItem('inggi_persona_name') || 'Inggi',
   personaPrompt: localStorage.getItem('inggi_persona_prompt') || PRESETS.inggi.prompt,
   voice: localStorage.getItem('inggi_voice') || 'Leda',
+  voiceStyle: localStorage.getItem('inggi_voice_style') || 'normal_leda',
+  voicePitch: parseFloat(localStorage.getItem('inggi_voice_pitch') || '1.0') || 1.0,
   apiKey: localStorage.getItem('angkasa_gemini_key') || '',
 };
 
@@ -134,6 +159,12 @@ document.getElementById('inp-api-key').value = state.apiKey;
 document.getElementById('inp-persona-name').value = state.personaName;
 document.getElementById('inp-persona-prompt').value = state.personaPrompt;
 document.getElementById('inp-voice').value = state.voice;
+const selVoiceStyle = document.getElementById('sel-voice-style');
+const slVoicePitch = document.getElementById('sl-voice-pitch');
+const valVoicePitch = document.getElementById('val-voice-pitch');
+if (selVoiceStyle) selVoiceStyle.value = state.voiceStyle;
+if (slVoicePitch) slVoicePitch.value = String(state.voicePitch);
+if (valVoicePitch) valVoicePitch.textContent = `${state.voicePitch.toFixed(2)}×`;
 
 function refreshKeyBadge() {
   const b = document.getElementById('key-badge');
@@ -169,8 +200,10 @@ function ensureAudio() {
 
 let micReopenAt = 0;
 let micReopenTimer = null;
+let micMuteGain = null;
 let modelTurnComplete = true;
 let spotlightActive = false;
+let spotlightLockedForTurn = false;
 let spotlightHideTimer = null;
 let lastSentText = '';
 let lastSentTs = 0;
@@ -188,6 +221,7 @@ function sendRealtimeText(text) {
   lastSentText = trimmed;
   lastSentTs = now;
   modelTurnComplete = false;
+  spotlightLockedForTurn = false;
   if (micReopenTimer) { clearTimeout(micReopenTimer); micReopenTimer = null; }
   micReopenAt = performance.now() + 60000;
   setMicTracksEnabled(false);
@@ -199,8 +233,9 @@ function scheduleTurnFinishedCleanup() {
   if (activeSources.length > 0 || !modelTurnComplete || !state.active) return;
   subtitleBox?.classList.remove('speaking');
   stage3D.setAIState('LISTENING');
-  // Keep mic closed for 700ms room echo tail AFTER both audio & turnComplete finish
-  micReopenAt = performance.now() + 700;
+  spotlightLockedForTurn = false;
+  // Keep mic closed for 1100ms room echo tail AFTER both audio & turnComplete finish
+  micReopenAt = performance.now() + 1100;
   if (micReopenTimer) clearTimeout(micReopenTimer);
   micReopenTimer = setTimeout(() => {
     micReopenTimer = null;
@@ -209,9 +244,10 @@ function scheduleTurnFinishedCleanup() {
       if (state.micEnabled) setMicTracksEnabled(true);
       setStatus(`MIC AKTIF (3:00) · ${state.personaName} Mendengarkan`, '#38bdf8');
     }
-  }, 700);
+  }, 1100);
 
-  // If Spotlight Presentation is covering Inggi, hold 1.8s then smoothly fade back to Inggi 3D
+  // Hold Spotlight Presentation for 3.5s after Inggi finishes explaining so it never feels rushed,
+  // then smoothly fade out back to Inggi 3D!
   if (spotlightActive) {
     if (spotlightHideTimer) clearTimeout(spotlightHideTimer);
     spotlightHideTimer = setTimeout(() => {
@@ -219,7 +255,7 @@ function scheduleTurnFinishedCleanup() {
       if (spotlightActive && activeSources.length === 0 && modelTurnComplete) {
         closeSpotlightPresentation(false);
       }
-    }, 1800);
+    }, 3500);
   }
 }
 
@@ -228,6 +264,7 @@ function flushPlayback() {
   activeSources = [];
   nextPlayTime = 0;
   modelTurnComplete = true;
+  spotlightLockedForTurn = false;
   if (micReopenTimer) { clearTimeout(micReopenTimer); micReopenTimer = null; }
   micReopenAt = 0;
   if (state.micEnabled) setMicTracksEnabled(true);
@@ -250,17 +287,20 @@ function playPcm24kBase64(b64) {
   buf.getChannelData(0).set(f32);
   const src = ac.createBufferSource();
   src.buffer = buf;
+  const rate = Math.max(0.92, Math.min(1.30, Number(state.voicePitch) || 1.0));
+  src.playbackRate.value = rate;
   src.connect(outAnalyser);
+  const realDuration = buf.duration / rate;
   const startAt = Math.max(ac.currentTime + 0.02, nextPlayTime);
   src.start(startAt);
-  nextPlayTime = startAt + buf.duration;
+  nextPlayTime = startAt + realDuration;
   const wasIdle = activeSources.length === 0;
   activeSources.push(src);
 
   // Cancel any pending Spotlight auto-hide while Inggi is still speaking
   if (spotlightHideTimer) { clearTimeout(spotlightHideTimer); spotlightHideTimer = null; }
 
-  // Auto-close microphone while Inggi speaks so speaker audio never interrupts her
+  // Auto-close microphone while Inggi speaks so speaker audio never interrupts or echoes back
   if (micReopenTimer) { clearTimeout(micReopenTimer); micReopenTimer = null; }
   micReopenAt = performance.now() + 60000;
   setMicTracksEnabled(false);
@@ -306,6 +346,9 @@ async function startMicStream() {
     });
     micSource = ac.createMediaStreamSource(micStream);
     micProcessor = ac.createScriptProcessor(4096, 1, 1);
+    // CRITICAL: Route micProcessor through a 0-gain node so raw mic audio NEVER loops out to speakers!
+    micMuteGain = ac.createGain();
+    micMuteGain.gain.value = 0;
     micProcessor.onaudioprocess = (ev) => {
       // Hard gate: never capture or send mic audio while Inggi is speaking, mid-turn, or during echo tail
       if (activeSources.length > 0 || !modelTurnComplete || performance.now() < micReopenAt) {
@@ -327,20 +370,22 @@ async function startMicStream() {
       ws.send(JSON.stringify({ realtimeInput: { audio: { mimeType: 'audio/pcm;rate=16000', data: b64 } } }));
     };
     micSource.connect(micProcessor);
-    micProcessor.connect(ac.destination);
+    micProcessor.connect(micMuteGain);
+    micMuteGain.connect(ac.destination);
     if (activeSources.length > 0 || !modelTurnComplete || performance.now() < micReopenAt) {
       setMicTracksEnabled(false);
     }
     return true;
   } catch (err) {
     document.getElementById('subtitle-text').textContent =
-      'Izin mikrofon ditolak/tidak tersedia — Anda tetap bisa chat teks dengan suara asli Charon!';
+      'Izin mikrofon ditolak/tidak tersedia — Anda tetap bisa chat teks dengan suara asli Inggi!';
     return false;
   }
 }
 
 function stopMicStream() {
   if (micProcessor) { try { micProcessor.disconnect(); } catch (e) {} micProcessor = null; }
+  if (micMuteGain) { try { micMuteGain.disconnect(); } catch (e) {} micMuteGain = null; }
   if (micSource) { try { micSource.disconnect(); } catch (e) {} micSource = null; }
   if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
   state.micLevel = 0;
@@ -441,10 +486,24 @@ async function startLiveSession() {
     }
   }
 
-  function autoOpenSpotlightFromText(text) {
+  function autoOpenSpotlightFromText(text, source = 'model') {
     if (!mediaState.items.length) return;
     const raw = String(text || '').toLowerCase().trim();
-    if (raw.length < 3) return;
+    if (raw.length < 2) return;
+
+    // If user explicitly says "lanjut / berikutnya / next / iya mau lanjut", advance cleanly to the NEXT slide!
+    if (source === 'user' && /(lanjut|berikutnya|selanjutnya|next|slide berikutnya|gambar berikutnya)/.test(raw)) {
+      const nextIdx = (mediaState.index + 1) % mediaState.items.length;
+      lastTranscriptSpotlightKey = String(mediaState.items[nextIdx].id || nextIdx);
+      lastTranscriptSpotlightTs = Date.now();
+      spotlightLockedForTurn = true;
+      openSpotlightPresentation(nextIdx);
+      return;
+    }
+
+    // Never jump to another slide mid-explanation once a slide is already locked for this turn!
+    if (spotlightLockedForTurn && source === 'model') return;
+
     const tokens = raw.split(/[\s,.;:!?/()-]+/).filter((t) => t.length >= 3);
     if (!tokens.length) return;
 
@@ -455,7 +514,7 @@ async function startLiveSession() {
       const tagsLow = String(it.tags || '').toLowerCase();
       let sc = 0;
       for (const tok of tokens) {
-        if (tok === 'burung' || tok === 'purba' || tok === 'gambar' || tok === 'slide' || tok === 'materi' || tok === 'jelaskan' || tok === 'tentang' || tok === 'adalah' || tok === 'yang') continue;
+        if (tok === 'burung' || tok === 'purba' || tok === 'gambar' || tok === 'slide' || tok === 'materi' || tok === 'jelaskan' || tok === 'tentang' || tok === 'adalah' || tok === 'yang' || tok === 'lanjut' || tok === 'berikutnya') continue;
         if (titleLow.includes(tok)) sc += tok.length >= 5 ? 6 : 3;
         if (tagsLow.includes(tok)) sc += tok.length >= 5 ? 4 : 2;
       }
@@ -470,86 +529,95 @@ async function startLiveSession() {
       const item = mediaState.items[bestIdx];
       const key = String(item.id || bestIdx);
       const now = Date.now();
-      if (spotlightActive && key === lastTranscriptSpotlightKey && now - lastTranscriptSpotlightTs < 6000) return;
+      if (spotlightActive && key === lastTranscriptSpotlightKey && now - lastTranscriptSpotlightTs < 8000) return;
       lastTranscriptSpotlightKey = key;
       lastTranscriptSpotlightTs = now;
+      spotlightLockedForTurn = true;
       openSpotlightPresentation(bestIdx);
     }
   }
 
-  myWs.onmessage = async (ev) => {
-    if (ws !== myWs) return;
-    const txt = typeof ev.data === 'string' ? ev.data : await ev.data.text();
-    if (ws !== myWs) return;
-    const msg = JSON.parse(txt);
+  // Strict FIFO queue so async Blob decoding NEVER reorders or overlaps incoming audio chunks!
+  let wsMsgQueue = Promise.resolve();
 
-    if (msg.setupComplete) {
-      state.connected = true;
-      state.active = true;
-      state.remaining = 180;
-      modelTurnComplete = true;
-      stage3D.setAIState('LISTENING');
-      stage3D.setExpression('happy');
-      stage3D.setGesture('welcome', 2.6);
-      document.getElementById('btn-power').textContent = 'Matikan Sesi';
-      setStatus(`TERHUBUNG · Gemini 4 Live (${state.voice})`, '#22c55e');
-      updateTimerUI();
-      if (state.micEnabled) await startMicStream();
+  myWs.onmessage = (ev) => {
+    if (ws !== myWs) return;
+    wsMsgQueue = wsMsgQueue.then(async () => {
       if (ws !== myWs) return;
-      if (pendingVisitorText) {
-        const queued = pendingVisitorText;
-        pendingVisitorText = '';
-        sendRealtimeText(queued);
-      } else {
-        sendRealtimeText(buildModeOpeningPrompt());
-      }
-      return;
-    }
+      const txt = typeof ev.data === 'string' ? ev.data : await ev.data.text();
+      if (ws !== myWs) return;
+      const msg = JSON.parse(txt);
 
-    if (msg.toolCall?.functionCalls) {
-      const responses = await Promise.all(msg.toolCall.functionCalls.map(async (fc) => {
-        const args = fc.args || {};
-        if (fc.name === 'remember_visitor') {
-          const res = await handleAiRememberVisitor(args.visitor_name, args.favorite_topic, args.notes);
-          return { id: fc.id, name: fc.name, response: { ...res, scheduling: 'SILENT' } };
+      if (msg.setupComplete) {
+        state.connected = true;
+        state.active = true;
+        state.remaining = 180;
+        modelTurnComplete = true;
+        spotlightLockedForTurn = false;
+        stage3D.setAIState('LISTENING');
+        stage3D.setExpression('happy');
+        stage3D.setGesture('welcome', 2.6);
+        document.getElementById('btn-power').textContent = 'Matikan Sesi';
+        setStatus(`TERHUBUNG · Gemini 4 Live (${state.voice})`, '#22c55e');
+        updateTimerUI();
+        if (state.micEnabled) await startMicStream();
+        if (ws !== myWs) return;
+        if (pendingVisitorText) {
+          const queued = pendingVisitorText;
+          pendingVisitorText = '';
+          sendRealtimeText(queued);
+        } else {
+          sendRealtimeText(buildModeOpeningPrompt());
         }
-        if (fc.name === 'update_quiz_score') {
-          const res = await handleAiUpdateQuizScore(args.visitor_name, args.points, args.is_correct);
-          return { id: fc.id, name: fc.name, response: { ...res, scheduling: 'SILENT' } };
-        }
-        return { id: fc.id, name: fc.name, response: { status: 'ok', scheduling: 'SILENT' } };
-      }));
-      if (ws === myWs && myWs.readyState === WebSocket.OPEN) {
-        myWs.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+        return;
       }
-      return;
-    }
 
-    const sc = msg.serverContent;
-    if (!sc) return;
-    if (sc.interrupted) { flushPlayback(); return; }
-    if (sc.inputTranscription?.text) {
-      showSpeechBubble(sc.inputTranscription.text, 'user');
-      autoOpenSpotlightFromText(sc.inputTranscription.text);
-    }
-    if (sc.outputTranscription?.text) {
-      showSpeechBubble(sc.outputTranscription.text, 'inggi');
-      broadcastInggiReply(sc.outputTranscription.text);
-      inferExpressionFromTranscript(sc.outputTranscription.text);
-      autoOpenSpotlightFromText(sc.outputTranscription.text);
-    }
-    if (sc.modelTurn?.parts) {
-      modelTurnComplete = false;
-      for (const p of sc.modelTurn.parts) {
-        if (p.inlineData?.data) playPcm24kBase64(p.inlineData.data);
+      if (msg.toolCall?.functionCalls) {
+        const responses = await Promise.all(msg.toolCall.functionCalls.map(async (fc) => {
+          const args = fc.args || {};
+          if (fc.name === 'remember_visitor') {
+            const res = await handleAiRememberVisitor(args.visitor_name, args.favorite_topic, args.notes);
+            return { id: fc.id, name: fc.name, response: { ...res, scheduling: 'SILENT' } };
+          }
+          if (fc.name === 'update_quiz_score') {
+            const res = await handleAiUpdateQuizScore(args.visitor_name, args.points, args.is_correct);
+            return { id: fc.id, name: fc.name, response: { ...res, scheduling: 'SILENT' } };
+          }
+          return { id: fc.id, name: fc.name, response: { status: 'ok', scheduling: 'SILENT' } };
+        }));
+        if (ws === myWs && myWs.readyState === WebSocket.OPEN) {
+          myWs.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+        }
+        return;
       }
-    }
-    if (sc.turnComplete) {
-      modelTurnComplete = true;
-      if (activeSources.length === 0 && state.active) {
-        scheduleTurnFinishedCleanup();
+
+      const sc = msg.serverContent;
+      if (!sc) return;
+      if (sc.interrupted) { flushPlayback(); return; }
+      if (sc.inputTranscription?.text) {
+        spotlightLockedForTurn = false;
+        showSpeechBubble(sc.inputTranscription.text, 'user');
+        autoOpenSpotlightFromText(sc.inputTranscription.text, 'user');
       }
-    }
+      if (sc.outputTranscription?.text) {
+        showSpeechBubble(sc.outputTranscription.text, 'inggi');
+        broadcastInggiReply(sc.outputTranscription.text);
+        inferExpressionFromTranscript(sc.outputTranscription.text);
+        autoOpenSpotlightFromText(sc.outputTranscription.text, 'model');
+      }
+      if (sc.modelTurn?.parts) {
+        modelTurnComplete = false;
+        for (const p of sc.modelTurn.parts) {
+          if (p.inlineData?.data) playPcm24kBase64(p.inlineData.data);
+        }
+      }
+      if (sc.turnComplete) {
+        modelTurnComplete = true;
+        if (activeSources.length === 0 && state.active) {
+          scheduleTurnFinishedCleanup();
+        }
+      }
+    }).catch(() => {});
   };
 
   myWs.onclose = (ev) => {
@@ -801,11 +869,42 @@ document.getElementById('btn-save-persona').addEventListener('click', () => {
   state.personaName = document.getElementById('inp-persona-name').value.trim() || 'Inggi';
   state.personaPrompt = document.getElementById('inp-persona-prompt').value.trim() || PRESETS.inggi.prompt;
   state.voice = document.getElementById('inp-voice').value.trim() || 'Leda';
+  if (selVoiceStyle) state.voiceStyle = selVoiceStyle.value;
+  if (slVoicePitch) state.voicePitch = parseFloat(slVoicePitch.value) || 1.0;
   localStorage.setItem('inggi_persona_name', state.personaName);
   localStorage.setItem('inggi_persona_prompt', state.personaPrompt);
   localStorage.setItem('inggi_voice', state.voice);
+  localStorage.setItem('inggi_voice_style', state.voiceStyle);
+  localStorage.setItem('inggi_voice_pitch', String(state.voicePitch));
   document.getElementById('app-title').textContent = `${state.personaName} 3D AI — Gemini 4 Live (${state.voice})`;
-  setStatus(`Persona "${state.personaName}" & suara ${state.voice} tersimpan ✓`, '#22c55e');
+  setStatus(`Persona "${state.personaName}", suara ${state.voice} (Pitch ${state.voicePitch.toFixed(2)}×) tersimpan ✓`, '#22c55e');
+});
+
+selVoiceStyle?.addEventListener('change', (e) => {
+  const key = e.target.value;
+  const vs = VOICE_STYLES[key] || VOICE_STYLES.normal_leda;
+  state.voiceStyle = key;
+  state.voice = vs.voice;
+  state.voicePitch = vs.pitch;
+  document.getElementById('inp-voice').value = vs.voice;
+  if (slVoicePitch) slVoicePitch.value = String(vs.pitch);
+  if (valVoicePitch) valVoicePitch.textContent = `${vs.pitch.toFixed(2)}×`;
+  localStorage.setItem('inggi_voice_style', key);
+  localStorage.setItem('inggi_voice', vs.voice);
+  localStorage.setItem('inggi_voice_pitch', String(vs.pitch));
+  setStatus(
+    key.startsWith('kid_girl')
+      ? `Suara Anak Kecil Perempuan Ekspresif aktif (Pitch ${vs.pitch.toFixed(2)}×) ✓`
+      : `Gaya suara "${vs.voice}" (Pitch ${vs.pitch.toFixed(2)}×) aktif ✓`,
+    '#22c55e'
+  );
+});
+
+slVoicePitch?.addEventListener('input', (e) => {
+  const v = parseFloat(e.target.value) || 1.0;
+  state.voicePitch = v;
+  if (valVoicePitch) valVoicePitch.textContent = `${v.toFixed(2)}×`;
+  localStorage.setItem('inggi_voice_pitch', String(v));
 });
 
 document.getElementById('btn-display').addEventListener('click', () => {
@@ -1212,6 +1311,8 @@ function restartMediaAutoplay() {
   if (mediaState.timer) { clearInterval(mediaState.timer); mediaState.timer = null; }
   if (mediaState.autoplay && mediaState.items.length > 1) {
     mediaState.timer = setInterval(() => {
+      // Never auto-jump slides while Spotlight is showing or Inggi is explaining!
+      if (spotlightActive || activeSources.length > 0 || !modelTurnComplete) return;
       mediaState.index = (mediaState.index + 1) % mediaState.items.length;
       renderActiveSlide();
     }, mediaState.intervalSec * 1000);
@@ -1861,12 +1962,20 @@ function buildDynamicSystemPrompt() {
   }
   prompt += ' Jika pengunjung menyebutkan nama atau kesukaannya, selalu panggil tool remember_visitor agar kamu mengingatnya selamanya!';
 
+  const activeVoiceStyle = VOICE_STYLES[state.voiceStyle];
+  if (activeVoiceStyle?.kidPrompt) {
+    prompt += `\n\n[${activeVoiceStyle.kidPrompt}]`;
+  }
+
   if (mediaState.items.length > 0) {
     const slides = mediaState.items
       .map((it, idx) => `${idx + 1}. "${it.title}"${it.description ? ` — ${it.description}` : ''}`)
       .join('\n');
-    prompt += `\n\n[MATERI GAMBAR PRESENTASI — OTOMATIS TAMPIL SAAT KAMU SEBUTKAN NAMANYA]:\n${slides}\n` +
-      'Saat kamu menyebut nama topik/burung di atas (misal Archaeopteryx, Argentavis, Gastornis, Terror Bird, Dodo, Moa), gambarnya OTOMATIS muncul penuh di layar presentasi! Cukup langsung jelaskan dengan ceria tanpa memanggil tool apapun.';
+    prompt += `\n\n[MATERI GAMBAR PRESENTASI — OTOMATIS TAMPIL SESUAI TOPIK]:\n${slides}\n` +
+      'ATURAN MENJELASKAN GAMBAR: Fokus jelaskan HANYA SATU gambar/burung yang sedang dibahas sesuai fakta gambarnya (2-3 kalimat jelas & menarik). ' +
+      'JANGAN menyebutkan nama burung lain dulu saat menjelaskan satu gambar agar slide tidak berpindah terlalu cepat! ' +
+      'Setelah selesai menjelaskan gambar itu, SELALU akhiri dengan menanyakan kepada pengunjung apakah ingin lanjut ke gambar berikutnya (contoh: "Gimana Kak, seru kan? Mau lanjut ke gambar berikutnya nggak?"). ' +
+      'Tunggu jawaban pengunjung — baru jelaskan gambar berikutnya kalau pengunjung bilang lanjut/iya!';
   }
 
   if (knowledgeState.docs.length > 0) {
@@ -1880,7 +1989,7 @@ function buildDynamicSystemPrompt() {
   prompt += '\n\n[ATURAN WAJIB]: Jawab HANYA SATU KALI dalam 2-3 kalimat ringkas yang ceria, JANGAN PERNAH mengulang atau menjelaskan dua kali dalam satu giliran.';
 
   if (memoryState.mode === 'presentation') {
-    prompt += '\n\n[MODE AKTIF: PRESENTASI PAMERAN]: Kamu adalah presenter cilik ceria! Jelaskan satu slide materi gambar per giliran secara singkat dan menarik (2-3 kalimat) sambil menyebutkan judulnya agar gambar otomatis tampil, lalu tanya apakah pengunjung ingin lanjut ke materi berikutnya.';
+    prompt += '\n\n[MODE AKTIF: PRESENTASI PAMERAN]: Kamu adalah presenter cilik ceria! Jelaskan SATU slide gambar sesuai urutan per giliran (2-3 kalimat sesuai gambar yang tampil), lalu SELALU tanyakan kepada pengunjung apakah ingin lanjut ke gambar berikutnya sebelum pindah slide!';
   } else if (memoryState.mode === 'quiz') {
     prompt += '\n\n[MODE AKTIF: KUIS INTERAKTIF]: Kamu adalah host kuis ceria! Berikan 1 pertanyaan kuis seru dari materi Burung Purba atau pengetahuan umum. Saat pengunjung menjawab, panggil update_quiz_score secara diam-diam dan beri 10 poin jika benar!';
   } else if (memoryState.mode === 'storytelling') {

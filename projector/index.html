@@ -677,11 +677,26 @@
         <div class="row">
           <select id="sel-preset" style="flex:1;">
             <option value="inggi">Preset: Inggi Ceria &amp; Centil</option>
+            <option value="inggi_kid">Preset: Inggi Anak Kecil Perempuan Ekspresif</option>
             <option value="sahabat">Preset: Inggi Sahabat Belajar</option>
             <option value="host">Preset: Inggi Host Acara</option>
           </select>
-          <input id="inp-persona-name" type="text" value="Inggi" style="width:115px;" placeholder="Nama Persona" />
-          <input id="inp-voice" type="text" value="Leda" style="width:85px;" title="Suara Gemini 4 Live (Leda = cewek ceria)" />
+          <input id="inp-persona-name" type="text" value="Inggi" style="width:105px;" placeholder="Nama Persona" />
+          <input id="inp-voice" type="text" value="Leda" style="width:80px;" title="Suara Gemini 4 Live (Leda / Aoede / Kore / Zephyr)" />
+        </div>
+
+        <div class="row" style="padding-top:4px;border-top:1px solid var(--border);">
+          <select id="sel-voice-style" style="flex:1;" title="Opsional: Ubah karakter suara menjadi anak kecil perempuan yang ceria & ekspresif">
+            <option value="normal_leda">Suara: Leda — Cewek Ceria (Standar)</option>
+            <option value="kid_girl">✨ Opsional: Anak Kecil Perempuan Ceria &amp; Ekspresif</option>
+            <option value="kid_girl_sweet">🎀 Opsional: Anak Kecil Perempuan Manis &amp; Centil</option>
+            <option value="kore_energetic">⚡ Opsional: Kore — Cewek Aktif &amp; Energik</option>
+            <option value="zephyr_cheerful">🌸 Opsional: Zephyr — Cewek Lembut &amp; Ramah</option>
+          </select>
+          <label class="row" style="font-size:11px;color:var(--muted);gap:6px;" title="Atur tinggi nada suara anak kecil perempuan secara real-time">
+            Pitch <span id="val-voice-pitch" style="color:var(--text);font-family:monospace;">1.00×</span>
+            <input id="sl-voice-pitch" type="range" min="0.95" max="1.28" step="0.02" value="1.00" style="width:74px;padding:0;" />
+          </label>
         </div>
 
         <textarea id="inp-persona-prompt" rows="2" placeholder="Data Persona / System Prompt..."></textarea>
