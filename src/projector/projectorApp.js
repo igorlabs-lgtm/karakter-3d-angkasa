@@ -129,10 +129,21 @@ function ensureAudio() {
   return audioCtx;
 }
 
+let micReopenAt = 0;
+let micReopenTimer = null;
+
+function setMicTracksEnabled(on) {
+  if (!micStream) return;
+  micStream.getAudioTracks().forEach((t) => { t.enabled = Boolean(on); });
+}
+
 function flushPlayback() {
   activeSources.forEach((s) => { try { s.stop(); } catch (e) {} });
   activeSources = [];
   nextPlayTime = 0;
+  if (micReopenTimer) { clearTimeout(micReopenTimer); micReopenTimer = null; }
+  micReopenAt = 0;
+  if (state.micEnabled) setMicTracksEnabled(true);
   subtitleBox?.classList.remove('speaking');
   if (state.active) stage3D.setAIState('LISTENING');
 }
@@ -158,18 +169,37 @@ function playPcm24kBase64(b64) {
   nextPlayTime = startAt + buf.duration;
   const wasIdle = activeSources.length === 0;
   activeSources.push(src);
+
+  // Auto-close microphone while Inggi speaks so speaker audio never interrupts her
+  if (micReopenTimer) { clearTimeout(micReopenTimer); micReopenTimer = null; }
+  micReopenAt = performance.now() + 60000;
+  setMicTracksEnabled(false);
+  state.micLevel = 0;
+  micBarEl.style.width = '0%';
+  stage3D.setMicLevel(0);
+
   if (wasIdle && fxCfg.exprSfx) playSpeakStartFx(fxCfg.volume);
 
   stage3D.setAIState('SPEAKING');
   subtitleBox?.classList.add('speaking');
-  setStatus(`BERBICARA · Suara ${state.voice} (FFT Lip-Sync)`, '#fbbf24');
+  setStatus(`BERBICARA · Mic Auto-Close (Anti-Gema) · ${state.voice}`, '#fbbf24');
 
   src.onended = () => {
     activeSources = activeSources.filter((x) => x !== src);
     if (activeSources.length === 0 && state.active) {
       subtitleBox?.classList.remove('speaking');
       stage3D.setAIState('LISTENING');
-      setStatus(`MIC AKTIF (3:00) · ${state.personaName} Mendengarkan`, '#38bdf8');
+      // Keep mic closed for 450ms echo tail after Inggi finishes speaking
+      micReopenAt = performance.now() + 450;
+      if (micReopenTimer) clearTimeout(micReopenTimer);
+      micReopenTimer = setTimeout(() => {
+        micReopenTimer = null;
+        if (activeSources.length === 0 && state.active) {
+          micReopenAt = 0;
+          if (state.micEnabled) setMicTracksEnabled(true);
+          setStatus(`MIC AKTIF (3:00) · ${state.personaName} Mendengarkan`, '#38bdf8');
+        }
+      }, 450);
     }
   };
 }
@@ -199,6 +229,13 @@ async function startMicStream() {
     micSource = ac.createMediaStreamSource(micStream);
     micProcessor = ac.createScriptProcessor(4096, 1, 1);
     micProcessor.onaudioprocess = (ev) => {
+      // Hard gate: never capture or send mic audio while Inggi is speaking or during echo tail
+      if (activeSources.length > 0 || performance.now() < micReopenAt) {
+        state.micLevel = 0;
+        micBarEl.style.width = '0%';
+        stage3D.setMicLevel(0);
+        return;
+      }
       const inp = ev.inputBuffer.getChannelData(0);
       let sumSq = 0;
       for (let i = 0; i < inp.length; i++) sumSq += inp[i] * inp[i];
@@ -213,6 +250,9 @@ async function startMicStream() {
     };
     micSource.connect(micProcessor);
     micProcessor.connect(ac.destination);
+    if (activeSources.length > 0 || performance.now() < micReopenAt) {
+      setMicTracksEnabled(false);
+    }
     return true;
   } catch (err) {
     document.getElementById('subtitle-text').textContent =

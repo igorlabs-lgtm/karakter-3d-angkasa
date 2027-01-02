@@ -52,6 +52,7 @@ var _playback_queue: PackedFloat32Array = PackedFloat32Array()
 var _playback_read_idx: int = 0
 var _keepalive_timer: float = 0.0
 var _silence_tail_timer: float = 0.0
+var _mic_reopen_cooldown: float = 0.0
 var _first_audio_chunk_of_turn: bool = true
 
 
@@ -460,13 +461,20 @@ func _pump_audio_playback(delta: float) -> void:
 			_silence_tail_timer += delta
 			if _silence_tail_timer > 0.22:
 				_is_ai_speaking = false
+				_mic_reopen_cooldown = 0.45
 				emit_signal("speaking_state_changed", false)
 				emit_signal("speech_amplitude_changed", 0.0)
 		return
 
 	_silence_tail_timer = 0.0
+	_mic_reopen_cooldown = 0.45
 	if not _is_ai_speaking:
 		_is_ai_speaking = true
+		if _capture_effect:
+			_capture_effect.clear_buffer()
+		_mic_accum_16k.clear()
+		emit_signal("mic_level_changed", 0.0)
+		emit_signal("listening_state_changed", false)
 		emit_signal("speaking_state_changed", true)
 
 	var frames_avail := _out_playback.get_frames_available()
@@ -522,9 +530,26 @@ func _sample_fft_spectrum() -> void:
 	emit_signal("fft_bands_updated", low, mid, high, spec)
 
 
-func _process_microphone(_delta: float) -> void:
+func _process_microphone(delta: float) -> void:
 	if not mic_enabled or _capture_effect == null:
 		return
+
+	# Half-duplex anti-feedback: keep mic closed while Inggi speaks + 0.45s room echo tail
+	if _is_ai_speaking or (_playback_queue.size() - _playback_read_idx) > 0:
+		_capture_effect.clear_buffer()
+		_mic_accum_16k.clear()
+		emit_signal("mic_level_changed", 0.0)
+		return
+
+	if _mic_reopen_cooldown > 0.0:
+		_mic_reopen_cooldown -= delta
+		_capture_effect.clear_buffer()
+		_mic_accum_16k.clear()
+		emit_signal("mic_level_changed", 0.0)
+		if _mic_reopen_cooldown <= 0.0:
+			emit_signal("listening_state_changed", true)
+		return
+
 	var frames_available := _capture_effect.get_frames_available()
 	if frames_available <= 0:
 		return
