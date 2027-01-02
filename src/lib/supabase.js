@@ -220,3 +220,50 @@ export async function deleteVisitorMemory(id) {
   if (!supabase) return { error: new Error('Supabase belum dikonfigurasi') };
   return supabase.from('visitor_memories').delete().eq('id', id).eq('owner', DEFAULT_OWNER);
 }
+
+/**
+ * Fetch saved stage backgrounds (JPG/PNG images or 3D GLB URLs) from public.stage_backgrounds.
+ */
+export async function fetchStageBackgrounds(limit = 30) {
+  if (!supabase) return { data: [], error: new Error('Supabase belum dikonfigurasi') };
+  return supabase
+    .from('stage_backgrounds')
+    .select('id, owner, name, bg_type, asset_url, settings, is_active, created_at')
+    .eq('owner', DEFAULT_OWNER)
+    .order('created_at', { ascending: false })
+    .limit(limit);
+}
+
+/**
+ * Save a new stage background (image JPG/PNG/WebP or 3D GLB) and mark it active.
+ */
+export async function saveStageBackground({ name, bg_type = 'image', asset_url, settings = {}, is_active = true }) {
+  if (!supabase) return { data: null, error: new Error('Supabase belum dikonfigurasi') };
+  if (is_active) {
+    await supabase.from('stage_backgrounds').update({ is_active: false }).eq('owner', DEFAULT_OWNER);
+  }
+  return supabase
+    .from('stage_backgrounds')
+    .insert({
+      owner: DEFAULT_OWNER,
+      name: String(name || 'Background Inggi').trim(),
+      bg_type,
+      asset_url: String(asset_url || '').trim(),
+      settings,
+      is_active,
+    })
+    .select('id, owner, name, bg_type, asset_url, settings, is_active, created_at')
+    .single();
+}
+
+export async function setActiveStageBackground(id) {
+  if (!supabase) return { error: new Error('Supabase belum dikonfigurasi') };
+  await supabase.from('stage_backgrounds').update({ is_active: false }).eq('owner', DEFAULT_OWNER);
+  if (!id) return { error: null };
+  return supabase.from('stage_backgrounds').update({ is_active: true }).eq('id', id).eq('owner', DEFAULT_OWNER);
+}
+
+export async function deleteStageBackground(id) {
+  if (!supabase) return { error: new Error('Supabase belum dikonfigurasi') };
+  return supabase.from('stage_backgrounds').delete().eq('id', id).eq('owner', DEFAULT_OWNER);
+}

@@ -936,7 +936,7 @@ func _build_bg3d_panel(base_style: StyleBoxFlat) -> void:
 	var hdr := HBoxContainer.new()
 	v.add_child(hdr)
 	var ttl := Label.new()
-	ttl.text = "Background 3D (.GLB) — Terpisah"
+	ttl.text = "Background Inggi (JPG/PNG & 3D .GLB)"
 	ttl.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	ttl.add_theme_font_size_override("font_size", 14)
 	hdr.add_child(ttl)
@@ -944,6 +944,58 @@ func _build_bg3d_panel(base_style: StyleBoxFlat) -> void:
 	btn_x.text = "X"
 	btn_x.pressed.connect(func(): bg_panel.visible = false)
 	hdr.add_child(btn_x)
+
+	# 2D Image Background (.JPG / .PNG / .WEBP) behind Inggi 3D
+	var bg_img_layer := CanvasLayer.new()
+	bg_img_layer.name = "StageBgImageLayer"
+	bg_img_layer.layer = -10
+	add_child(bg_img_layer)
+	var bg_img_rect := TextureRect.new()
+	bg_img_rect.name = "StageBgImageRect"
+	bg_img_rect.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg_img_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	bg_img_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
+	bg_img_rect.visible = false
+	bg_img_layer.add_child(bg_img_rect)
+
+	var fd_bg_img := FileDialog.new()
+	fd_bg_img.title = "Pilih Background Gambar (.JPG / .PNG / .WEBP)"
+	fd_bg_img.file_mode = FileDialog.FILE_MODE_OPEN_FILE
+	fd_bg_img.access = FileDialog.ACCESS_FILESYSTEM
+	fd_bg_img.filters = PackedStringArray(["*.jpg, *.jpeg, *.png, *.webp ; Background Gambar"])
+	var load_bg_img := func(path: String):
+		if path.is_empty() or not FileAccess.file_exists(path):
+			return
+		var im := Image.new()
+		if im.load(path) == OK:
+			bg_img_rect.texture = ImageTexture.create_from_image(im)
+			bg_img_rect.visible = true
+			cfg["bg_image_path"] = path
+			ConfigLoader.save_user_config(cfg)
+			_update_status_ui("Background Gambar tersimpan: %s" % path.get_file(), Color(0.45, 1.0, 0.72))
+	fd_bg_img.file_selected.connect(load_bg_img)
+	hud_layer.add_child(fd_bg_img)
+	var saved_bg_img := str(cfg.get("bg_image_path", "")).strip_edges()
+	if not saved_bg_img.is_empty():
+		load_bg_img.call(saved_bg_img)
+
+	var row_img := HBoxContainer.new()
+	row_img.add_theme_constant_override("separation", 6)
+	v.add_child(row_img)
+	var btn_load_img := Button.new()
+	btn_load_img.text = "Import BG Gambar (.JPG/.PNG)"
+	btn_load_img.pressed.connect(func(): fd_bg_img.popup_centered(Vector2i(720, 480)))
+	row_img.add_child(btn_load_img)
+	var btn_clr_img := Button.new()
+	btn_clr_img.text = "Hapus Gambar"
+	btn_clr_img.pressed.connect(func():
+		bg_img_rect.texture = null
+		bg_img_rect.visible = false
+		cfg["bg_image_path"] = ""
+		ConfigLoader.save_user_config(cfg)
+		_update_status_ui("Background gambar dihapus", Color(0.75, 0.85, 0.95))
+	)
+	row_img.add_child(btn_clr_img)
 
 	var row_b := HBoxContainer.new()
 	row_b.add_theme_constant_override("separation", 6)
@@ -973,11 +1025,11 @@ func _build_bg3d_panel(base_style: StyleBoxFlat) -> void:
 	row_f.add_theme_constant_override("separation", 6)
 	v.add_child(row_f)
 	var btn_rst := Button.new()
-	btn_rst.text = "Reset BG"
+	btn_rst.text = "Reset BG 3D"
 	btn_rst.pressed.connect(_reset_bg3d_transform)
 	row_f.add_child(btn_rst)
 	var btn_del := Button.new()
-	btn_del.text = "Hapus BG"
+	btn_del.text = "Hapus BG 3D"
 	btn_del.pressed.connect(_clear_bg3d)
 	row_f.add_child(btn_del)
 

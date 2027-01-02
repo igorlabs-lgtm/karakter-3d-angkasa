@@ -12,6 +12,10 @@ import {
   fetchVisitorMemories,
   upsertVisitorMemory,
   deleteVisitorMemory,
+  fetchStageBackgrounds,
+  saveStageBackground,
+  setActiveStageBackground,
+  deleteStageBackground,
 } from '../lib/supabase.js';
 import {
   playHologramSpawnSfx,
@@ -1354,6 +1358,7 @@ function materializeInggiHologram() {
   if (mediaState.visible && mediaState.items.length > 0 && mediaBoard) {
     mediaBoard.classList.remove('hidden');
   }
+  applyBgImageStyle();
   stage3D.setExpression('happy');
   stage3D.setGesture('welcome', 2.8);
 }
@@ -1365,6 +1370,7 @@ function dematerializeToBlank() {
   if (fxCfg.transSfx) playHologramDespawnSfx(fxCfg.volume);
   if (subtitleBox) subtitleBox.classList.add('hidden');
   if (mediaBoard) mediaBoard.classList.add('hidden');
+  applyBgImageStyle();
   setStatus('LAYAR BLANK (STANDBY) · Menunggu Pengunjung Scan QR Permanen...', '#60a5fa');
 }
 
@@ -1382,6 +1388,7 @@ function setKioskBlankStandby(enableBlank) {
     stage3D.setStandbyBlank(true);
     if (subtitleBox) subtitleBox.classList.add('hidden');
     if (mediaBoard) mediaBoard.classList.add('hidden');
+    applyBgImageStyle();
     if (qrKioskStatus) {
       qrKioskStatus.textContent = 'Layar Blank · Menunggu Scan QR';
       qrKioskStatus.style.color = '#fbbf24';
@@ -2094,6 +2101,209 @@ document.getElementById('btn-kb-save')?.addEventListener('click', async () => {
 document.getElementById('btn-kb-reload')?.addEventListener('click', () => loadKnowledgeDocuments());
 
 loadKnowledgeDocuments();
+
+// --- STAGE BACKGROUND MANAGER (JPG / PNG / WEBP + SUPABASE SAVED GALLERY) ---
+const stageBgImgEl = document.getElementById('stage-bg-img');
+const bgImgInput = document.getElementById('bg-img-input');
+const bgImgControls = document.getElementById('bg-img-controls');
+const btnSaveBgImgDb = document.getElementById('btn-save-bg-img-db');
+const btnBgImgVis = document.getElementById('btn-bg-img-vis');
+const btnBgImgFit = document.getElementById('btn-bg-img-fit');
+const btnBgImgClear = document.getElementById('btn-bg-img-clear');
+const bgSavedList = document.getElementById('bg-saved-list');
+
+const bgImgState = {
+  items: [],
+  activeId: null,
+  currentUrl: '',
+  currentName: '',
+  visible: true,
+  fit: 'cover',
+  zoom: 1.0,
+  x: 0,
+  y: 0,
+  opacity: 1.0,
+};
+
+function applyBgImageStyle() {
+  if (!stageBgImgEl) return;
+  const show = Boolean(bgImgState.currentUrl) && bgImgState.visible && !kioskState.isBlankNow;
+  stageBgImgEl.classList.toggle('hidden', !show);
+  if (bgImgState.currentUrl && stageBgImgEl.src !== bgImgState.currentUrl) {
+    stageBgImgEl.src = bgImgState.currentUrl;
+  }
+  stageBgImgEl.style.objectFit = bgImgState.fit;
+  stageBgImgEl.style.opacity = String(bgImgState.opacity);
+  stageBgImgEl.style.transform = `translate(${bgImgState.x}%, ${bgImgState.y}%) scale(${bgImgState.zoom})`;
+
+  const hasImg = Boolean(bgImgState.currentUrl);
+  bgImgControls?.classList.toggle('hidden', !hasImg);
+  btnSaveBgImgDb?.classList.toggle('hidden', !hasImg);
+  btnBgImgVis?.classList.toggle('hidden', !hasImg);
+  btnBgImgFit?.classList.toggle('hidden', !hasImg);
+  btnBgImgClear?.classList.toggle('hidden', !hasImg);
+  if (btnBgImgVis) btnBgImgVis.textContent = bgImgState.visible ? 'BG Gambar: Tampil' : 'BG Gambar: Sembunyi';
+  if (btnBgImgFit) btnBgImgFit.textContent = bgImgState.fit === 'cover' ? 'Fit: Cover' : 'Fit: Contain';
+
+  const vz = document.getElementById('val-bgi-zoom');
+  const vx = document.getElementById('val-bgi-x');
+  const vy = document.getElementById('val-bgi-y');
+  const vo = document.getElementById('val-bgi-op');
+  if (vz) vz.textContent = `${bgImgState.zoom.toFixed(2)}×`;
+  if (vx) vx.textContent = `${bgImgState.x}%`;
+  if (vy) vy.textContent = `${bgImgState.y}%`;
+  if (vo) vo.textContent = `${Math.round(bgImgState.opacity * 100)}%`;
+
+  const slz = document.getElementById('sl-bgi-zoom');
+  const slx = document.getElementById('sl-bgi-x');
+  const sly = document.getElementById('sl-bgi-y');
+  const slo = document.getElementById('sl-bgi-op');
+  if (slz) slz.value = String(bgImgState.zoom);
+  if (slx) slx.value = String(bgImgState.x);
+  if (sly) sly.value = String(bgImgState.y);
+  if (slo) slo.value = String(bgImgState.opacity);
+}
+
+function renderSavedBgList() {
+  if (!bgSavedList) return;
+  bgSavedList.innerHTML = '';
+  if (!bgImgState.items.length) {
+    bgSavedList.innerHTML = '<span style="font-size:11px;color:var(--muted);">Belum ada background tersimpan. Klik "Import BG Gambar (.JPG/.PNG)" lalu "Simpan BG ke DB"!</span>';
+    return;
+  }
+  bgImgState.items.forEach((item) => {
+    const el = document.createElement('div');
+    el.className = 'media-thumb' + (item.id === bgImgState.activeId ? ' active' : '');
+    el.innerHTML = `<img src="${item.asset_url}" alt="" /><div class="media-thumb-cap"></div><button type="button" class="media-thumb-del" title="Hapus Background">✕</button>`;
+    el.querySelector('.media-thumb-cap').textContent = item.name || 'Background';
+    el.addEventListener('click', async (ev) => {
+      if (ev.target.classList.contains('media-thumb-del')) return;
+      bgImgState.activeId = item.id;
+      bgImgState.currentUrl = item.asset_url;
+      bgImgState.currentName = item.name || 'Background';
+      bgImgState.visible = true;
+      const st = item.settings || {};
+      bgImgState.zoom = Number(st.zoom ?? 1.0);
+      bgImgState.x = Number(st.x ?? 0);
+      bgImgState.y = Number(st.y ?? 0);
+      bgImgState.opacity = Number(st.opacity ?? 1.0);
+      bgImgState.fit = st.fit === 'contain' ? 'contain' : 'cover';
+      applyBgImageStyle();
+      renderSavedBgList();
+      if (isSupabaseConfigured && item.id && !String(item.id).startsWith('local-')) {
+        await setActiveStageBackground(item.id);
+      }
+      setStatus(`Background "${bgImgState.currentName}" aktif ✓`, '#22c55e');
+    });
+    el.querySelector('.media-thumb-del').addEventListener('click', async (ev) => {
+      ev.stopPropagation();
+      if (isSupabaseConfigured && item.id && !String(item.id).startsWith('local-')) {
+        await deleteStageBackground(item.id);
+      }
+      bgImgState.items = bgImgState.items.filter((x) => x.id !== item.id);
+      try { localStorage.setItem('inggi_saved_bgs', JSON.stringify(bgImgState.items)); } catch {}
+      if (bgImgState.activeId === item.id) {
+        bgImgState.activeId = null;
+        bgImgState.currentUrl = '';
+        applyBgImageStyle();
+      }
+      renderSavedBgList();
+    });
+    bgSavedList.appendChild(el);
+  });
+}
+
+async function loadSavedStageBackgrounds() {
+  if (isSupabaseConfigured) {
+    const { data, error } = await fetchStageBackgrounds(30);
+    if (!error && Array.isArray(data)) {
+      bgImgState.items = data.filter((d) => d.bg_type === 'image');
+      try { localStorage.setItem('inggi_saved_bgs', JSON.stringify(bgImgState.items)); } catch {}
+      const active = bgImgState.items.find((d) => d.is_active);
+      if (active) {
+        bgImgState.activeId = active.id;
+        bgImgState.currentUrl = active.asset_url;
+        bgImgState.currentName = active.name;
+        bgImgState.visible = true;
+        const st = active.settings || {};
+        bgImgState.zoom = Number(st.zoom ?? 1.0);
+        bgImgState.x = Number(st.x ?? 0);
+        bgImgState.y = Number(st.y ?? 0);
+        bgImgState.opacity = Number(st.opacity ?? 1.0);
+        bgImgState.fit = st.fit === 'contain' ? 'contain' : 'cover';
+      }
+      applyBgImageStyle();
+      renderSavedBgList();
+      return;
+    }
+  }
+  try {
+    bgImgState.items = JSON.parse(localStorage.getItem('inggi_saved_bgs') || '[]');
+  } catch { bgImgState.items = []; }
+  applyBgImageStyle();
+  renderSavedBgList();
+}
+
+document.getElementById('btn-import-bg-img')?.addEventListener('click', () => bgImgInput?.click());
+bgImgInput?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const dataUrl = await compressImageFileToDataUrl(file);
+    bgImgState.currentUrl = dataUrl;
+    bgImgState.currentName = file.name.replace(/\.[^.]+$/, '') || 'Background Inggi';
+    bgImgState.activeId = null;
+    bgImgState.visible = true;
+    bgImgState.zoom = 1.0; bgImgState.x = 0; bgImgState.y = 0; bgImgState.opacity = 1.0;
+    applyBgImageStyle();
+    setStatus(`BG Gambar "${file.name}" dimuat — klik "Simpan BG ke DB" untuk menyimpan! ✓`, '#38bdf8');
+  } catch {
+    setStatus('Gagal membaca file gambar background', '#f87171');
+  }
+  e.target.value = '';
+});
+
+btnSaveBgImgDb?.addEventListener('click', async () => {
+  if (!bgImgState.currentUrl) return;
+  const settings = { zoom: bgImgState.zoom, x: bgImgState.x, y: bgImgState.y, opacity: bgImgState.opacity, fit: bgImgState.fit };
+  let saved = null;
+  if (isSupabaseConfigured) {
+    const { data, error } = await saveStageBackground({
+      name: bgImgState.currentName || 'Background Inggi',
+      bg_type: 'image',
+      asset_url: bgImgState.currentUrl,
+      settings,
+      is_active: true,
+    });
+    if (!error && data) saved = data;
+  }
+  if (!saved) {
+    saved = { id: 'local-' + Date.now(), name: bgImgState.currentName || 'Background Inggi', bg_type: 'image', asset_url: bgImgState.currentUrl, settings, is_active: true };
+  }
+  bgImgState.items.unshift(saved);
+  bgImgState.activeId = saved.id;
+  try { localStorage.setItem('inggi_saved_bgs', JSON.stringify(bgImgState.items)); } catch {}
+  renderSavedBgList();
+  setStatus(`Background "${saved.name}" tersimpan ke Database Supabase ✓`, '#22c55e');
+});
+
+btnBgImgVis?.addEventListener('click', () => { bgImgState.visible = !bgImgState.visible; applyBgImageStyle(); });
+btnBgImgFit?.addEventListener('click', () => { bgImgState.fit = bgImgState.fit === 'cover' ? 'contain' : 'cover'; applyBgImageStyle(); });
+btnBgImgClear?.addEventListener('click', async () => {
+  bgImgState.currentUrl = '';
+  bgImgState.activeId = null;
+  applyBgImageStyle();
+  renderSavedBgList();
+  if (isSupabaseConfigured) await setActiveStageBackground(null);
+  setStatus('Background gambar dihapus', '#94a3b8');
+});
+
+document.getElementById('sl-bgi-zoom')?.addEventListener('input', (e) => { bgImgState.zoom = parseFloat(e.target.value); applyBgImageStyle(); });
+document.getElementById('sl-bgi-x')?.addEventListener('input', (e) => { bgImgState.x = parseInt(e.target.value, 10); applyBgImageStyle(); });
+document.getElementById('sl-bgi-y')?.addEventListener('input', (e) => { bgImgState.y = parseInt(e.target.value, 10); applyBgImageStyle(); });
+document.getElementById('sl-bgi-op')?.addEventListener('input', (e) => { bgImgState.opacity = parseFloat(e.target.value); applyBgImageStyle(); });
+
+loadSavedStageBackgrounds();
 
 applyBg();
 requestAnimationFrame(loop);

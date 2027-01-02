@@ -93,6 +93,7 @@ static func load_config() -> Dictionary:
 		cfg["char_scale"] = float(file.get_value("projector", "char_scale", cfg["char_scale"]))
 		cfg["char_y_offset"] = float(file.get_value("projector", "char_y_offset", cfg["char_y_offset"]))
 		cfg["exposure"] = float(file.get_value("projector", "exposure", cfg["exposure"]))
+		cfg["bg_image_path"] = str(file.get_value("projector", "bg_image_path", ""))
 
 	return cfg
 
@@ -118,6 +119,7 @@ static func save_user_config(cfg: Dictionary) -> void:
 	file.set_value("projector", "char_scale", float(cfg.get("char_scale", 1.0)))
 	file.set_value("projector", "char_y_offset", float(cfg.get("char_y_offset", 0.0)))
 	file.set_value("projector", "exposure", float(cfg.get("exposure", 1.15)))
+	file.set_value("projector", "bg_image_path", str(cfg.get("bg_image_path", "")))
 	file.save(USER_CFG_PATH)
 
 

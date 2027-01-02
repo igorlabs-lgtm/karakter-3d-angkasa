@@ -52,8 +52,18 @@
       position: relative; height: 480px; border-radius: 16px; overflow: hidden;
       border: 1px solid var(--border); background: #000000;
     }
-    #stage-host { width: 100%; height: 100%; cursor: grab; }
+    #stage-host { position: relative; z-index: 1; width: 100%; height: 100%; cursor: grab; }
     #stage-host:active { cursor: grabbing; }
+    .stage-bg-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      pointer-events: none;
+      z-index: 0;
+      transform-origin: center center;
+    }
     #stage-wrap.checker {
       background-color: transparent;
       background-image:
@@ -452,6 +462,7 @@
     </div>
 
     <div id="stage-wrap">
+      <img id="stage-bg-img" class="stage-bg-img hidden" alt="" />
       <div id="stage-host"></div>
       <div id="floating-status" class="float-status">
         <span id="state-dot" class="dot" style="background:#5cb8e4;"></span>
@@ -591,17 +602,46 @@
         <textarea id="inp-persona-prompt" rows="2" placeholder="Data Persona / System Prompt..."></textarea>
 
         <div class="row" style="justify-content:space-between;">
-          <span class="card-title" style="margin:0;">Background 3D (.GLB)</span>
+          <span class="card-title" style="margin:0;">Background Inggi (JPG / PNG &amp; 3D .GLB)</span>
           <button id="btn-save-persona" type="button">Simpan Data Persona</button>
+        </div>
+
+        <!-- Import & Simpan Background Gambar (.JPG/.PNG/.WEBP) -->
+        <div class="row" style="padding-top:6px;border-top:1px solid var(--border);">
+          <input id="bg-img-input" type="file" accept=".jpg,.jpeg,.png,.webp,image/*" hidden />
+          <button id="btn-import-bg-img" class="primary" type="button">Import BG Gambar (.JPG/.PNG)</button>
+          <button id="btn-save-bg-img-db" type="button" class="hidden">Simpan BG ke DB</button>
+          <button id="btn-bg-img-vis" type="button" class="hidden">BG Gambar: Tampil</button>
+          <button id="btn-bg-img-fit" type="button" class="hidden">Fit: Cover</button>
+          <button id="btn-bg-img-clear" type="button" class="hidden">Hapus BG Gambar</button>
+        </div>
+
+        <div id="bg-img-controls" class="hidden" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;font-size:11px;color:var(--muted);">
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Zoom (<span id="val-bgi-zoom" style="color:var(--text);">1.0×</span>)
+            <input id="sl-bgi-zoom" type="range" min="0.5" max="2.5" step="0.05" value="1.0" style="padding:0;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Geser X (<span id="val-bgi-x" style="color:var(--text);">0%</span>)
+            <input id="sl-bgi-x" type="range" min="-40" max="40" step="1" value="0" style="padding:0;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Geser Y (<span id="val-bgi-y" style="color:var(--text);">0%</span>)
+            <input id="sl-bgi-y" type="range" min="-40" max="40" step="1" value="0" style="padding:0;" />
+          </label>
+          <label style="display:flex;flex-direction:column;gap:2px;">
+            Terang (<span id="val-bgi-op" style="color:var(--text);">100%</span>)
+            <input id="sl-bgi-op" type="range" min="0.2" max="1.0" step="0.05" value="1.0" style="padding:0;" />
+          </label>
         </div>
 
         <!-- Import & Pengaturan Background 3D (.GLB) -->
         <div class="row" style="padding-top:6px;border-top:1px solid var(--border);">
           <input id="bg-glb-input" type="file" accept=".glb,.gltf" hidden />
-          <button id="btn-import-bg-glb" class="primary" type="button">Import BG 3D (.GLB)</button>
+          <button id="btn-import-bg-glb" type="button">Import BG 3D (.GLB)</button>
           <button id="btn-bg-glb-vis" type="button" class="hidden">BG 3D: Tampil</button>
-          <button id="btn-bg-glb-reset" type="button" class="hidden">Reset BG</button>
-          <button id="btn-bg-glb-clear" type="button" class="hidden">Hapus BG</button>
+          <button id="btn-bg-glb-reset" type="button" class="hidden">Reset BG 3D</button>
+          <button id="btn-bg-glb-clear" type="button" class="hidden">Hapus BG 3D</button>
         </div>
 
         <div id="bg-glb-controls" class="hidden" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:11px;color:var(--muted);">
@@ -630,6 +670,9 @@
             <input id="sl-bg-light" type="range" min="0.2" max="2.8" step="0.1" value="1.0" style="padding:0;" />
           </label>
         </div>
+
+        <!-- Galeri Background Tersimpan (Database Supabase) -->
+        <div id="bg-saved-list" class="media-thumb-list" style="padding-top:4px;border-top:1px solid var(--border);"></div>
       </div>
 
       <!-- Materi Gambar Database (Supabase) + Input Manual + Pengaturan Tampilan Gambar -->
