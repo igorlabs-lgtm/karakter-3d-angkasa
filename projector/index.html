@@ -92,19 +92,20 @@
     .fft-bar { width: 4px; height: 4px; border-radius: 3px; background: var(--accent); transition: height 50ms; }
     .speech-bubble {
       position: absolute;
-      top: 50%;
-      left: 18px;
-      width: min(30%, 350px);
-      transform: translateY(-50%);
-      min-height: 142px;
-      padding: 18px 22px 20px;
-      border-radius: 26px 26px 10px 26px;
-      background: linear-gradient(135deg, rgba(42, 118, 194, 0.95) 0%, rgba(25, 58, 108, 0.97) 100%);
-      border: 3.5px solid #5CB8E4;
+      top: auto;
+      bottom: 14px;
+      left: 16px;
+      width: min(27%, 295px);
+      transform: none;
+      min-height: 0;
+      padding: 10px 14px 12px;
+      border-radius: 18px 18px 8px 18px;
+      background: linear-gradient(135deg, rgba(28, 86, 152, 0.84) 0%, rgba(16, 40, 82, 0.88) 100%);
+      border: 2.5px solid rgba(92, 184, 228, 0.85);
       box-shadow:
-        0 16px 40px rgba(8, 22, 48, 0.65),
-        0 0 28px rgba(92, 184, 228, 0.42),
-        inset 0 1px 0 rgba(255, 255, 255, 0.32);
+        0 10px 26px rgba(8, 22, 48, 0.45),
+        inset 0 1px 0 rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(6px);
       color: #ffffff;
       display: flex;
       flex-direction: column;

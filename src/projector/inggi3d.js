@@ -12,200 +12,282 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
 export function createInggiProjectorStage(container) {
   const scene = new THREE.Scene();
 
-  const camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 80);
-  camera.position.set(0, 1.48, 5.15);
-  camera.lookAt(0, 0.96, -0.55);
+  const camera = new THREE.PerspectiveCamera(42, 16 / 9, 0.1, 180);
+  camera.position.set(0, 1.85, 6.2);
+  camera.lookAt(0, 1.15, -2.5);
 
   const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 0.96;
+  renderer.toneMappingExposure = 1.02;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   container.appendChild(renderer.domElement);
 
-  // Real HDR Studio Reflection Environment (balanced for rich Pixar/RTX color saturation)
+  // Soft sunny atmospheric horizon fog for massive 5x depth feel!
+  scene.fog = new THREE.FogExp2(0xbde7ff, 0.0155);
+
+  // Real HDR Studio Reflection Environment (balanced for vibrant sunny Pixar/RTX shading)
   const pmrem = new THREE.PMREMGenerator(renderer);
   scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
-  scene.environmentIntensity = 0.42;
+  scene.environmentIntensity = 0.45;
   pmrem.dispose();
 
-  // Cinematic 3-Point RTX Studio Lighting + Wide 2048px Soft Shadows
-  scene.add(new THREE.HemisphereLight(0xdff2ff, 0x1e2c42, 0.42));
+  // Bright Sunny Tropical Daylight + Wide 2048px Soft Shadows
+  scene.add(new THREE.HemisphereLight(0xcbeeff, 0x4b7840, 0.72));
 
-  const keyLight = new THREE.DirectionalLight(0xfff5e6, 1.48);
-  keyLight.position.set(3.4, 6.2, 4.8);
+  const keyLight = new THREE.DirectionalLight(0xfff6e0, 1.68);
+  keyLight.position.set(7.5, 13.0, 9.0);
   keyLight.castShadow = true;
   keyLight.shadow.mapSize.set(2048, 2048);
-  keyLight.shadow.camera.near = 0.5;
-  keyLight.shadow.camera.far = 22;
-  keyLight.shadow.camera.left = -5.8;
-  keyLight.shadow.camera.right = 5.8;
-  keyLight.shadow.camera.top = 4.8;
-  keyLight.shadow.camera.bottom = -2.0;
+  keyLight.shadow.camera.near = 1.0;
+  keyLight.shadow.camera.far = 42;
+  keyLight.shadow.camera.left = -14;
+  keyLight.shadow.camera.right = 14;
+  keyLight.shadow.camera.top = 12;
+  keyLight.shadow.camera.bottom = -6;
   keyLight.shadow.bias = -0.0004;
-  keyLight.shadow.radius = 4;
+  keyLight.shadow.radius = 3.5;
   scene.add(keyLight);
 
   const fillLight = new THREE.DirectionalLight(0x9bd8ff, 0.45);
-  fillLight.position.set(-4.0, 2.8, 3.0);
+  fillLight.position.set(-8.0, 5.0, 5.0);
   scene.add(fillLight);
 
-  const rimLight = new THREE.DirectionalLight(0x5cc8ff, 1.18);
-  rimLight.position.set(-2.4, 3.4, -4.5);
+  const rimLight = new THREE.DirectionalLight(0xfff0c8, 0.65);
+  rimLight.position.set(-3.0, 6.0, -10.0);
   scene.add(rimLight);
 
-  const warmBackRim = new THREE.DirectionalLight(0xffa458, 0.46);
-  warmBackRim.position.set(3.2, 2.2, -4.2);
-  scene.add(warmBackRim);
-
-  // --- NATURAL 3D ENVIRONMENT: BROWN & BLACK ROCKS, SHORT GREEN GRASS + LIGHT-BROWN EARTH & LUSH SHADY TREES ---
+  // --- 5X WIDER 3D TROPICAL VALLEY WORLD (BRIGHT SKY, CLOUDS, MOUNTAINS, WATERFALL, BRIDGE, TREES & ROCKS) ---
   const rockEnvGroup = new THREE.Group();
   scene.add(rockEnvGroup);
 
+  // 1. BRIGHT SUNNY SKY DOME WITH WARM SUN HALO
+  function createSunnySkyTexture() {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 512;
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 0, 512);
+    gr.addColorStop(0.0, '#1273d6');
+    gr.addColorStop(0.28, '#2b9cf0');
+    gr.addColorStop(0.50, '#72c8ff');
+    gr.addColorStop(0.64, '#d2f2ff');
+    gr.addColorStop(0.76, '#eefaff');
+    gr.addColorStop(1.0, '#74b864');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 512, 512);
+    // Warm sunlit glow on upper-right sky
+    const sunG = g.createRadialGradient(365, 165, 8, 365, 165, 115);
+    sunG.addColorStop(0, 'rgba(255, 252, 224, 0.95)');
+    sunG.addColorStop(0.35, 'rgba(255, 244, 196, 0.45)');
+    sunG.addColorStop(1, 'rgba(255, 244, 196, 0)');
+    g.fillStyle = sunG;
+    g.fillRect(0, 0, 512, 512);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    return tex;
+  }
+  const skyDome = new THREE.Mesh(
+    new THREE.SphereGeometry(78, 32, 24),
+    new THREE.MeshBasicMaterial({ map: createSunnySkyTexture(), side: THREE.BackSide, fog: false, depthWrite: false })
+  );
+  rockEnvGroup.add(skyDome);
+
+  // 2. FLUFFY DRIFTING 3D WHITE CLOUDS IN THE UPPER SKY
+  const cloudMat = new THREE.MeshStandardMaterial({
+    color: 0xffffff,
+    emissive: 0xdbeeff,
+    emissiveIntensity: 0.28,
+    roughness: 0.92,
+    metalness: 0.0,
+    fog: false,
+  });
+  const cloudsList = [];
+  function createFluffyCloud(scale = 1.0) {
+    const cg = new THREE.Group();
+    const puffs = [
+      [0, 0.2, 0, 1.35],
+      [-1.15, -0.05, 0.15, 1.0],
+      [1.2, 0.0, -0.1, 1.05],
+      [-0.55, 0.65, -0.15, 0.92],
+      [0.62, 0.58, 0.2, 0.88],
+      [0.05, 0.95, 0, 0.72],
+      [-1.85, -0.22, 0, 0.68],
+      [1.92, -0.18, 0.08, 0.72],
+    ];
+    for (const [x, y, z, r] of puffs) {
+      const pm = new THREE.Mesh(new THREE.SphereGeometry(r, 16, 12), cloudMat);
+      pm.position.set(x, y, z);
+      pm.scale.set(1.15, 0.78, 0.92);
+      cg.add(pm);
+    }
+    cg.scale.setScalar(scale);
+    return cg;
+  }
+  const cloudConfigs = [
+    { pos: [-16, 11.5, -26], s: 2.1, spd: 0.22 },
+    { pos: [-4, 13.5, -34], s: 2.7, spd: 0.16 },
+    { pos: [11, 10.8, -28], s: 2.3, spd: 0.26 },
+    { pos: [24, 14.2, -36], s: 2.9, spd: 0.18 },
+    { pos: [-26, 9.8, -20], s: 1.8, spd: 0.30 },
+    { pos: [4, 9.2, -19], s: 1.5, spd: 0.24 },
+    { pos: [18, 12.2, -22], s: 1.9, spd: 0.20 },
+  ];
+  for (const cc of cloudConfigs) {
+    const cl = createFluffyCloud(cc.s);
+    cl.position.set(...cc.pos);
+    rockEnvGroup.add(cl);
+    cloudsList.push({ mesh: cl, spd: cc.spd });
+  }
+
+  // 3. DISTANT SUNLIT TROPICAL MOUNTAINS ON THE HORIZON
+  const mMountain = new THREE.MeshStandardMaterial({
+    color: 0x5c9b8a,
+    roughness: 0.92,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const mMountainPeak = new THREE.MeshStandardMaterial({
+    color: 0x76b09c,
+    roughness: 0.90,
+    metalness: 0.0,
+    flatShading: true,
+  });
+  const mountainConfigs = [
+    { pos: [-24, 0, -34], r: 13, h: 16, mat: mMountain },
+    { pos: [-8, 0, -40], r: 15, h: 20, mat: mMountainPeak },
+    { pos: [10, 0, -36], r: 16, h: 22, mat: mMountain },
+    { pos: [26, 0, -32], r: 14, h: 17, mat: mMountainPeak },
+  ];
+  for (const mc of mountainConfigs) {
+    const geo = new THREE.ConeGeometry(mc.r, mc.h, 7, 3);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const vx = pos.getX(i), vy = pos.getY(i), vz = pos.getZ(i);
+      if (vy < mc.h * 0.45) {
+        const j = 1 + Math.sin(vx * 0.5 + vz * 0.7) * 0.16;
+        pos.setXYZ(i, vx * j, vy, vz * j);
+      }
+    }
+    geo.computeVertexNormals();
+    const mMesh = new THREE.Mesh(geo, mc.mat);
+    mMesh.position.set(mc.pos[0], mc.h * 0.42, mc.pos[2]);
+    rockEnvGroup.add(mMesh);
+  }
+
+  // 4. PROCEDURAL NATURAL TEXTURES (BROWN & BLACK ROCKS, GRASS+EARTH MEADOW, BARK, WATERFALL)
   function createNaturalRockTextures(variant = 'brown') {
     const cCol = document.createElement('canvas');
     cCol.width = 512; cCol.height = 512;
     const g = cCol.getContext('2d');
-    // Natural earthy brown sandstone vs volcanic charcoal-black basalt
     const isDark = variant === 'black';
-    g.fillStyle = isDark ? '#272a30' : '#6c513a';
+    g.fillStyle = isDark ? '#272a30' : '#73573e';
     g.fillRect(0, 0, 512, 512);
-
-    // Layered mineral patches & natural stone strata
     for (let i = 0; i < 460; i++) {
       const x = (Math.sin(i * 12.9898) * 0.5 + 0.5) * 512;
       const y = (Math.sin(i * 78.233) * 0.5 + 0.5) * 512;
       const r = 10 + (i % 40);
       if (isDark) {
-        if (i % 6 === 0) {
-          // Subtle warm brown earth streaks inside dark volcanic rock
-          g.fillStyle = `rgba(${78 + (i % 26)}, ${60 + (i % 20)}, ${45 + (i % 16)}, 0.30)`;
-        } else {
-          const v = 24 + (i * 13) % 44;
-          g.fillStyle = `rgba(${v}, ${v + 2}, ${v + 5}, 0.42)`;
-        }
+        if (i % 6 === 0) g.fillStyle = `rgba(${78 + (i % 26)}, ${60 + (i % 20)}, ${45 + (i % 16)}, 0.30)`;
+        else { const v = 26 + (i * 13) % 44; g.fillStyle = `rgba(${v}, ${v + 2}, ${v + 5}, 0.42)`; }
       } else {
-        if (i % 7 === 0) {
-          // Subtle dark mineral pockets inside natural brown rock
-          g.fillStyle = `rgba(${42 + (i % 22)}, ${35 + (i % 18)}, ${30 + (i % 16)}, 0.36)`;
-        } else {
-          const rC = 92 + (i * 17) % 52;
-          const gC = 68 + (i * 13) % 38;
-          const bC = 48 + (i * 11) % 28;
-          g.fillStyle = `rgba(${rC}, ${gC}, ${bC}, 0.38)`;
-        }
+        if (i % 7 === 0) g.fillStyle = `rgba(${42 + (i % 22)}, ${35 + (i % 18)}, ${30 + (i % 16)}, 0.36)`;
+        else g.fillStyle = `rgba(${98 + (i * 17) % 52}, ${72 + (i * 13) % 38}, ${50 + (i * 11) % 28}, 0.38)`;
       }
       g.beginPath();
       g.ellipse(x, y, r * 1.35, r * 0.78, (i % 7) * 0.42, 0, Math.PI * 2);
       g.fill();
     }
-    // Fine natural rock cracks & mineral veins
     for (let i = 0; i < 190; i++) {
       const x = (Math.sin(i * 45.164) * 0.5 + 0.5) * 512;
       const y = (Math.sin(i * 93.719) * 0.5 + 0.5) * 512;
-      g.strokeStyle = i % 3 === 0 ? 'rgba(15, 14, 14, 0.52)' : (isDark ? 'rgba(120, 126, 136, 0.22)' : 'rgba(182, 148, 114, 0.25)');
+      g.strokeStyle = i % 3 === 0 ? 'rgba(15, 14, 14, 0.50)' : (isDark ? 'rgba(120, 126, 136, 0.22)' : 'rgba(186, 152, 118, 0.25)');
       g.lineWidth = 1 + (i % 3);
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + Math.cos(i) * 32, y + Math.sin(i * 1.7) * 20);
-      g.stroke();
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(i) * 32, y + Math.sin(i * 1.7) * 20); g.stroke();
     }
     const mapTex = new THREE.CanvasTexture(cCol);
     mapTex.colorSpace = THREE.SRGBColorSpace;
-    mapTex.wrapS = THREE.RepeatWrapping;
-    mapTex.wrapT = THREE.RepeatWrapping;
+    mapTex.wrapS = THREE.RepeatWrapping; mapTex.wrapT = THREE.RepeatWrapping;
     mapTex.repeat.set(2, 2);
 
-    // High-contrast natural rock bump map
     const cBump = document.createElement('canvas');
     cBump.width = 256; cBump.height = 256;
     const gb = cBump.getContext('2d');
-    gb.fillStyle = '#808080';
-    gb.fillRect(0, 0, 256, 256);
+    gb.fillStyle = '#808080'; gb.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 420; i++) {
       const x = (Math.sin(i * 19.31) * 0.5 + 0.5) * 256;
       const y = (Math.sin(i * 63.77) * 0.5 + 0.5) * 256;
-      const r = 3 + (i % 18);
       const shade = i % 2 === 0 ? 195 : 48;
       gb.fillStyle = `rgba(${shade},${shade},${shade},0.42)`;
-      gb.beginPath();
-      gb.arc(x, y, r, 0, Math.PI * 2);
-      gb.fill();
+      gb.beginPath(); gb.arc(x, y, 3 + (i % 18), 0, Math.PI * 2); gb.fill();
     }
     const bumpTex = new THREE.CanvasTexture(cBump);
-    bumpTex.wrapS = THREE.RepeatWrapping;
-    bumpTex.wrapT = THREE.RepeatWrapping;
+    bumpTex.wrapS = THREE.RepeatWrapping; bumpTex.wrapT = THREE.RepeatWrapping;
     bumpTex.repeat.set(3, 3);
     return { mapTex, bumpTex };
   }
 
-  // Procedural Short Green Grass + Light-Brown Natural Soil Floor Texture
   function createGrassEarthTextures() {
     const cCol = document.createElement('canvas');
-    cCol.width = 512; cCol.height = 512;
+    cCol.width = 1024; cCol.height = 1024;
     const g = cCol.getContext('2d');
 
-    // Base lush short green meadow
-    g.fillStyle = '#47823a';
-    g.fillRect(0, 0, 512, 512);
+    // Lush sunny green valley meadow base
+    g.fillStyle = '#539e40';
+    g.fillRect(0, 0, 1024, 1024);
 
-    // Organic light-brown soil clearing & natural dirt patches
-    const soilGrad = g.createRadialGradient(256, 286, 24, 256, 275, 195);
-    soilGrad.addColorStop(0, 'rgba(174, 134, 92, 0.96)');
-    soilGrad.addColorStop(0.55, 'rgba(156, 118, 78, 0.78)');
-    soilGrad.addColorStop(0.82, 'rgba(120, 108, 66, 0.35)');
-    soilGrad.addColorStop(1, 'rgba(71, 130, 58, 0)');
+    // Wide winding light-brown natural dirt clearing & trail
+    const soilGrad = g.createRadialGradient(512, 560, 35, 512, 540, 280);
+    soilGrad.addColorStop(0, 'rgba(196, 152, 104, 0.96)');
+    soilGrad.addColorStop(0.50, 'rgba(176, 134, 88, 0.78)');
+    soilGrad.addColorStop(0.80, 'rgba(128, 122, 68, 0.32)');
+    soilGrad.addColorStop(1, 'rgba(83, 158, 64, 0)');
     g.fillStyle = soilGrad;
-    g.fillRect(0, 0, 512, 512);
+    g.fillRect(0, 0, 1024, 1024);
 
-    // Scattered light-brown dirt mottling & varied green grass patches
-    for (let i = 0; i < 650; i++) {
-      const x = (Math.sin(i * 15.731) * 0.5 + 0.5) * 512;
-      const y = (Math.sin(i * 67.129) * 0.5 + 0.5) * 512;
-      const distCenter = Math.hypot(x - 256, y - 280);
-      const r = 6 + (i % 24);
-      if (distCenter < 145 && i % 3 !== 0) {
-        // Light brown soil grain & pebbles
-        const rC = 148 + (i % 40);
-        const gC = 112 + (i % 32);
-        const bC = 76 + (i % 24);
-        g.fillStyle = `rgba(${rC}, ${gC}, ${bC}, 0.32)`;
+    // Winding light-brown explorer path leading deeper into the valley
+    g.strokeStyle = 'rgba(188, 144, 96, 0.72)';
+    g.lineWidth = 68;
+    g.lineCap = 'round';
+    g.beginPath();
+    g.moveTo(512, 760);
+    g.bezierCurveTo(460, 620, 620, 480, 540, 320);
+    g.bezierCurveTo(490, 220, 420, 170, 360, 120);
+    g.stroke();
+
+    // Varied sunlit grass mottling & soil pebbles
+    for (let i = 0; i < 1200; i++) {
+      const x = (Math.sin(i * 15.731) * 0.5 + 0.5) * 1024;
+      const y = (Math.sin(i * 67.129) * 0.5 + 0.5) * 1024;
+      const r = 8 + (i % 34);
+      const distCenter = Math.hypot(x - 512, y - 550);
+      if (distCenter < 210 && i % 3 !== 0) {
+        g.fillStyle = `rgba(${162 + (i % 42)}, ${124 + (i % 32)}, ${82 + (i % 24)}, 0.30)`;
       } else {
-        // Short green grass patches
-        const gC = 108 + (i % 56);
-        g.fillStyle = `rgba(${56 + (i % 34)}, ${gC}, ${42 + (i % 22)}, 0.34)`;
+        g.fillStyle = `rgba(${68 + (i % 44)}, ${134 + (i % 54)}, ${46 + (i % 24)}, 0.32)`;
       }
-      g.beginPath();
-      g.ellipse(x, y, r, r * 0.75, (i % 5) * 0.6, 0, Math.PI * 2);
-      g.fill();
+      g.beginPath(); g.ellipse(x, y, r, r * 0.75, (i % 5) * 0.6, 0, Math.PI * 2); g.fill();
     }
 
-    // Fine short grass blade strokes across the green zones
-    for (let i = 0; i < 1600; i++) {
-      const x = (Math.sin(i * 31.415) * 0.5 + 0.5) * 512;
-      const y = (Math.sin(i * 91.113) * 0.5 + 0.5) * 512;
-      const distCenter = Math.hypot(x - 256, y - 280);
-      if (distCenter < 105 && i % 4 !== 0) continue;
-      g.strokeStyle = i % 2 === 0 ? 'rgba(104, 178, 76, 0.55)' : 'rgba(54, 110, 44, 0.55)';
-      g.lineWidth = 1.5;
-      g.beginPath();
-      g.moveTo(x, y);
-      g.lineTo(x + (i % 5) - 2, y - 6 - (i % 6));
-      g.stroke();
+    // Crisp short green grass blade strokes
+    for (let i = 0; i < 2400; i++) {
+      const x = (Math.sin(i * 31.415) * 0.5 + 0.5) * 1024;
+      const y = (Math.sin(i * 91.113) * 0.5 + 0.5) * 1024;
+      if (Math.hypot(x - 512, y - 550) < 160 && i % 4 !== 0) continue;
+      g.strokeStyle = i % 2 === 0 ? 'rgba(124, 198, 86, 0.52)' : 'rgba(58, 124, 46, 0.52)';
+      g.lineWidth = 2;
+      g.beginPath(); g.moveTo(x, y); g.lineTo(x + (i % 5) - 2, y - 8 - (i % 7)); g.stroke();
     }
 
     const mapTex = new THREE.CanvasTexture(cCol);
     mapTex.colorSpace = THREE.SRGBColorSpace;
     mapTex.anisotropy = 8;
 
-    // Ground bump map
     const cBump = document.createElement('canvas');
     cBump.width = 256; cBump.height = 256;
     const gb = cBump.getContext('2d');
-    gb.fillStyle = '#808080';
-    gb.fillRect(0, 0, 256, 256);
+    gb.fillStyle = '#808080'; gb.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 700; i++) {
       const x = (Math.sin(i * 23.17) * 0.5 + 0.5) * 256;
       const y = (Math.sin(i * 81.43) * 0.5 + 0.5) * 256;
@@ -213,30 +295,47 @@ export function createInggiProjectorStage(container) {
       gb.fillRect(x, y, 2, 4);
     }
     const bumpTex = new THREE.CanvasTexture(cBump);
-    bumpTex.wrapS = THREE.RepeatWrapping;
-    bumpTex.wrapT = THREE.RepeatWrapping;
-    bumpTex.repeat.set(4, 4);
+    bumpTex.wrapS = THREE.RepeatWrapping; bumpTex.wrapT = THREE.RepeatWrapping;
+    bumpTex.repeat.set(8, 8);
     return { mapTex, bumpTex };
   }
 
-  // Natural Tree Bark Texture
   function createBarkTexture() {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 256;
     const g = c.getContext('2d');
-    g.fillStyle = '#5a3d28';
-    g.fillRect(0, 0, 256, 256);
+    g.fillStyle = '#68442a'; g.fillRect(0, 0, 256, 256);
     for (let i = 0; i < 180; i++) {
-      const x = (i * 17) % 256;
-      const w = 3 + (i % 7);
-      g.fillStyle = i % 2 === 0 ? 'rgba(42, 26, 15, 0.55)' : 'rgba(112, 79, 52, 0.35)';
-      g.fillRect(x, 0, w, 256);
+      g.fillStyle = i % 2 === 0 ? 'rgba(46, 28, 16, 0.52)' : 'rgba(128, 88, 56, 0.36)';
+      g.fillRect((i * 17) % 256, 0, 3 + (i % 7), 256);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 3);
+    return tex;
+  }
+
+  function createWaterfallTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    const gr = g.createLinearGradient(0, 0, 256, 0);
+    gr.addColorStop(0, '#5ad2ff');
+    gr.addColorStop(0.5, '#9be8ff');
+    gr.addColorStop(1, '#4cc4f4');
+    g.fillStyle = gr;
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 95; i++) {
+      const x = (i * 19) % 256;
+      const y = (i * 37) % 256;
+      g.fillStyle = i % 3 === 0 ? 'rgba(255,255,255,0.78)' : 'rgba(210,248,255,0.50)';
+      g.fillRect(x, y, 4 + (i % 8), 34 + (i % 45));
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
     tex.wrapT = THREE.RepeatWrapping;
-    tex.repeat.set(2, 3);
     return tex;
   }
 
@@ -244,75 +343,46 @@ export function createInggiProjectorStage(container) {
   const rockTexBlack = createNaturalRockTextures('black');
   const grassEarthTex = createGrassEarthTextures();
   const barkTex = createBarkTexture();
+  const waterfallTex = createWaterfallTexture();
 
   const mRockBrown = new THREE.MeshPhysicalMaterial({
-    map: rockTexBrown.mapTex,
-    bumpMap: rockTexBrown.bumpTex,
-    bumpScale: 0.072,
-    roughness: 0.88,
-    metalness: 0.04,
-    clearcoat: 0.06,
-    clearcoatRoughness: 0.78,
+    map: rockTexBrown.mapTex, bumpMap: rockTexBrown.bumpTex, bumpScale: 0.072,
+    roughness: 0.86, metalness: 0.04, clearcoat: 0.06, clearcoatRoughness: 0.78,
   });
   const mRockBlack = new THREE.MeshPhysicalMaterial({
-    map: rockTexBlack.mapTex,
-    bumpMap: rockTexBlack.bumpTex,
-    bumpScale: 0.078,
-    roughness: 0.82,
-    metalness: 0.08,
-    clearcoat: 0.12,
-    clearcoatRoughness: 0.65,
+    map: rockTexBlack.mapTex, bumpMap: rockTexBlack.bumpTex, bumpScale: 0.078,
+    roughness: 0.80, metalness: 0.08, clearcoat: 0.12, clearcoatRoughness: 0.65,
   });
   const mBark = new THREE.MeshStandardMaterial({
-    map: barkTex,
-    bumpMap: barkTex,
-    bumpScale: 0.055,
-    roughness: 0.92,
-    metalness: 0.02,
+    map: barkTex, bumpMap: barkTex, bumpScale: 0.055, roughness: 0.90, metalness: 0.02,
+  });
+  const mWood = new THREE.MeshStandardMaterial({
+    color: 0xa66a3c, map: barkTex, roughness: 0.78, metalness: 0.02,
   });
   const mLeafDeep = new THREE.MeshPhysicalMaterial({
-    color: 0x2d6a2e,
-    roughness: 0.72,
-    sheen: 0.45,
-    sheenRoughness: 0.65,
-    sheenColor: new THREE.Color(0x7ac766),
-    bumpMap: rockTexBrown.bumpTex,
-    bumpScale: 0.025,
+    color: 0x2d7830, roughness: 0.68, sheen: 0.45, sheenRoughness: 0.62,
+    sheenColor: new THREE.Color(0x88dc72), bumpMap: rockTexBrown.bumpTex, bumpScale: 0.024,
   });
   const mLeafMid = new THREE.MeshPhysicalMaterial({
-    color: 0x3e893b,
-    roughness: 0.68,
-    sheen: 0.50,
-    sheenRoughness: 0.60,
-    sheenColor: new THREE.Color(0x9ce07e),
-    bumpMap: rockTexBrown.bumpTex,
-    bumpScale: 0.025,
+    color: 0x459e3e, roughness: 0.64, sheen: 0.50, sheenRoughness: 0.58,
+    sheenColor: new THREE.Color(0xaef08a), bumpMap: rockTexBrown.bumpTex, bumpScale: 0.024,
   });
   const mLeafSun = new THREE.MeshPhysicalMaterial({
-    color: 0x56a848,
-    roughness: 0.64,
-    sheen: 0.55,
-    sheenRoughness: 0.55,
-    sheenColor: new THREE.Color(0xc5f298),
-    bumpMap: rockTexBrown.bumpTex,
-    bumpScale: 0.020,
+    color: 0x6ac44c, roughness: 0.60, sheen: 0.55, sheenRoughness: 0.52,
+    sheenColor: new THREE.Color(0xd8ff9e), bumpMap: rockTexBrown.bumpTex, bumpScale: 0.020,
   });
 
-  // Sculpted organic vertex-displaced 3D rock generator (natural brown & volcanic black!)
   function createNaturalRockMesh(radius, seed, scaleVec, isBlack = false) {
     const geo = new THREE.IcosahedronGeometry(radius, 3);
     const pos = geo.attributes.position;
     const v = new THREE.Vector3();
     for (let i = 0; i < pos.count; i++) {
       v.fromBufferAttribute(pos, i);
-      const nx = v.x / radius;
-      const ny = v.y / radius;
-      const nz = v.z / radius;
+      const nx = v.x / radius, ny = v.y / radius, nz = v.z / radius;
       const n1 = Math.sin(nx * 2.4 + seed) * Math.cos(ny * 2.7 - seed * 0.7) * Math.sin(nz * 2.2 + seed * 1.3);
       const n2 = Math.sin(nx * 5.3 - seed * 1.4) * Math.sin(ny * 4.8 + seed) * 0.45;
       const n3 = Math.cos((nx + nz) * 7.1 + seed * 2.1) * 0.22;
-      const disp = 1 + n1 * 0.24 + n2 * 0.14 + n3 * 0.08;
-      v.multiplyScalar(disp);
+      v.multiplyScalar(1 + n1 * 0.24 + n2 * 0.14 + n3 * 0.08);
       if (v.y < -radius * 0.42) v.y = -radius * 0.42 + (v.y + radius * 0.42) * 0.28;
       pos.setXYZ(i, v.x, v.y, v.z);
     }
@@ -324,47 +394,30 @@ export function createInggiProjectorStage(container) {
     return mesh;
   }
 
-  // Lush Shady Tree Builder (pohon rindang & rimbun di area belakang!)
   function createLushTree(scale = 1.0, seed = 1.0) {
     const tree = new THREE.Group();
-    // Main trunk + flared roots
-    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 2.2, 14), mBark);
-    trunk.position.y = 1.1;
-    trunk.castShadow = true;
-    trunk.receiveShadow = true;
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.30, 2.35, 14), mBark);
+    trunk.position.y = 1.15;
+    trunk.castShadow = true; trunk.receiveShadow = true;
     tree.add(trunk);
 
-    // 3 sturdy branches reaching into the lush canopy
-    const branches = [
-      { pos: [-0.28, 1.95, 0.06], rot: [0.1, 0, 0.58], len: 1.05 },
-      { pos: [0.30, 2.02, -0.08], rot: [-0.12, 0, -0.55], len: 1.08 },
-      { pos: [0.02, 2.10, 0.24], rot: [0.48, 0, 0.06], len: 0.92 },
-    ];
-    for (const br of branches) {
-      const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.12, br.len, 10), mBark);
-      bm.position.set(...br.pos);
-      bm.rotation.set(...br.rot);
-      bm.castShadow = true;
-      tree.add(bm);
+    for (const br of [
+      { pos: [-0.30, 2.05, 0.06], rot: [0.1, 0, 0.58], len: 1.12 },
+      { pos: [0.32, 2.12, -0.08], rot: [-0.12, 0, -0.55], len: 1.15 },
+      { pos: [0.02, 2.20, 0.26], rot: [0.48, 0, 0.06], len: 0.96 },
+    ]) {
+      const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.07, 0.13, br.len, 10), mBark);
+      bm.position.set(...br.pos); bm.rotation.set(...br.rot);
+      bm.castShadow = true; tree.add(bm);
     }
 
-    // Multi-layered dense leafy canopy (14 organic clusters for rich shady volume!)
     const leafMats = [mLeafDeep, mLeafMid, mLeafSun];
     const canopyClusters = [
-      [0, 2.95, 0, 1.05, 1],
-      [-0.85, 2.55, 0.22, 0.86, 0],
-      [0.88, 2.60, 0.15, 0.88, 1],
-      [-0.45, 2.75, -0.68, 0.82, 0],
-      [0.52, 2.78, -0.62, 0.84, 0],
-      [0.05, 2.58, 0.78, 0.80, 1],
-      [-0.78, 2.98, -0.25, 0.76, 1],
-      [0.75, 3.02, -0.18, 0.78, 2],
-      [-0.32, 3.38, 0.18, 0.74, 2],
-      [0.36, 3.42, -0.12, 0.72, 2],
-      [0, 3.65, 0.05, 0.68, 2],
-      [-1.18, 2.35, -0.15, 0.66, 0],
-      [1.18, 2.38, -0.10, 0.68, 1],
-      [0.0, 2.32, -0.88, 0.72, 0],
+      [0, 3.05, 0, 1.12, 1], [-0.92, 2.62, 0.24, 0.92, 0], [0.95, 2.66, 0.16, 0.94, 1],
+      [-0.48, 2.82, -0.72, 0.88, 0], [0.55, 2.84, -0.66, 0.90, 0], [0.06, 2.64, 0.82, 0.86, 1],
+      [-0.82, 3.08, -0.26, 0.82, 1], [0.78, 3.12, -0.18, 0.84, 2], [-0.34, 3.50, 0.18, 0.78, 2],
+      [0.38, 3.54, -0.12, 0.76, 2], [0, 3.78, 0.05, 0.72, 2], [-1.25, 2.42, -0.15, 0.72, 0],
+      [1.25, 2.44, -0.10, 0.74, 1], [0.0, 2.38, -0.92, 0.76, 0],
     ];
     canopyClusters.forEach(([cx, cy, cz, cr, mIdx], idx) => {
       const geo = new THREE.IcosahedronGeometry(cr, 2);
@@ -372,79 +425,169 @@ export function createInggiProjectorStage(container) {
       const v = new THREE.Vector3();
       for (let i = 0; i < pos.count; i++) {
         v.fromBufferAttribute(pos, i);
-        const bump = 1 + Math.sin(v.x * 4.5 + seed + idx) * Math.cos(v.y * 4.2 + idx) * 0.16;
-        v.multiplyScalar(bump);
+        v.multiplyScalar(1 + Math.sin(v.x * 4.5 + seed + idx) * Math.cos(v.y * 4.2 + idx) * 0.16);
         pos.setXYZ(i, v.x, v.y * 0.82, v.z);
       }
       geo.computeVertexNormals();
       const foliage = new THREE.Mesh(geo, leafMats[mIdx]);
       foliage.position.set(cx, cy, cz);
-      foliage.castShadow = true;
-      foliage.receiveShadow = true;
+      foliage.castShadow = true; foliage.receiveShadow = true;
       tree.add(foliage);
     });
-
     tree.scale.setScalar(scale);
     return tree;
   }
 
-  // Short Green Grass + Light-Brown Earth Floor with soft radial fade into projector background
-  const floorAlphaCanvas = document.createElement('canvas');
-  floorAlphaCanvas.width = 256; floorAlphaCanvas.height = 256;
-  const fg = floorAlphaCanvas.getContext('2d');
-  const fGrad = fg.createRadialGradient(128, 128, 48, 128, 128, 126);
-  fGrad.addColorStop(0, 'rgba(255,255,255,0.98)');
-  fGrad.addColorStop(0.72, 'rgba(255,255,255,0.72)');
-  fGrad.addColorStop(1, 'rgba(255,255,255,0)');
-  fg.fillStyle = fGrad;
-  fg.fillRect(0, 0, 256, 256);
-  const floorAlphaTex = new THREE.CanvasTexture(floorAlphaCanvas);
-
+  // 5. MASSIVE 5X WIDE MEADOW & LIGHT-BROWN EARTH GROUND (Radius 34m!)
   const rockGround = new THREE.Mesh(
-    new THREE.CircleGeometry(7.6, 64),
+    new THREE.CircleGeometry(34, 72),
     new THREE.MeshStandardMaterial({
       map: grassEarthTex.mapTex,
       bumpMap: grassEarthTex.bumpTex,
-      bumpScale: 0.032,
-      alphaMap: floorAlphaTex,
-      transparent: true,
+      bumpScale: 0.036,
       roughness: 0.94,
       metalness: 0.02,
     })
   );
   rockGround.rotation.x = -Math.PI / 2;
-  rockGround.position.set(0, -0.004, -1.2);
+  rockGround.position.set(0, -0.005, -4.0);
   rockGround.receiveShadow = true;
   rockEnvGroup.add(rockGround);
 
-  // 220 Real 3D Short Green Grass Blades (InstancedMesh for ultra-fast RTX rendering!)
-  const bladeGeo = new THREE.ConeGeometry(0.024, 0.17, 4);
-  bladeGeo.translate(0, 0.085, 0);
-  const bladeMat = new THREE.MeshStandardMaterial({
-    color: 0x57a646,
-    roughness: 0.72,
-    metalness: 0.0,
+  // 6. SPARKLING TURQUOISE STREAM + ANIMATED 3D WATERFALL & CLIFF (inspired by Lembah Tropis!)
+  const waterMat = new THREE.MeshPhysicalMaterial({
+    color: 0x32b8e8,
+    emissive: 0x125a7a,
+    emissiveIntensity: 0.18,
+    roughness: 0.12,
+    metalness: 0.08,
+    clearcoat: 1.0,
+    clearcoatRoughness: 0.08,
+    transparent: true,
+    opacity: 0.88,
   });
-  const grassCount = 240;
-  const grassInst = new THREE.InstancedMesh(bladeGeo, bladeMat, grassCount);
+  // Winding turquoise river/pond behind the main clearing
+  const riverPool = new THREE.Mesh(new THREE.CircleGeometry(6.4, 48), waterMat);
+  riverPool.rotation.x = -Math.PI / 2;
+  riverPool.scale.set(1.65, 0.72, 1);
+  riverPool.position.set(-2.5, 0.012, -11.5);
+  riverPool.receiveShadow = true;
+  rockEnvGroup.add(riverPool);
+
+  // Cliff ledge + Animated cascading waterfall on back-left valley!
+  const wfCliff = createNaturalRockMesh(3.4, 9.4, [1.55, 1.35, 1.05], false);
+  wfCliff.position.set(-5.8, 2.2, -15.5);
+  rockEnvGroup.add(wfCliff);
+  const wfCliff2 = createNaturalRockMesh(2.8, 3.1, [1.35, 1.25, 1.0], true);
+  wfCliff2.position.set(-2.4, 1.8, -16.2);
+  rockEnvGroup.add(wfCliff2);
+
+  const waterfallMat = new THREE.MeshStandardMaterial({
+    map: waterfallTex,
+    emissive: 0x7dd3fc,
+    emissiveIntensity: 0.42,
+    roughness: 0.20,
+    transparent: true,
+    opacity: 0.92,
+  });
+  const waterfallMesh = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 5.4, 8, 8), waterfallMat);
+  waterfallMesh.position.set(-4.3, 2.55, -13.1);
+  waterfallMesh.rotation.y = 0.22;
+  rockEnvGroup.add(waterfallMesh);
+
+  // Foam splash cloud at base of waterfall
+  const foamGroup = new THREE.Group();
+  foamGroup.position.set(-4.2, 0.18, -12.8);
+  for (let i = 0; i < 7; i++) {
+    const fm = new THREE.Mesh(new THREE.SphereGeometry(0.42 + (i % 3) * 0.16, 12, 10), cloudMat);
+    fm.position.set((i - 3) * 0.52, (i % 2) * 0.14, Math.sin(i) * 0.35);
+    fm.scale.set(1.2, 0.55, 1.0);
+    foamGroup.add(fm);
+  }
+  rockEnvGroup.add(foamGroup);
+
+  // 7. CUTE WOODEN ARCH BRIDGE OVER THE STREAM
+  const bridgeGroup = new THREE.Group();
+  bridgeGroup.position.set(1.4, 0, -9.2);
+  bridgeGroup.rotation.y = -0.35;
+  for (let i = 0; i < 11; i++) {
+    const u = (i / 10) - 0.5;
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.85, 0.09, 0.34), mWood);
+    const archY = Math.cos(u * Math.PI) * 0.65 + 0.08;
+    plank.position.set(0, archY, u * 3.8);
+    plank.rotation.x = Math.sin(u * Math.PI) * 0.34;
+    plank.castShadow = true; plank.receiveShadow = true;
+    bridgeGroup.add(plank);
+  }
+  for (const sx of [-0.88, 0.88]) {
+    for (let i = 0; i <= 4; i++) {
+      const u = (i / 4) - 0.5;
+      const archY = Math.cos(u * Math.PI) * 0.65 + 0.08;
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.07, 0.72, 8), mBark);
+      post.position.set(sx, archY + 0.35, u * 3.6);
+      post.castShadow = true;
+      bridgeGroup.add(post);
+    }
+    const rail = new THREE.Mesh(new THREE.TorusGeometry(2.3, 0.055, 8, 24, Math.PI * 0.58), mWood);
+    rail.position.set(sx, -1.15, 0);
+    rail.rotation.y = Math.PI / 2;
+    rail.rotation.z = Math.PI * 0.21;
+    bridgeGroup.add(rail);
+  }
+  rockEnvGroup.add(bridgeGroup);
+
+  // 8. CHARMING SPINNING WINDMILL ON DISTANT RIGHT HILL (from Hutan Ajaib reference!)
+  const windmillGroup = new THREE.Group();
+  windmillGroup.position.set(9.8, 0, -16.8);
+  windmillGroup.rotation.y = -0.45;
+  const wmTower = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 1.38, 5.2, 12), new THREE.MeshStandardMaterial({ color: 0xe6d5bc, roughness: 0.85 }));
+  wmTower.position.y = 2.6; wmTower.castShadow = true;
+  windmillGroup.add(wmTower);
+  const wmRoof = new THREE.Mesh(new THREE.ConeGeometry(1.15, 1.5, 12), new THREE.MeshStandardMaterial({ color: 0xc94f3d, roughness: 0.72 }));
+  wmRoof.position.y = 5.9; wmRoof.castShadow = true;
+  windmillGroup.add(wmRoof);
+  const wmBlades = new THREE.Group();
+  wmBlades.position.set(0, 4.75, 1.05);
+  const wmHub = new THREE.Mesh(new THREE.SphereGeometry(0.24, 12, 10), mWood);
+  wmBlades.add(wmHub);
+  for (let i = 0; i < 4; i++) {
+    const arm = new THREE.Group();
+    arm.rotation.z = (i * Math.PI) / 2;
+    const spar = new THREE.Mesh(new THREE.BoxGeometry(0.12, 2.5, 0.08), mBark);
+    spar.position.y = 1.25;
+    const sail = new THREE.Mesh(new THREE.BoxGeometry(0.62, 1.95, 0.04), new THREE.MeshStandardMaterial({ color: 0xfff4e0, roughness: 0.8 }));
+    sail.position.set(0.28, 1.42, 0.04);
+    arm.add(spar, sail);
+    wmBlades.add(arm);
+  }
+  windmillGroup.add(wmBlades);
+  rockEnvGroup.add(windmillGroup);
+
+  // 9. 420 REAL 3D SHORT GREEN GRASS BLADES + 90 COLORFUL TROPICAL WILDFLOWERS (InstancedMesh!)
+  const bladeGeo = new THREE.ConeGeometry(0.032, 0.22, 4);
+  bladeGeo.translate(0, 0.11, 0);
+  const grassCount = 420;
+  const grassInst = new THREE.InstancedMesh(
+    bladeGeo,
+    new THREE.MeshStandardMaterial({ color: 0x62b84a, roughness: 0.70 }),
+    grassCount
+  );
   grassInst.receiveShadow = true;
   const dummy = new THREE.Object3D();
   const bladeCol = new THREE.Color();
   let placedBlades = 0;
-  for (let i = 0; i < 420 && placedBlades < grassCount; i++) {
+  for (let i = 0; i < 720 && placedBlades < grassCount; i++) {
     const angle = (i * 2.39996) % (Math.PI * 2);
-    const radius = 1.45 + ((i * 0.618033) % 1) * 4.4;
+    const radius = 1.8 + ((i * 0.618033) % 1) * 14.5;
     const gx = Math.cos(angle) * radius * 1.15;
-    const gz = -1.2 + Math.sin(angle) * radius * 0.92;
-    // Keep center dirt path open where Inggi stands
-    if (Math.hypot(gx, gz) < 1.35 || gz > 1.8) continue;
+    const gz = -3.5 + Math.sin(angle) * radius * 0.88;
+    if (Math.hypot(gx, gz) < 1.8 || gz > 4.2 || (Math.hypot(gx + 2.5, gz + 11.5) < 5.2)) continue;
     dummy.position.set(gx, 0, gz);
-    dummy.rotation.set((Math.sin(i * 7.3) * 0.25), angle, (Math.cos(i * 5.1) * 0.25));
-    const hs = 0.65 + (i % 7) * 0.11;
-    dummy.scale.set(0.85 + (i % 4) * 0.15, hs, 0.85);
+    dummy.rotation.set(Math.sin(i * 7.3) * 0.25, angle, Math.cos(i * 5.1) * 0.25);
+    dummy.scale.set(0.9 + (i % 4) * 0.15, 0.65 + (i % 7) * 0.14, 0.9);
     dummy.updateMatrix();
     grassInst.setMatrixAt(placedBlades, dummy.matrix);
-    bladeCol.setHSL(0.28 + (i % 5) * 0.015, 0.48 + (i % 3) * 0.08, 0.36 + (i % 4) * 0.05);
+    bladeCol.setHSL(0.28 + (i % 5) * 0.015, 0.54 + (i % 3) * 0.08, 0.40 + (i % 4) * 0.05);
     grassInst.setColorAt(placedBlades, bladeCol);
     placedBlades++;
   }
@@ -453,25 +596,54 @@ export function createInggiProjectorStage(container) {
   if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
   rockEnvGroup.add(grassInst);
 
-  // Scenic Natural Brown & Black 3D Rock Formations framing the wide arena
+  // Colorful 3D Wildflowers (red, yellow, pink, purple, white blossoms!)
+  const flowerGeo = new THREE.DodecahedronGeometry(0.085, 0);
+  const flowerCount = 95;
+  const flowerInst = new THREE.InstancedMesh(
+    flowerGeo,
+    new THREE.MeshStandardMaterial({ roughness: 0.45, emissive: 0x222222, emissiveIntensity: 0.25 }),
+    flowerCount
+  );
+  const flowerPalette = [0xff5c7a, 0xffd23f, 0xff8a3d, 0xc084fc, 0xffffff, 0xf472b6];
+  const flCol = new THREE.Color();
+  let placedFlowers = 0;
+  for (let i = 0; i < 200 && placedFlowers < flowerCount; i++) {
+    const angle = (i * 1.93) % (Math.PI * 2);
+    const radius = 2.4 + ((i * 0.7548) % 1) * 10.5;
+    const fx = Math.cos(angle) * radius * 1.1;
+    const fz = -2.2 + Math.sin(angle) * radius * 0.85;
+    if (Math.hypot(fx, fz) < 2.2 || fz > 3.6 || Math.hypot(fx + 2.5, fz + 11.5) < 5.4) continue;
+    dummy.position.set(fx, 0.14, fz);
+    dummy.rotation.set(0.2, angle, 0.1);
+    dummy.scale.set(1.15, 0.65, 1.15);
+    dummy.updateMatrix();
+    flowerInst.setMatrixAt(placedFlowers, dummy.matrix);
+    flCol.setHex(flowerPalette[i % flowerPalette.length]);
+    flowerInst.setColorAt(placedFlowers, flCol);
+    placedFlowers++;
+  }
+  flowerInst.count = placedFlowers;
+  flowerInst.instanceMatrix.needsUpdate = true;
+  if (flowerInst.instanceColor) flowerInst.instanceColor.needsUpdate = true;
+  rockEnvGroup.add(flowerInst);
+
+  // 10. NATURAL BROWN & BLACK 3D ROCK FORMATIONS ACROSS THE 5X WIDE VALLEY
   const rockPlacements = [
-    // Deep background brown & volcanic black cliff boulders
-    { r: 1.05, seed: 1.2, pos: [-3.5, 0.42, -4.4], rot: [0.1, 0.6, 0], scl: [1.45, 0.95, 1.1], black: false },
-    { r: 1.22, seed: 2.7, pos: [-1.5, 0.52, -5.0], rot: [0, 1.2, 0.08], scl: [1.52, 1.05, 1.05], black: true },
-    { r: 1.14, seed: 4.1, pos: [1.6, 0.48, -4.9], rot: [0.05, 2.3, -0.06], scl: [1.48, 0.98, 1.1], black: false },
-    { r: 1.08, seed: 5.8, pos: [3.6, 0.44, -4.3], rot: [0, 0.4, 0], scl: [1.38, 0.92, 1.15], black: true },
-    // Midground flanking brown & black boulders (left & right framing depth)
-    { r: 0.68, seed: 7.3, pos: [-3.5, 0.22, -2.1], rot: [0.1, 1.8, 0], scl: [1.25, 0.72, 1.05], black: true },
-    { r: 0.64, seed: 8.9, pos: [3.5, 0.20, -2.2], rot: [0, 2.6, 0.05], scl: [1.3, 0.68, 1.0], black: false },
-    { r: 0.46, seed: 10.4, pos: [-2.8, 0.14, -3.3], rot: [0, 0.9, 0], scl: [1.2, 0.62, 0.95], black: false },
-    { r: 0.50, seed: 11.7, pos: [2.7, 0.15, -3.4], rot: [0.06, 1.4, 0], scl: [1.18, 0.65, 1.0], black: true },
-    // Foreground subtle accent stones & flat stepping rocks
-    { r: 0.34, seed: 13.2, pos: [-3.1, 0.08, 0.35], rot: [0, 0.5, 0], scl: [1.25, 0.48, 0.95], black: false },
-    { r: 0.32, seed: 15.1, pos: [3.15, 0.08, 0.25], rot: [0, 2.1, 0], scl: [1.2, 0.46, 1.0], black: true },
-    { r: 0.22, seed: 17.6, pos: [-2.35, 0.05, -0.8], rot: [0, 1.1, 0], scl: [1.3, 0.38, 1.1], black: true },
-    { r: 0.24, seed: 19.3, pos: [2.45, 0.05, -1.1], rot: [0, 2.8, 0], scl: [1.25, 0.40, 1.05], black: false },
-    { r: 0.18, seed: 21.8, pos: [-1.1, 0.03, -2.9], rot: [0, 0.3, 0], scl: [1.4, 0.30, 1.2], black: false },
-    { r: 0.20, seed: 24.2, pos: [1.25, 0.03, -2.7], rot: [0, 1.9, 0], scl: [1.35, 0.32, 1.1], black: true },
+    // Flanking foreground & midground natural brown/black stones
+    { r: 0.55, seed: 13.2, pos: [-4.6, 0.14, 1.2], rot: [0, 0.5, 0], scl: [1.3, 0.58, 1.0], black: false },
+    { r: 0.52, seed: 15.1, pos: [4.8, 0.14, 1.0], rot: [0, 2.1, 0], scl: [1.25, 0.55, 1.0], black: true },
+    { r: 0.75, seed: 7.3, pos: [-6.4, 0.25, -2.5], rot: [0.1, 1.8, 0], scl: [1.35, 0.78, 1.1], black: true },
+    { r: 0.78, seed: 8.9, pos: [6.6, 0.26, -2.8], rot: [0, 2.6, 0.05], scl: [1.35, 0.75, 1.05], black: false },
+    { r: 0.34, seed: 17.6, pos: [-3.2, 0.07, -1.4], rot: [0, 1.1, 0], scl: [1.3, 0.38, 1.1], black: true },
+    { r: 0.36, seed: 19.3, pos: [3.6, 0.08, -1.8], rot: [0, 2.8, 0], scl: [1.25, 0.40, 1.05], black: false },
+    { r: 0.92, seed: 10.4, pos: [-5.8, 0.32, -6.4], rot: [0, 0.9, 0], scl: [1.35, 0.76, 1.0], black: false },
+    { r: 0.96, seed: 11.7, pos: [5.6, 0.35, -6.8], rot: [0.06, 1.4, 0], scl: [1.32, 0.80, 1.05], black: true },
+    // Deep valley scenic boulders along river & hills
+    { r: 1.45, seed: 1.2, pos: [-9.2, 0.65, -10.5], rot: [0.1, 0.6, 0], scl: [1.5, 1.0, 1.15], black: false },
+    { r: 1.38, seed: 4.1, pos: [8.8, 0.62, -11.2], rot: [0.05, 2.3, -0.06], scl: [1.5, 1.02, 1.1], black: false },
+    { r: 1.25, seed: 5.8, pos: [4.8, 0.50, -14.2], rot: [0, 0.4, 0], scl: [1.45, 0.95, 1.15], black: true },
+    { r: 0.55, seed: 21.8, pos: [-1.8, 0.10, -8.2], rot: [0, 0.3, 0], scl: [1.4, 0.40, 1.2], black: true },
+    { r: 0.48, seed: 24.2, pos: [2.8, 0.10, -5.8], rot: [0, 1.9, 0], scl: [1.35, 0.38, 1.1], black: false },
   ];
   for (const rp of rockPlacements) {
     const rk = createNaturalRockMesh(rp.r, rp.seed, rp.scl, rp.black);
@@ -480,13 +652,22 @@ export function createInggiProjectorStage(container) {
     rockEnvGroup.add(rk);
   }
 
-  // Lush Shady Forest Trees along the background perimeter (pohon rindang & rimbun!)
+  // 11. 12 LUSH SHADY TREES FRAMING FOREGROUND, MIDGROUND & DEEP VALLEY!
   const treePlacements = [
-    { pos: [-4.6, 0, -4.9], rotY: 0.4, scale: 1.28, seed: 1.1 },
-    { pos: [-2.4, 0, -6.1], rotY: 1.8, scale: 1.42, seed: 2.6 },
-    { pos: [0.2, 0, -6.6], rotY: 3.1, scale: 1.50, seed: 4.3 },
-    { pos: [2.7, 0, -5.9], rotY: 0.9, scale: 1.38, seed: 5.9 },
-    { pos: [4.8, 0, -4.8], rotY: 2.4, scale: 1.24, seed: 7.4 },
+    // Framing left & right big shady foreground/midground canopy trees
+    { pos: [-7.2, 0, -1.6], rotY: 0.4, scale: 1.75, seed: 1.1 },
+    { pos: [7.6, 0, -1.9], rotY: 2.1, scale: 1.68, seed: 2.2 },
+    { pos: [-8.8, 0, -6.5], rotY: 1.2, scale: 1.85, seed: 3.3 },
+    { pos: [8.6, 0, -6.8], rotY: 2.9, scale: 1.80, seed: 4.4 },
+    // Scenic valley trees around river, waterfall & hills
+    { pos: [-10.5, 0, -13.2], rotY: 0.7, scale: 2.1, seed: 5.5 },
+    { pos: [-6.8, 0, -17.8], rotY: 1.8, scale: 1.95, seed: 6.6 },
+    { pos: [-1.2, 0, -16.8], rotY: 3.1, scale: 2.15, seed: 7.7 },
+    { pos: [3.8, 0, -15.5], rotY: 0.9, scale: 1.90, seed: 8.8 },
+    { pos: [7.4, 0, -14.2], rotY: 2.4, scale: 1.75, seed: 9.9 },
+    { pos: [12.4, 0, -12.5], rotY: 1.5, scale: 2.05, seed: 11.0 },
+    { pos: [-13.2, 0, -8.5], rotY: 2.7, scale: 2.0, seed: 12.1 },
+    { pos: [12.8, 0, -7.2], rotY: 0.3, scale: 1.92, seed: 13.2 },
   ];
   for (const tp of treePlacements) {
     const tr = createLushTree(tp.scale, tp.seed);
@@ -1230,6 +1411,18 @@ export function createInggiProjectorStage(container) {
     if (customMixer) customMixer.update(dt);
     if (bgMixer) bgMixer.update(dt);
 
+    // Animate 5x Valley Living Environment (drifting clouds, scrolling waterfall, spinning windmill!)
+    if (rockEnvGroup.visible) {
+      waterfallTex.offset.y += dt * 0.85;
+      wmBlades.rotation.z -= dt * 0.55;
+      for (let i = 0; i < cloudsList.length; i++) {
+        const c = cloudsList[i];
+        c.mesh.position.x += dt * c.spd;
+        if (c.mesh.position.x > 34) c.mesh.position.x = -34;
+      }
+      foamGroup.scale.y = 0.88 + Math.sin(animState.t * 4.5) * 0.14;
+    }
+
     const k = Math.min(1, dt * 10);
     const t = animState.t;
 
@@ -1309,17 +1502,17 @@ export function createInggiProjectorStage(container) {
             animState.gesture = cutePool[Math.floor(Math.random() * cutePool.length)];
             animState.gestureTimer = 3.0;
           } else if (roll < 0.56) {
-            // Walk far back into the rocky depth
-            animState.targetZ = Math.max(-3.1, animState.posZ - (0.8 + Math.random() * 1.1));
-            animState.targetX = (Math.random() - 0.5) * 2.8;
+            // Walk far back into the 5x wide valley toward the bridge & waterfall
+            animState.targetZ = Math.max(-7.6, animState.posZ - (1.6 + Math.random() * 2.2));
+            animState.targetX = (Math.random() - 0.5) * 6.5;
           } else if (roll < 0.74) {
             // Walk forward closer to audience
-            animState.targetZ = Math.min(1.05, animState.posZ + (0.7 + Math.random() * 0.9));
-            animState.targetX = (Math.random() - 0.5) * 2.0;
+            animState.targetZ = Math.min(2.2, animState.posZ + (1.4 + Math.random() * 1.8));
+            animState.targetX = (Math.random() - 0.5) * 4.2;
           } else if (roll < 0.90) {
-            // Walk wide sideways left or right
-            animState.targetX = (Math.random() < 0.5 ? -1 : 1) * (1.1 + Math.random() * 1.25);
-            animState.targetZ = -0.3 + (Math.random() - 0.5) * 1.6;
+            // Walk wide sideways left or right across the 5x meadow
+            animState.targetX = (Math.random() < 0.5 ? -1 : 1) * (2.2 + Math.random() * 3.0);
+            animState.targetZ = -1.5 + (Math.random() - 0.5) * 4.0;
           } else {
             // Return smoothly to center
             animState.targetX = 0;
@@ -1335,17 +1528,23 @@ export function createInggiProjectorStage(container) {
     const dist = Math.hypot(dx, dz);
     let moveFactor = 0;
     if (dist > 0.015) {
-      const stepSpd = Math.min(dist, dt * 1.45);
+      const stepSpd = Math.min(dist, dt * 1.95);
       animState.posX += (dx / dist) * stepSpd;
       animState.posZ += (dz / dist) * stepSpd;
-      moveFactor = Math.min(1, dist * 3.0);
-      animState.walkCycle += dt * (10.5 + moveFactor * 4.0);
-      // Turn gently toward walking direction
-      const desiredTurn = Math.atan2(dx, dz) * 0.48;
-      animState.walkTurnYaw = lerp(animState.walkTurnYaw, Math.max(-0.85, Math.min(0.85, desiredTurn)), Math.min(1, dt * 7));
+      moveFactor = Math.min(1, dist * 2.5);
+      animState.walkCycle += dt * (11.0 + moveFactor * 4.2);
+      const desiredTurn = Math.atan2(dx, dz) * 0.52;
+      animState.walkTurnYaw = lerp(animState.walkTurnYaw, Math.max(-0.92, Math.min(0.92, desiredTurn)), Math.min(1, dt * 7));
     } else {
       animState.walkTurnYaw = lerp(animState.walkTurnYaw, 0, Math.min(1, dt * 6));
     }
+
+    // Smooth cinematic camera pan/follow across the 5x wide tropical valley!
+    const camTargetX = animState.posX * 0.42;
+    const camTargetZ = 6.2 + animState.posZ * 0.45;
+    camera.position.x = lerp(camera.position.x, camTargetX, Math.min(1, dt * 2.8));
+    camera.position.z = lerp(camera.position.z, Math.max(-1.0, Math.min(8.5, camTargetZ)), Math.min(1, dt * 2.8));
+    camera.lookAt(animState.posX * 0.55, 1.22, animState.posZ * 0.55 - 2.6);
 
     // Playful 360° Spin animation
     let isSpinning = false;
@@ -1738,12 +1937,12 @@ export function createInggiProjectorStage(container) {
     setRingVisible(v) { pedestalRing.visible = v; },
     addYaw(deltaRad) { animState.yaw += deltaRad; },
     moveStep(dir) {
-      const clampX = (v) => Math.max(-2.6, Math.min(2.6, v));
-      const clampZ = (v) => Math.max(-3.4, Math.min(1.25, v));
-      if (dir === 'forward') animState.targetZ = clampZ(animState.targetZ + 0.72);
-      else if (dir === 'backward') animState.targetZ = clampZ(animState.targetZ - 0.85);
-      else if (dir === 'left') animState.targetX = clampX(animState.targetX - 0.78);
-      else if (dir === 'right') animState.targetX = clampX(animState.targetX + 0.78);
+      const clampX = (v) => Math.max(-6.2, Math.min(6.2, v));
+      const clampZ = (v) => Math.max(-8.2, Math.min(2.6, v));
+      if (dir === 'forward') animState.targetZ = clampZ(animState.targetZ + 1.45);
+      else if (dir === 'backward') animState.targetZ = clampZ(animState.targetZ - 1.65);
+      else if (dir === 'left') animState.targetX = clampX(animState.targetX - 1.55);
+      else if (dir === 'right') animState.targetX = clampX(animState.targetX + 1.55);
       else if (dir === 'center') { animState.targetX = 0; animState.targetZ = 0; animState.yaw = 0; }
       animState.autoWalkTimer = 6.0;
     },
@@ -1759,7 +1958,9 @@ export function createInggiProjectorStage(container) {
       animState.autoWalkTimer = 5.5;
     },
     setRocksVisible(v) {
-      rockEnvGroup.visible = Boolean(v);
+      const on = Boolean(v);
+      rockEnvGroup.visible = on;
+      scene.fog = on ? new THREE.FogExp2(0xbde7ff, 0.0155) : null;
     },
     setAutoWalk(en) { animState.autoWalkEnabled = Boolean(en); },
     loadGlbFile(arrayBuffer, onDone, onErr) {
