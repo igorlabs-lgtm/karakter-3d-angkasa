@@ -527,6 +527,44 @@
       position: absolute; bottom: 4px; left: 6px; font-size: 10px; font-family: monospace;
       padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,0.72); color: #7dd3fc;
     }
+    .game-hud {
+      position: absolute; top: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 12; display: flex; flex-wrap: wrap; align-items: center; justify-content: center;
+      gap: 8px; padding: 7px 12px; border-radius: 999px; max-width: 96%;
+      background: rgba(8, 17, 34, 0.82); border: 1.5px solid rgba(56, 189, 248, 0.55);
+      backdrop-filter: blur(10px); box-shadow: 0 10px 28px rgba(0, 0, 0, 0.45);
+      font-size: 12px; font-weight: 700; color: #f8fafc;
+    }
+    .game-hud-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 3px 10px; border-radius: 999px; background: rgba(255,255,255,0.09);
+      font-family: ui-monospace, monospace; white-space: nowrap;
+    }
+    .game-hud-pill.gold { background: rgba(251, 191, 36, 0.22); color: #fde047; border: 1px solid rgba(251, 191, 36, 0.45); }
+    .game-hud-pill.emerald { background: rgba(34, 197, 94, 0.20); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.45); }
+    .game-controls-hint {
+      position: absolute; bottom: 12px; left: 50%; transform: translateX(-50%);
+      z-index: 12; padding: 6px 14px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+      background: rgba(8, 17, 34, 0.78); border: 1px solid rgba(255,255,255,0.18);
+      color: #e2e8f0; backdrop-filter: blur(8px); pointer-events: none; white-space: nowrap;
+    }
+    .game-toast {
+      position: absolute; top: 68px; left: 50%; transform: translateX(-50%);
+      z-index: 13; padding: 8px 18px; border-radius: 999px; font-size: 14px; font-weight: 800;
+      background: linear-gradient(90deg, rgba(245, 158, 11, 0.95), rgba(34, 197, 94, 0.95));
+      color: #052e16; box-shadow: 0 10px 26px rgba(0,0,0,0.45);
+      pointer-events: none; transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    .game-toast.fade-out { opacity: 0; transform: translateX(-50%) translateY(-10px); }
+    button.game-btn {
+      background: linear-gradient(135deg, #f59e0b 0%, #ea580c 100%);
+      color: #fff; border-color: rgba(253, 224, 71, 0.55); font-weight: 800;
+    }
+    button.game-btn:hover { filter: brightness(1.1); }
+    button.game-btn.active {
+      background: linear-gradient(135deg, #22c55e 0%, #0ea5e9 100%);
+      color: #042f2e;
+    }
   </style>
 </head>
 <body>
@@ -534,10 +572,11 @@
     <div class="header">
       <div>
         <h1 class="title"><span class="dot"></span><span id="app-title">INGGI 3D AI — Vision &amp; Proactive Scan (Suara Leda)</span></h1>
-        <p class="sub">3D Anime Toon · Suara Leda (Gemini 4 Live) · Kamera Vision 1 FPS · Mode Scan Aktif Bertanya · Mic 3 Menit · FFT Lip-Sync</p>
+        <p class="sub">3D Open-World 10× · Mode Game Journey · Suara Leda (Gemini 4 Live) · Kamera Vision 1 FPS · Mic 3 Menit · FFT Lip-Sync</p>
       </div>
       <div class="row">
         <span id="timer-badge" class="pill">Timer 03:00</span>
+        <button id="btn-game-mode" class="game-btn" type="button" title="Masuk Mode Game 3D Open-World 10× (Shortcut: G)">🎮 Masuk Mode Game (G)</button>
         <input id="glb-file-input" type="file" accept=".glb,.gltf" hidden />
         <button id="btn-import-glb" type="button">Import .GLB</button>
         <button id="btn-fullscreen" class="primary" type="button">Fullscreen (F)</button>
@@ -549,6 +588,19 @@
     <div id="stage-wrap">
       <img id="stage-bg-img" class="stage-bg-img hidden" alt="" />
       <div id="stage-host"></div>
+      <!-- Floating Mode Game Journey HUD -->
+      <div id="game-hud" class="game-hud hidden">
+        <span id="game-points" class="game-hud-pill gold">⭐ Poin: 0</span>
+        <span id="game-coins" class="game-hud-pill">🪙 Koin: 0/24</span>
+        <span id="game-journey" class="game-hud-pill emerald">🗺️ Journey: 0/4</span>
+        <span id="game-next-zone" class="game-hud-pill">📍 Tujuan: 🌿 Pos 1: Lembah Ceria</span>
+        <button id="btn-game-reset" type="button" style="padding:4px 9px;font-size:11px;">↻ Reset</button>
+        <button id="btn-game-exit" type="button" style="padding:4px 9px;font-size:11px;background:#ef4444;border-color:transparent;">🚪 Keluar</button>
+      </div>
+      <div id="game-toast" class="game-toast hidden">+10 Poin!</div>
+      <div id="game-controls-hint" class="game-controls-hint hidden">
+        🎮 WASD / Panah: Jalan Bebas · Spasi: Lompat · E / Shift: Salto 360° · Drag Mouse: Putar Kamera · Esc: Keluar
+      </div>
       <div id="floating-status" class="float-status">
         <span id="state-dot" class="dot" style="background:#5cb8e4;"></span>
         <span id="state-text">SIAP · Masukkan API Key lalu klik "Mulai Sesi Mic (3:00)"</span>

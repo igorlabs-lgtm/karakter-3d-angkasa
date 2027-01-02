@@ -1063,8 +1063,112 @@ document.getElementById('btn-clear-cache')?.addEventListener('click', () => {
   clearAllCachesAndReload(false);
 });
 
+// --- PLAYABLE MODE GAME (10X OPEN-WORLD FREE-ROAM + COINS + 4-ZONE JOURNEY) ---
+let gameModeOn = false;
+const keysHeld = new Set();
+const btnGameMode = document.getElementById('btn-game-mode');
+const btnGameExit = document.getElementById('btn-game-exit');
+const btnGameReset = document.getElementById('btn-game-reset');
+const gameHudEl = document.getElementById('game-hud');
+const gameHintEl = document.getElementById('game-controls-hint');
+const gameToastEl = document.getElementById('game-toast');
+const gamePointsEl = document.getElementById('game-points');
+const gameCoinsEl = document.getElementById('game-coins');
+const gameJourneyEl = document.getElementById('game-journey');
+const gameNextZoneEl = document.getElementById('game-next-zone');
+let gameToastTimer = null;
+
+function showGameToast(msg) {
+  if (!gameToastEl) return;
+  gameToastEl.textContent = msg;
+  gameToastEl.classList.remove('hidden', 'fade-out');
+  if (gameToastTimer) clearTimeout(gameToastTimer);
+  gameToastTimer = setTimeout(() => {
+    gameToastEl.classList.add('fade-out');
+    setTimeout(() => gameToastEl.classList.add('hidden'), 380);
+  }, 2400);
+}
+
+function syncGameHud() {
+  const gs = stage3D.getGameState();
+  if (gamePointsEl) gamePointsEl.textContent = `⭐ Poin: ${gs.points}`;
+  if (gameCoinsEl) gameCoinsEl.textContent = `🪙 Koin: ${gs.collectedCoins}/${gs.totalCoins}`;
+  if (gameJourneyEl) gameJourneyEl.textContent = `🗺️ Journey: ${gs.reachedCount}/${gs.totalCheckpoints}`;
+  if (gameNextZoneEl) gameNextZoneEl.textContent = `📍 ${gs.nextCheckpoint}`;
+}
+
+function setGameModeUI(on) {
+  gameModeOn = Boolean(on);
+  keysHeld.clear();
+  stage3D.setGameMode(gameModeOn);
+  gameHudEl?.classList.toggle('hidden', !gameModeOn);
+  gameHintEl?.classList.toggle('hidden', !gameModeOn);
+  btnGameMode?.classList.toggle('active', gameModeOn);
+  if (btnGameMode) btnGameMode.textContent = gameModeOn ? '🚪 Keluar Mode Game (G)' : '🎮 Masuk Mode Game (G)';
+  if (gameModeOn) {
+    // Hide speech bubble & status pill during open-world gameplay for clean view
+    subtitleBox?.classList.add('hidden');
+    floatingStatus?.classList.add('hidden');
+    fftHud?.classList.add('hidden');
+    syncGameHud();
+    showGameToast('🎮 Mode Game Aktif! Jelajahi 4 Zona & Kumpulkan Poin!');
+  } else {
+    subtitleBox?.classList.toggle('hidden', state.hudHidden);
+    floatingStatus?.classList.toggle('hidden', state.hudHidden);
+    fftHud?.classList.toggle('hidden', state.hudHidden);
+    gameToastEl?.classList.add('hidden');
+  }
+}
+
+stage3D.setGameEventHandler((ev) => {
+  syncGameHud();
+  if (ev.type === 'coin') {
+    showGameToast(`🪙 +10 Poin! Total: ${ev.points} Poin (${ev.collectedCoins}/${ev.totalCoins} Koin)`);
+    playExpressionFx('happy', 0.55);
+  } else if (ev.type === 'checkpoint') {
+    if (ev.allDone) {
+      showGameToast(`🏆 JOURNEY SELESAI! +50 Poin · Total ${ev.points} Poin!`);
+      playExpressionFx('celebrate', 0.75);
+    } else {
+      showGameToast(`✨ +50 Poin! Tiba di ${ev.name}`);
+      playExpressionFx('celebrate', 0.65);
+    }
+  } else if (ev.type === 'reset') {
+    showGameToast('↻ Journey di-reset! Ayo mulai petualangan baru!');
+  }
+});
+
+btnGameMode?.addEventListener('click', () => setGameModeUI(!gameModeOn));
+btnGameExit?.addEventListener('click', () => setGameModeUI(false));
+btnGameReset?.addEventListener('click', () => stage3D.resetGameJourney());
+
 window.addEventListener('keydown', (e) => {
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
+  if (e.key === 'g' || e.key === 'G') { e.preventDefault(); setGameModeUI(!gameModeOn); return; }
+  if (gameModeOn) {
+    const k = e.key.toLowerCase();
+    if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+      e.preventDefault();
+      keysHeld.add(k);
+      return;
+    }
+    if (e.code === 'Space') {
+      e.preventDefault();
+      stage3D.triggerJump();
+      playExpressionFx('jumping', 0.5);
+      return;
+    }
+    if (k === 'e' || e.key === 'Shift') {
+      e.preventDefault();
+      stage3D.triggerSalto();
+      playExpressionFx('celebrate', 0.6);
+      return;
+    }
+    if (e.key === 'Escape') {
+      setGameModeUI(false);
+      return;
+    }
+  }
   if (e.key === 'h' || e.key === 'H') toggleHud();
   if (e.key === 'f' || e.key === 'F') toggleFullscreen();
   if (e.key === 'b' || e.key === 'B') document.getElementById('btn-bg').click();
@@ -1072,12 +1176,21 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'm' || e.key === 'M') document.getElementById('btn-mirror').click();
   if (e.key === 'p' || e.key === 'P') document.getElementById('btn-ring').click();
 });
+window.addEventListener('keyup', (e) => {
+  keysHeld.delete(e.key.toLowerCase());
+});
+window.addEventListener('blur', () => keysHeld.clear());
 
 let dragging = false, lastX = 0;
 stageHost.addEventListener('pointerdown', (e) => { dragging = true; lastX = e.clientX; });
 window.addEventListener('pointerup', () => { dragging = false; });
 window.addEventListener('pointermove', (e) => {
-  if (dragging) { stage3D.addYaw((e.clientX - lastX) * 0.012); lastX = e.clientX; }
+  if (dragging) {
+    const dx = e.clientX - lastX;
+    if (gameModeOn) stage3D.addGameCamYaw(-dx * 0.009);
+    else stage3D.addYaw(dx * 0.012);
+    lastX = e.clientX;
+  }
 });
 
 function sampleFFT(dt) {
@@ -1114,6 +1227,11 @@ function loop(now) {
     state.remaining -= dt;
     if (state.remaining <= 0) stopLiveSession(true);
     else updateTimerUI();
+  }
+  if (gameModeOn) {
+    const mx = (keysHeld.has('d') || keysHeld.has('arrowright') ? 1 : 0) - (keysHeld.has('a') || keysHeld.has('arrowleft') ? 1 : 0);
+    const mz = (keysHeld.has('w') || keysHeld.has('arrowup') ? 1 : 0) - (keysHeld.has('s') || keysHeld.has('arrowdown') ? 1 : 0);
+    stage3D.setGameMoveInput(mx, mz);
   }
   sampleFFT(dt);
   stage3D.update(dt);
@@ -1925,6 +2043,7 @@ document.getElementById('btn-salto')?.addEventListener('click', () => {
   if (fxCfg.exprSfx) playExpressionFx('jumping', fxCfg.volume);
 });
 window.addEventListener('keydown', (e) => {
+  if (gameModeOn) return;
   if (['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) return;
   if (e.key === 'ArrowUp') { e.preventDefault(); stage3D.moveStep('forward'); }
   else if (e.key === 'ArrowDown') { e.preventDefault(); stage3D.moveStep('backward'); }
