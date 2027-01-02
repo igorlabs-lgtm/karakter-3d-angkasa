@@ -3,7 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>ANGKASA 3D AI — Realistic Eagle Commander (Gemini 4 Live Charon)</title>
+  <title>INGGI 3D AI — Gemini 4 Live Projector</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='30' fill='%231D4E89'/><text x='32' y='44' font-size='34' text-anchor='middle' fill='%23fff'>🐦</text></svg>" />
   <style>
     :root {
       --bg: #080b12;
@@ -258,8 +259,10 @@
       top: 50% !important;
       left: 50% !important;
       right: auto !important;
-      width: min(86%, 780px) !important;
+      width: min(86%, 760px) !important;
       max-width: 90% !important;
+      height: 92% !important;
+      max-height: 92% !important;
       z-index: 20;
       border-width: 3.5px;
       border-color: #F6922B;
@@ -288,6 +291,8 @@
     #stage-wrap:fullscreen .media-board.spotlight-mode {
       width: min(88%, 1240px) !important;
       max-width: 92% !important;
+      height: 88% !important;
+      max-height: 88% !important;
     }
     .media-board-img-wrap {
       width: 100%;
@@ -300,8 +305,9 @@
       position: relative;
     }
     .media-board.spotlight-mode .media-board-img-wrap {
-      aspect-ratio: 16 / 9;
-      max-height: 64vh;
+      aspect-ratio: auto;
+      flex: 1 1 auto;
+      min-height: 0;
     }
     .media-board-img-wrap img {
       width: 100%;
