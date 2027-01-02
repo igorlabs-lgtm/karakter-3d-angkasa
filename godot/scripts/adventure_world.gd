@@ -27,6 +27,34 @@ func _ready() -> void:
 func ground_height(_x: float, _z: float) -> float:
 	return 0.0
 
+# --- COLLIDER DUNIA ----------------------------------------------------------
+# Dunia ini dibuat tanpa node fisika (semua gerak dihitung manual), jadi
+# collider berupa lingkaran XZ yang didaftarkan saat objek ditempatkan.
+# Berguna supaya pemain tidak menembus pohon dan batu.
+var solids: Array[Dictionary] = []
+
+func add_solid(x: float, z: float, r: float) -> void:
+	solids.append({"x": x, "z": z, "r": r})
+
+func resolve_ground(x: float, z: float, radius: float = 0.45) -> Vector2:
+	var px := x
+	var pz := z
+	# 2 lintasan: dorongan keluar dari satu objek bisa mendorong ke objek lain.
+	for pass_i in 2:
+		for s in solids:
+			var dx := px - float(s["x"])
+			var dz := pz - float(s["z"])
+			var mn: float = float(s["r"]) + radius
+			var d := sqrt(dx * dx + dz * dz)
+			if d >= mn:
+				continue
+			if d < 0.0001:
+				px = float(s["x"]) + mn
+				continue
+			px = float(s["x"]) + dx / d * mn
+			pz = float(s["z"]) + dz / d * mn
+	return Vector2(px, pz)
+
 func _mat(color: Color, rough := 0.85, emissive := Color.BLACK, emit_energy := 0.0) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
 	m.albedo_color = color
@@ -81,6 +109,7 @@ func _build_mountains() -> void:
 		_put(snow, _mat(Color(0.9, 0.93, 0.92)), p + Vector3(0, h - 2.2, 0), Vector3.ONE, Vector3(0, rng.randf() * 360, 0))
 
 func _tree(pos: Vector3, s: float) -> void:
+	add_solid(pos.x, pos.z, 0.32 * s)
 	var trunk := CylinderMesh.new()
 	trunk.top_radius = 0.22
 	trunk.bottom_radius = 0.32
@@ -114,7 +143,9 @@ func _build_flora() -> void:
 		var rock := SphereMesh.new()
 		rock.radius = 0.6
 		rock.height = 0.9
-		_put(rock, _mat(Color(0.42, 0.42, 0.4)), Vector3(cos(a) * r, 0.2, sin(a) * r), Vector3(1, 0.7, 1.2))
+		var rp := Vector3(cos(a) * r, 0.2, sin(a) * r)
+		_put(rock, _mat(Color(0.42, 0.42, 0.4)), rp, Vector3(1, 0.7, 1.2))
+		add_solid(rp.x, rp.z, 0.72)
 
 func _build_details() -> void:
 	var rng := RandomNumberGenerator.new()

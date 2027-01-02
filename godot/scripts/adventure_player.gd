@@ -58,6 +58,78 @@ func setup(world: Node) -> void:
 			_head = _find(_model, "Head")
 			_wing_l = _find(_model, "Wing_Left")
 			_wing_r = _find(_model, "Wing_Right")
+		else:
+			_build_fallback_model()
+
+
+# Cadangan prosedural: godot/assets/angkasa.glb di-gitignore dan selama bucket
+# Supabase Storage masih kosong tidak ada yang bisa mengunduhnya. Tanpa ini
+# _model tetap null dan pemain berjalan sebagai burung tak terlihat.
+func _build_fallback_model() -> void:
+	_model = Node3D.new()
+	_model.name = "InggiFallback"
+	add_child(_model)
+
+	_head = Node3D.new()
+	_head.name = "Head"
+	_head.position = Vector3(0, 1.62, 0)
+	_head.add_child(_mesh(SphereMesh.new(), Vector3(0.62, 0.62, 0.62), Color(0.36, 0.72, 0.89)))
+
+	var body := _mesh(CapsuleMesh.new(), Vector3(0.86, 1.24, 0.78), Color(0.96, 0.57, 0.17))
+	body.position = Vector3(0, 0.66, 0)
+	_model.add_child(body)
+
+	_jaw = Node3D.new()
+	_jaw.name = "Beak_Lower_Jaw"
+	_jaw.position = Vector3(0, -0.16, 0.34)
+	_head.add_child(_jaw)
+	_jaw.add_child(_mesh(PrismMesh.new(), Vector3(0.30, 0.20, 0.42), Color(0.97, 0.61, 0.18)))
+
+	for side in [-1.0, 1.0]:
+		var wing := Node3D.new()
+		wing.name = "Wing_Left" if side < 0.0 else "Wing_Right"
+		wing.position = Vector3(side * 0.46, 0.86, -0.04)
+		_model.add_child(wing)
+		var feather := _mesh(BoxMesh.new(), Vector3(0.20, 0.78, 0.52), Color(0.39, 0.72, 0.36))
+		feather.position = Vector3(side * 0.14, -0.24, 0)
+		wing.add_child(feather)
+		if side < 0.0:
+			_wing_l = wing
+		else:
+			_wing_r = wing
+
+	for side in [-1.0, 1.0]:
+		var leg := _mesh(CylinderMesh.new(), Vector3(0.13, 0.42, 0.13), Color(0.95, 0.60, 0.19))
+		leg.position = Vector3(side * 0.20, 0.16, 0.02)
+		_model.add_child(leg)
+
+	_base_y = 0.0
+
+
+func _mesh(mesh: Mesh, size: Vector3, color: Color) -> MeshInstance3D:
+	if mesh is SphereMesh:
+		mesh.radius = size.x * 0.5
+		mesh.height = size.y
+	elif mesh is CapsuleMesh:
+		mesh.radius = size.x * 0.5
+		mesh.height = size.y
+	elif mesh is CylinderMesh:
+		mesh.top_radius = size.x * 0.5
+		mesh.bottom_radius = size.x * 0.55
+		mesh.height = size.y
+	elif mesh is PrismMesh:
+		mesh.left = size.x
+		mesh.size = Vector3(size.z, size.y, size.x)
+	else:
+		mesh.size = size
+	var mi := MeshInstance3D.new()
+	mi.mesh = mesh
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.roughness = 0.72
+	mi.material_override = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	return mi
 
 func _find(node: Node, wanted: String) -> Node3D:
 	if node.name == wanted:
@@ -183,6 +255,12 @@ func _physics_process(delta: float) -> void:
 		var cl: Vector2 = Vector2(position.x, position.z).normalized() * limit
 		position.x = cl.x
 		position.z = cl.y
+
+	# Dorong keluar dari pohon & batu supaya tidak menembus objek.
+	if _world != null and _world.has_method("resolve_ground"):
+		var solved: Vector2 = _world.resolve_ground(position.x, position.z, 0.45)
+		position.x = solved.x
+		position.z = solved.y
 
 	var ground: float = _world.ground_height(position.x, position.z) if _world else 0.0
 	var on_ground := position.y <= ground + 0.01
