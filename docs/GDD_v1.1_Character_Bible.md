@@ -110,3 +110,55 @@ Angkasa adalah seekor burung elang muda yang memiliki kepribadian ceria, pembera
 8. Hoodie explorer hijau daun (*Default Skin*)
 9. Celana pendek petualang warna khaki
 10. Kaki elang oranye pendek kuat bercakar gelap
+
+> **Ruang lingkup:** aturan 1–10 mengikat karakter **Angkasa** saja
+> (`src/three/angkasaModel.js` + `src/three/materials.js`), yaitu model yang
+> muncul di halaman utama, Studio, dan semua aset kanon. Lihat §9.
+
+---
+
+## 9. Dua Desain Karakter di Repo Ini (Wajib Dibedakan)
+
+Repo memuat **dua** karakter 3D berbeda. Keduanya sengaja; kesalahan yang
+berulang kali terjadi adalah menilai yang satu dengan aturan yang lain.
+
+| | **ANGKASA** (kanon) | **INGGI** (varian kiosk) |
+|---|---|---|
+| File | `src/three/angkasaModel.js`, `src/three/materials.js` | `src/projector/inggi3d.js` |
+| Dipakai oleh | `src/three/viewer.js`, `src/ui/authenticStage.js` (halaman utama + Studio) | `src/projector/projectorApp.js` → `projector/index.html` (layar kiosk/proyektor) |
+| Palet | krem `#F7EDE3`, chestnut `#884519`, hoodie `#84AE2B`, khaki `#BD9660` | biru `#56B9E8`, hijau `#5FC058`, oranye `#F6922B`, navy `#254572` |
+| Status §8 | **terikat penuh** | **non-kanon, dikecualikan** |
+| Sumber hex | `OFFICIAL_COLOR_TABLE` | `INGGI_KIOSK_PALETTE` (keduanya di `src/data/gddData.js`) |
+
+**Kenapa INGGI tidak diseragamkan ke Angkasa:** INGGI adalah *projected
+hologram* untuk layar ruang. Palet birunya harus menyala di atas proyeksi, dan
+ia membawa materialize beam, scan ring, dan FFT orb yang hilang kalau dipaksa
+mengikuti Character Bible. Menyeragamkan palet = merusak fungsi display-nya.
+
+**Aturan baru yang mengikat:**
+1. Kalau layar kiosk butuh Angkasa resmi, render `angkasaModel.js` lewat
+   `setDisplayMode` — **jangan** edit palet INGGI.
+2. Hex karakter tidak boleh ditulis langsung di file render. Tambah/ubah di
+   `src/data/gddData.js`, lalu impor.
+3. `IMMUTABLE_RULES` dipakai sebagai gerbang QA untuk Angkasa saja; audit visual
+   kiosk memakai `INGGI_KIOSK_PALETTE` sebagai referensi benar.
+4. Warna aset dunia kiosk (batu, daun, air, langit, kabut) bukan identitas
+   karakter dan sengaja tetap berada di `inggi3d.js`.
+
+## 10. Catatan Render
+
+Realisme di tingkat engine, bukan tingkat desain — jadi tidak melanggar §8.
+Berlaku untuk kedua karakter:
+
+- `shadowMap` aktif, default **PCFSoftShadowMap 4096 px** + penangkap bayangan.
+  Karakter tanpa bayangan kontak terlihat melayang di atas panggung.
+- `MeshPhysicalMaterial` dengan `sheen` untuk bulu, `clearcoat` untuk keratin
+  paruh/cakar, dan `bumpMap` prosedural (feather / fabric) agar permukaan tidak
+  terlihat plastik.
+- IBL `RoomEnvironment` via `PMREMGenerator`, intensitas rendah (0.45) supaya
+  refleksi lembut dan warna palet tetap jenuh.
+- Anatomi avian: tarsus bersisik, 3+1 jari anisodactyl dengan talon, 7 primaries
+  + alula, 6 rectrices ekor dengan secondary sway, nares, rictal bristles.
+- Knob kualitas lewat URL pada halaman kiosk: `?shadow=soft|pcf|basic` dan
+  `?shadowmap=512..8192`. `basic` juga dipakai untuk screenshot headless tanpa
+  GPU, bukan untuk produksi.

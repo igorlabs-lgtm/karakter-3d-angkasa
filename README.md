@@ -117,7 +117,42 @@ Yang disimpan sebagai Actions secret hanya `SUPABASE_PUBLISHABLE_KEY` dan `GEMIN
 
 ---
 
+## Dua Karakter 3D (jangan tertukar)
+
+Repo ini punya **dua** model karakter berbeda dan keduanya sengaja:
+
+| Karakter | File | Muncul di | Palet |
+|---|---|---|---|
+| **Angkasa** (kanon) | `src/three/angkasaModel.js` + `src/three/materials.js` | halaman utama & Studio | krem/chestnut/olive — terikat 10 aturan GDD §8 |
+| **Inggi** (varian kiosk) | `src/projector/inggi3d.js` | `projector/index.html` (layar kiosk/proyektor) | biru/hijau/oranye — **non-kanon**, dikecualikan dari §8 |
+
+Inggi adalah *projected hologram*: ia punya materialize beam, scanline, dan FFT
+orb. Paletnya tidak diseragamkan ke Angkasa karena akan merusak fungsi display.
+Detail & aturannya ada di `docs/GDD_v1.1_Character_Bible.md` §9–§10.
+
+Semua hex karakter Inggi dibaca dari satu sumber: `INGGI_KIOSK_PALETTE` di
+`src/data/gddData.js`. Jangan tulis hex karakter langsung di file render.
+Warna aset dunia (batu, daun, air, langit) sengaja tetap di `inggi3d.js` —
+itu properti scene, bukan identitas karakter.
+
+### Knob kualitas render kiosk
+
+Halaman `projector/` menerima parameter URL untuk tuning tanpa rebuild:
+
+| Param | Nilai | Default |
+|---|---|---|
+| `?shadow=` | `soft` \| `pcf` \| `basic` | `soft` (PCFSoftShadowMap) |
+| `?shadowmap=` | 512–8192 (px) | `4096` |
+
+- GPU diskrit (RTX class): biarkan default.
+- iGPU / Android low-end: `?shadow=pcf&shadowmap=1024`.
+- Mesin tanpa GPU (renderer software SwiftShader menolak sampler PCF):
+  `?shadow=basic&shadowmap=1024` — khusus pengujian headless, bukan produksi.
+
+---
+
 ## Dokumentasi Terkait
+
 
 - [`docs/GDD_v1.1_Character_Bible.md`](docs/GDD_v1.1_Character_Bible.md) — Dokumen resmi GDD v1.1 (Identitas, Palet Hex, Proporsi, 16 Ekspresi, Kostum, 10 Aturan Desain).
 - [`docs/ANIMATION_RIGGING_SPEC.md`](docs/ANIMATION_RIGGING_SPEC.md) — Blueprint Biomekanika Avian, Standar Tulang Blender 4.x/glTF, Workflow Cascadeur, & Panduan **Godot Engine 4.x** (`AnimationTree`, `IK`, `SpringBoneSimulator3D`).
@@ -139,6 +174,7 @@ Yang disimpan sebagai Actions secret hanya `SUPABASE_PUBLISHABLE_KEY` dan `GEMIN
 │   ├── data/                    # gddData.js & spriteAssets.js
 │   ├── styles/index.css
 │   ├── three/                   # materials.js, angkasaModel.js, animations.js, overlays.js, viewer.js
+│   ├── projector/               # inggi3d.js (karakter kiosk), projectorApp.js, hologramFx.js
 │   ├── ui/                      # appUI.js & authenticStage.js
 │   └── main.js
 ├── index.html
