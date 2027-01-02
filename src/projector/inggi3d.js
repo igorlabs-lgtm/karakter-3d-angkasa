@@ -60,41 +60,56 @@ export function createInggiProjectorStage(container) {
   warmBackRim.position.set(3.2, 2.2, -4.2);
   scene.add(warmBackRim);
 
-  // --- NATURAL 3D ROCK / STONE ENVIRONMENT ASSETS (RTX PBR SCULPTED BOULDERS) ---
+  // --- NATURAL 3D ENVIRONMENT: BROWN & BLACK ROCKS, SHORT GREEN GRASS + LIGHT-BROWN EARTH & LUSH SHADY TREES ---
   const rockEnvGroup = new THREE.Group();
   scene.add(rockEnvGroup);
 
-  function createNaturalRockTextures(mossTint = false) {
+  function createNaturalRockTextures(variant = 'brown') {
     const cCol = document.createElement('canvas');
     cCol.width = 512; cCol.height = 512;
     const g = cCol.getContext('2d');
-    g.fillStyle = mossTint ? '#505a52' : '#585c63';
+    // Natural earthy brown sandstone vs volcanic charcoal-black basalt
+    const isDark = variant === 'black';
+    g.fillStyle = isDark ? '#272a30' : '#6c513a';
     g.fillRect(0, 0, 512, 512);
 
     // Layered mineral patches & natural stone strata
-    for (let i = 0; i < 420; i++) {
+    for (let i = 0; i < 460; i++) {
       const x = (Math.sin(i * 12.9898) * 0.5 + 0.5) * 512;
       const y = (Math.sin(i * 78.233) * 0.5 + 0.5) * 512;
-      const r = 10 + (i % 38);
-      const v = 64 + (i * 19) % 58;
-      if (mossTint && i % 5 === 0) {
-        g.fillStyle = `rgba(${56 + (i % 24)}, ${88 + (i % 34)}, ${52 + (i % 20)}, 0.34)`;
+      const r = 10 + (i % 40);
+      if (isDark) {
+        if (i % 6 === 0) {
+          // Subtle warm brown earth streaks inside dark volcanic rock
+          g.fillStyle = `rgba(${78 + (i % 26)}, ${60 + (i % 20)}, ${45 + (i % 16)}, 0.30)`;
+        } else {
+          const v = 24 + (i * 13) % 44;
+          g.fillStyle = `rgba(${v}, ${v + 2}, ${v + 5}, 0.42)`;
+        }
       } else {
-        g.fillStyle = `rgba(${v + 4}, ${v + 2}, ${v - 2}, 0.32)`;
+        if (i % 7 === 0) {
+          // Subtle dark mineral pockets inside natural brown rock
+          g.fillStyle = `rgba(${42 + (i % 22)}, ${35 + (i % 18)}, ${30 + (i % 16)}, 0.36)`;
+        } else {
+          const rC = 92 + (i * 17) % 52;
+          const gC = 68 + (i * 13) % 38;
+          const bC = 48 + (i * 11) % 28;
+          g.fillStyle = `rgba(${rC}, ${gC}, ${bC}, 0.38)`;
+        }
       }
       g.beginPath();
-      g.ellipse(x, y, r * 1.3, r * 0.8, (i % 7) * 0.4, 0, Math.PI * 2);
+      g.ellipse(x, y, r * 1.35, r * 0.78, (i % 7) * 0.42, 0, Math.PI * 2);
       g.fill();
     }
-    // Fine natural rock cracks & mineral grain
-    for (let i = 0; i < 160; i++) {
+    // Fine natural rock cracks & mineral veins
+    for (let i = 0; i < 190; i++) {
       const x = (Math.sin(i * 45.164) * 0.5 + 0.5) * 512;
       const y = (Math.sin(i * 93.719) * 0.5 + 0.5) * 512;
-      g.strokeStyle = i % 3 === 0 ? 'rgba(28, 30, 35, 0.42)' : 'rgba(155, 160, 168, 0.22)';
+      g.strokeStyle = i % 3 === 0 ? 'rgba(15, 14, 14, 0.52)' : (isDark ? 'rgba(120, 126, 136, 0.22)' : 'rgba(182, 148, 114, 0.25)');
       g.lineWidth = 1 + (i % 3);
       g.beginPath();
       g.moveTo(x, y);
-      g.lineTo(x + Math.cos(i) * 28, y + Math.sin(i * 1.7) * 18);
+      g.lineTo(x + Math.cos(i) * 32, y + Math.sin(i * 1.7) * 20);
       g.stroke();
     }
     const mapTex = new THREE.CanvasTexture(cCol);
@@ -103,18 +118,18 @@ export function createInggiProjectorStage(container) {
     mapTex.wrapT = THREE.RepeatWrapping;
     mapTex.repeat.set(2, 2);
 
-    // Matching high-contrast rocky bump/roughness map
+    // High-contrast natural rock bump map
     const cBump = document.createElement('canvas');
     cBump.width = 256; cBump.height = 256;
     const gb = cBump.getContext('2d');
     gb.fillStyle = '#808080';
     gb.fillRect(0, 0, 256, 256);
-    for (let i = 0; i < 360; i++) {
+    for (let i = 0; i < 420; i++) {
       const x = (Math.sin(i * 19.31) * 0.5 + 0.5) * 256;
       const y = (Math.sin(i * 63.77) * 0.5 + 0.5) * 256;
-      const r = 4 + (i % 18);
-      const shade = i % 2 === 0 ? 185 : 55;
-      gb.fillStyle = `rgba(${shade},${shade},${shade},0.38)`;
+      const r = 3 + (i % 18);
+      const shade = i % 2 === 0 ? 195 : 48;
+      gb.fillStyle = `rgba(${shade},${shade},${shade},0.42)`;
       gb.beginPath();
       gb.arc(x, y, r, 0, Math.PI * 2);
       gb.fill();
@@ -126,31 +141,165 @@ export function createInggiProjectorStage(container) {
     return { mapTex, bumpTex };
   }
 
-  const rockTexMain = createNaturalRockTextures(false);
-  const rockTexMoss = createNaturalRockTextures(true);
+  // Procedural Short Green Grass + Light-Brown Natural Soil Floor Texture
+  function createGrassEarthTextures() {
+    const cCol = document.createElement('canvas');
+    cCol.width = 512; cCol.height = 512;
+    const g = cCol.getContext('2d');
 
-  const mRockMain = new THREE.MeshPhysicalMaterial({
-    map: rockTexMain.mapTex,
-    bumpMap: rockTexMain.bumpTex,
-    bumpScale: 0.065,
-    roughness: 0.86,
-    metalness: 0.06,
-    clearcoat: 0.08,
-    clearcoatRoughness: 0.72,
-  });
-  const mRockMoss = new THREE.MeshPhysicalMaterial({
-    map: rockTexMoss.mapTex,
-    bumpMap: rockTexMoss.bumpTex,
+    // Base lush short green meadow
+    g.fillStyle = '#47823a';
+    g.fillRect(0, 0, 512, 512);
+
+    // Organic light-brown soil clearing & natural dirt patches
+    const soilGrad = g.createRadialGradient(256, 286, 24, 256, 275, 195);
+    soilGrad.addColorStop(0, 'rgba(174, 134, 92, 0.96)');
+    soilGrad.addColorStop(0.55, 'rgba(156, 118, 78, 0.78)');
+    soilGrad.addColorStop(0.82, 'rgba(120, 108, 66, 0.35)');
+    soilGrad.addColorStop(1, 'rgba(71, 130, 58, 0)');
+    g.fillStyle = soilGrad;
+    g.fillRect(0, 0, 512, 512);
+
+    // Scattered light-brown dirt mottling & varied green grass patches
+    for (let i = 0; i < 650; i++) {
+      const x = (Math.sin(i * 15.731) * 0.5 + 0.5) * 512;
+      const y = (Math.sin(i * 67.129) * 0.5 + 0.5) * 512;
+      const distCenter = Math.hypot(x - 256, y - 280);
+      const r = 6 + (i % 24);
+      if (distCenter < 145 && i % 3 !== 0) {
+        // Light brown soil grain & pebbles
+        const rC = 148 + (i % 40);
+        const gC = 112 + (i % 32);
+        const bC = 76 + (i % 24);
+        g.fillStyle = `rgba(${rC}, ${gC}, ${bC}, 0.32)`;
+      } else {
+        // Short green grass patches
+        const gC = 108 + (i % 56);
+        g.fillStyle = `rgba(${56 + (i % 34)}, ${gC}, ${42 + (i % 22)}, 0.34)`;
+      }
+      g.beginPath();
+      g.ellipse(x, y, r, r * 0.75, (i % 5) * 0.6, 0, Math.PI * 2);
+      g.fill();
+    }
+
+    // Fine short grass blade strokes across the green zones
+    for (let i = 0; i < 1600; i++) {
+      const x = (Math.sin(i * 31.415) * 0.5 + 0.5) * 512;
+      const y = (Math.sin(i * 91.113) * 0.5 + 0.5) * 512;
+      const distCenter = Math.hypot(x - 256, y - 280);
+      if (distCenter < 105 && i % 4 !== 0) continue;
+      g.strokeStyle = i % 2 === 0 ? 'rgba(104, 178, 76, 0.55)' : 'rgba(54, 110, 44, 0.55)';
+      g.lineWidth = 1.5;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + (i % 5) - 2, y - 6 - (i % 6));
+      g.stroke();
+    }
+
+    const mapTex = new THREE.CanvasTexture(cCol);
+    mapTex.colorSpace = THREE.SRGBColorSpace;
+    mapTex.anisotropy = 8;
+
+    // Ground bump map
+    const cBump = document.createElement('canvas');
+    cBump.width = 256; cBump.height = 256;
+    const gb = cBump.getContext('2d');
+    gb.fillStyle = '#808080';
+    gb.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 700; i++) {
+      const x = (Math.sin(i * 23.17) * 0.5 + 0.5) * 256;
+      const y = (Math.sin(i * 81.43) * 0.5 + 0.5) * 256;
+      gb.fillStyle = i % 2 === 0 ? 'rgba(175,175,175,0.45)' : 'rgba(70,70,70,0.45)';
+      gb.fillRect(x, y, 2, 4);
+    }
+    const bumpTex = new THREE.CanvasTexture(cBump);
+    bumpTex.wrapS = THREE.RepeatWrapping;
+    bumpTex.wrapT = THREE.RepeatWrapping;
+    bumpTex.repeat.set(4, 4);
+    return { mapTex, bumpTex };
+  }
+
+  // Natural Tree Bark Texture
+  function createBarkTexture() {
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const g = c.getContext('2d');
+    g.fillStyle = '#5a3d28';
+    g.fillRect(0, 0, 256, 256);
+    for (let i = 0; i < 180; i++) {
+      const x = (i * 17) % 256;
+      const w = 3 + (i % 7);
+      g.fillStyle = i % 2 === 0 ? 'rgba(42, 26, 15, 0.55)' : 'rgba(112, 79, 52, 0.35)';
+      g.fillRect(x, 0, w, 256);
+    }
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(2, 3);
+    return tex;
+  }
+
+  const rockTexBrown = createNaturalRockTextures('brown');
+  const rockTexBlack = createNaturalRockTextures('black');
+  const grassEarthTex = createGrassEarthTextures();
+  const barkTex = createBarkTexture();
+
+  const mRockBrown = new THREE.MeshPhysicalMaterial({
+    map: rockTexBrown.mapTex,
+    bumpMap: rockTexBrown.bumpTex,
     bumpScale: 0.072,
     roughness: 0.88,
     metalness: 0.04,
-    sheen: 0.25,
-    sheenRoughness: 0.85,
-    sheenColor: new THREE.Color(0x6fa866),
+    clearcoat: 0.06,
+    clearcoatRoughness: 0.78,
+  });
+  const mRockBlack = new THREE.MeshPhysicalMaterial({
+    map: rockTexBlack.mapTex,
+    bumpMap: rockTexBlack.bumpTex,
+    bumpScale: 0.078,
+    roughness: 0.82,
+    metalness: 0.08,
+    clearcoat: 0.12,
+    clearcoatRoughness: 0.65,
+  });
+  const mBark = new THREE.MeshStandardMaterial({
+    map: barkTex,
+    bumpMap: barkTex,
+    bumpScale: 0.055,
+    roughness: 0.92,
+    metalness: 0.02,
+  });
+  const mLeafDeep = new THREE.MeshPhysicalMaterial({
+    color: 0x2d6a2e,
+    roughness: 0.72,
+    sheen: 0.45,
+    sheenRoughness: 0.65,
+    sheenColor: new THREE.Color(0x7ac766),
+    bumpMap: rockTexBrown.bumpTex,
+    bumpScale: 0.025,
+  });
+  const mLeafMid = new THREE.MeshPhysicalMaterial({
+    color: 0x3e893b,
+    roughness: 0.68,
+    sheen: 0.50,
+    sheenRoughness: 0.60,
+    sheenColor: new THREE.Color(0x9ce07e),
+    bumpMap: rockTexBrown.bumpTex,
+    bumpScale: 0.025,
+  });
+  const mLeafSun = new THREE.MeshPhysicalMaterial({
+    color: 0x56a848,
+    roughness: 0.64,
+    sheen: 0.55,
+    sheenRoughness: 0.55,
+    sheenColor: new THREE.Color(0xc5f298),
+    bumpMap: rockTexBrown.bumpTex,
+    bumpScale: 0.020,
   });
 
-  // Sculpted organic vertex-displaced 3D rock generator (natural craggy facets!)
-  function createNaturalRockMesh(radius, seed, scaleVec, mossy = false) {
+  // Sculpted organic vertex-displaced 3D rock generator (natural brown & volcanic black!)
+  function createNaturalRockMesh(radius, seed, scaleVec, isBlack = false) {
     const geo = new THREE.IcosahedronGeometry(radius, 3);
     const pos = geo.attributes.position;
     const v = new THREE.Vector3();
@@ -168,68 +317,182 @@ export function createInggiProjectorStage(container) {
       pos.setXYZ(i, v.x, v.y, v.z);
     }
     geo.computeVertexNormals();
-    const mesh = new THREE.Mesh(geo, mossy ? mRockMoss : mRockMain);
+    const mesh = new THREE.Mesh(geo, isBlack ? mRockBlack : mRockBrown);
     mesh.scale.set(...scaleVec);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
     return mesh;
   }
 
-  // Subtle dark basalt stone arena floor with soft radial fade into projector background
+  // Lush Shady Tree Builder (pohon rindang & rimbun di area belakang!)
+  function createLushTree(scale = 1.0, seed = 1.0) {
+    const tree = new THREE.Group();
+    // Main trunk + flared roots
+    const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.28, 2.2, 14), mBark);
+    trunk.position.y = 1.1;
+    trunk.castShadow = true;
+    trunk.receiveShadow = true;
+    tree.add(trunk);
+
+    // 3 sturdy branches reaching into the lush canopy
+    const branches = [
+      { pos: [-0.28, 1.95, 0.06], rot: [0.1, 0, 0.58], len: 1.05 },
+      { pos: [0.30, 2.02, -0.08], rot: [-0.12, 0, -0.55], len: 1.08 },
+      { pos: [0.02, 2.10, 0.24], rot: [0.48, 0, 0.06], len: 0.92 },
+    ];
+    for (const br of branches) {
+      const bm = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.12, br.len, 10), mBark);
+      bm.position.set(...br.pos);
+      bm.rotation.set(...br.rot);
+      bm.castShadow = true;
+      tree.add(bm);
+    }
+
+    // Multi-layered dense leafy canopy (14 organic clusters for rich shady volume!)
+    const leafMats = [mLeafDeep, mLeafMid, mLeafSun];
+    const canopyClusters = [
+      [0, 2.95, 0, 1.05, 1],
+      [-0.85, 2.55, 0.22, 0.86, 0],
+      [0.88, 2.60, 0.15, 0.88, 1],
+      [-0.45, 2.75, -0.68, 0.82, 0],
+      [0.52, 2.78, -0.62, 0.84, 0],
+      [0.05, 2.58, 0.78, 0.80, 1],
+      [-0.78, 2.98, -0.25, 0.76, 1],
+      [0.75, 3.02, -0.18, 0.78, 2],
+      [-0.32, 3.38, 0.18, 0.74, 2],
+      [0.36, 3.42, -0.12, 0.72, 2],
+      [0, 3.65, 0.05, 0.68, 2],
+      [-1.18, 2.35, -0.15, 0.66, 0],
+      [1.18, 2.38, -0.10, 0.68, 1],
+      [0.0, 2.32, -0.88, 0.72, 0],
+    ];
+    canopyClusters.forEach(([cx, cy, cz, cr, mIdx], idx) => {
+      const geo = new THREE.IcosahedronGeometry(cr, 2);
+      const pos = geo.attributes.position;
+      const v = new THREE.Vector3();
+      for (let i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        const bump = 1 + Math.sin(v.x * 4.5 + seed + idx) * Math.cos(v.y * 4.2 + idx) * 0.16;
+        v.multiplyScalar(bump);
+        pos.setXYZ(i, v.x, v.y * 0.82, v.z);
+      }
+      geo.computeVertexNormals();
+      const foliage = new THREE.Mesh(geo, leafMats[mIdx]);
+      foliage.position.set(cx, cy, cz);
+      foliage.castShadow = true;
+      foliage.receiveShadow = true;
+      tree.add(foliage);
+    });
+
+    tree.scale.setScalar(scale);
+    return tree;
+  }
+
+  // Short Green Grass + Light-Brown Earth Floor with soft radial fade into projector background
   const floorAlphaCanvas = document.createElement('canvas');
   floorAlphaCanvas.width = 256; floorAlphaCanvas.height = 256;
   const fg = floorAlphaCanvas.getContext('2d');
-  const fGrad = fg.createRadialGradient(128, 128, 38, 128, 128, 126);
-  fGrad.addColorStop(0, 'rgba(255,255,255,0.92)');
-  fGrad.addColorStop(0.68, 'rgba(255,255,255,0.58)');
+  const fGrad = fg.createRadialGradient(128, 128, 48, 128, 128, 126);
+  fGrad.addColorStop(0, 'rgba(255,255,255,0.98)');
+  fGrad.addColorStop(0.72, 'rgba(255,255,255,0.72)');
   fGrad.addColorStop(1, 'rgba(255,255,255,0)');
   fg.fillStyle = fGrad;
   fg.fillRect(0, 0, 256, 256);
   const floorAlphaTex = new THREE.CanvasTexture(floorAlphaCanvas);
 
   const rockGround = new THREE.Mesh(
-    new THREE.CircleGeometry(6.8, 64),
+    new THREE.CircleGeometry(7.6, 64),
     new THREE.MeshStandardMaterial({
-      map: rockTexMain.mapTex,
-      bumpMap: rockTexMain.bumpTex,
-      bumpScale: 0.035,
+      map: grassEarthTex.mapTex,
+      bumpMap: grassEarthTex.bumpTex,
+      bumpScale: 0.032,
       alphaMap: floorAlphaTex,
       transparent: true,
-      color: 0x3b424d,
-      roughness: 0.92,
-      metalness: 0.05,
+      roughness: 0.94,
+      metalness: 0.02,
     })
   );
   rockGround.rotation.x = -Math.PI / 2;
-  rockGround.position.set(0, -0.004, -1.0);
+  rockGround.position.set(0, -0.004, -1.2);
   rockGround.receiveShadow = true;
   rockEnvGroup.add(rockGround);
 
-  // Scenic Natural 3D Rock Formations framing the wide arena (clear center so Inggi roams freely!)
+  // 220 Real 3D Short Green Grass Blades (InstancedMesh for ultra-fast RTX rendering!)
+  const bladeGeo = new THREE.ConeGeometry(0.024, 0.17, 4);
+  bladeGeo.translate(0, 0.085, 0);
+  const bladeMat = new THREE.MeshStandardMaterial({
+    color: 0x57a646,
+    roughness: 0.72,
+    metalness: 0.0,
+  });
+  const grassCount = 240;
+  const grassInst = new THREE.InstancedMesh(bladeGeo, bladeMat, grassCount);
+  grassInst.receiveShadow = true;
+  const dummy = new THREE.Object3D();
+  const bladeCol = new THREE.Color();
+  let placedBlades = 0;
+  for (let i = 0; i < 420 && placedBlades < grassCount; i++) {
+    const angle = (i * 2.39996) % (Math.PI * 2);
+    const radius = 1.45 + ((i * 0.618033) % 1) * 4.4;
+    const gx = Math.cos(angle) * radius * 1.15;
+    const gz = -1.2 + Math.sin(angle) * radius * 0.92;
+    // Keep center dirt path open where Inggi stands
+    if (Math.hypot(gx, gz) < 1.35 || gz > 1.8) continue;
+    dummy.position.set(gx, 0, gz);
+    dummy.rotation.set((Math.sin(i * 7.3) * 0.25), angle, (Math.cos(i * 5.1) * 0.25));
+    const hs = 0.65 + (i % 7) * 0.11;
+    dummy.scale.set(0.85 + (i % 4) * 0.15, hs, 0.85);
+    dummy.updateMatrix();
+    grassInst.setMatrixAt(placedBlades, dummy.matrix);
+    bladeCol.setHSL(0.28 + (i % 5) * 0.015, 0.48 + (i % 3) * 0.08, 0.36 + (i % 4) * 0.05);
+    grassInst.setColorAt(placedBlades, bladeCol);
+    placedBlades++;
+  }
+  grassInst.count = placedBlades;
+  grassInst.instanceMatrix.needsUpdate = true;
+  if (grassInst.instanceColor) grassInst.instanceColor.needsUpdate = true;
+  rockEnvGroup.add(grassInst);
+
+  // Scenic Natural Brown & Black 3D Rock Formations framing the wide arena
   const rockPlacements = [
-    // Deep background scenic cliff boulders (z = -4.2 to -5.5)
-    { r: 1.05, seed: 1.2, pos: [-3.4, 0.42, -4.4], rot: [0.1, 0.6, 0], scl: [1.45, 0.95, 1.1], mossy: true },
-    { r: 1.25, seed: 2.7, pos: [-1.4, 0.55, -5.1], rot: [0, 1.2, 0.08], scl: [1.55, 1.08, 1.05], mossy: false },
-    { r: 1.15, seed: 4.1, pos: [1.6, 0.48, -5.0], rot: [0.05, 2.3, -0.06], scl: [1.5, 1.0, 1.1], mossy: true },
-    { r: 1.10, seed: 5.8, pos: [3.6, 0.45, -4.3], rot: [0, 0.4, 0], scl: [1.4, 0.92, 1.15], mossy: false },
-    // Midground flanking boulders (left & right framing depth)
-    { r: 0.68, seed: 7.3, pos: [-3.5, 0.22, -2.1], rot: [0.1, 1.8, 0], scl: [1.25, 0.72, 1.05], mossy: true },
-    { r: 0.64, seed: 8.9, pos: [3.5, 0.20, -2.2], rot: [0, 2.6, 0.05], scl: [1.3, 0.68, 1.0], mossy: false },
-    { r: 0.46, seed: 10.4, pos: [-2.8, 0.14, -3.3], rot: [0, 0.9, 0], scl: [1.2, 0.62, 0.95], mossy: false },
-    { r: 0.50, seed: 11.7, pos: [2.7, 0.15, -3.4], rot: [0.06, 1.4, 0], scl: [1.18, 0.65, 1.0], mossy: true },
+    // Deep background brown & volcanic black cliff boulders
+    { r: 1.05, seed: 1.2, pos: [-3.5, 0.42, -4.4], rot: [0.1, 0.6, 0], scl: [1.45, 0.95, 1.1], black: false },
+    { r: 1.22, seed: 2.7, pos: [-1.5, 0.52, -5.0], rot: [0, 1.2, 0.08], scl: [1.52, 1.05, 1.05], black: true },
+    { r: 1.14, seed: 4.1, pos: [1.6, 0.48, -4.9], rot: [0.05, 2.3, -0.06], scl: [1.48, 0.98, 1.1], black: false },
+    { r: 1.08, seed: 5.8, pos: [3.6, 0.44, -4.3], rot: [0, 0.4, 0], scl: [1.38, 0.92, 1.15], black: true },
+    // Midground flanking brown & black boulders (left & right framing depth)
+    { r: 0.68, seed: 7.3, pos: [-3.5, 0.22, -2.1], rot: [0.1, 1.8, 0], scl: [1.25, 0.72, 1.05], black: true },
+    { r: 0.64, seed: 8.9, pos: [3.5, 0.20, -2.2], rot: [0, 2.6, 0.05], scl: [1.3, 0.68, 1.0], black: false },
+    { r: 0.46, seed: 10.4, pos: [-2.8, 0.14, -3.3], rot: [0, 0.9, 0], scl: [1.2, 0.62, 0.95], black: false },
+    { r: 0.50, seed: 11.7, pos: [2.7, 0.15, -3.4], rot: [0.06, 1.4, 0], scl: [1.18, 0.65, 1.0], black: true },
     // Foreground subtle accent stones & flat stepping rocks
-    { r: 0.34, seed: 13.2, pos: [-3.1, 0.08, 0.35], rot: [0, 0.5, 0], scl: [1.25, 0.48, 0.95], mossy: true },
-    { r: 0.32, seed: 15.1, pos: [3.15, 0.08, 0.25], rot: [0, 2.1, 0], scl: [1.2, 0.46, 1.0], mossy: false },
-    { r: 0.22, seed: 17.6, pos: [-2.35, 0.05, -0.8], rot: [0, 1.1, 0], scl: [1.3, 0.38, 1.1], mossy: false },
-    { r: 0.24, seed: 19.3, pos: [2.45, 0.05, -1.1], rot: [0, 2.8, 0], scl: [1.25, 0.40, 1.05], mossy: true },
-    { r: 0.18, seed: 21.8, pos: [-1.1, 0.03, -2.9], rot: [0, 0.3, 0], scl: [1.4, 0.30, 1.2], mossy: false },
-    { r: 0.20, seed: 24.2, pos: [1.25, 0.03, -2.7], rot: [0, 1.9, 0], scl: [1.35, 0.32, 1.1], mossy: true },
+    { r: 0.34, seed: 13.2, pos: [-3.1, 0.08, 0.35], rot: [0, 0.5, 0], scl: [1.25, 0.48, 0.95], black: false },
+    { r: 0.32, seed: 15.1, pos: [3.15, 0.08, 0.25], rot: [0, 2.1, 0], scl: [1.2, 0.46, 1.0], black: true },
+    { r: 0.22, seed: 17.6, pos: [-2.35, 0.05, -0.8], rot: [0, 1.1, 0], scl: [1.3, 0.38, 1.1], black: true },
+    { r: 0.24, seed: 19.3, pos: [2.45, 0.05, -1.1], rot: [0, 2.8, 0], scl: [1.25, 0.40, 1.05], black: false },
+    { r: 0.18, seed: 21.8, pos: [-1.1, 0.03, -2.9], rot: [0, 0.3, 0], scl: [1.4, 0.30, 1.2], black: false },
+    { r: 0.20, seed: 24.2, pos: [1.25, 0.03, -2.7], rot: [0, 1.9, 0], scl: [1.35, 0.32, 1.1], black: true },
   ];
   for (const rp of rockPlacements) {
-    const rk = createNaturalRockMesh(rp.r, rp.seed, rp.scl, rp.mossy);
+    const rk = createNaturalRockMesh(rp.r, rp.seed, rp.scl, rp.black);
     rk.position.set(...rp.pos);
     rk.rotation.set(...rp.rot);
     rockEnvGroup.add(rk);
+  }
+
+  // Lush Shady Forest Trees along the background perimeter (pohon rindang & rimbun!)
+  const treePlacements = [
+    { pos: [-4.6, 0, -4.9], rotY: 0.4, scale: 1.28, seed: 1.1 },
+    { pos: [-2.4, 0, -6.1], rotY: 1.8, scale: 1.42, seed: 2.6 },
+    { pos: [0.2, 0, -6.6], rotY: 3.1, scale: 1.50, seed: 4.3 },
+    { pos: [2.7, 0, -5.9], rotY: 0.9, scale: 1.38, seed: 5.9 },
+    { pos: [4.8, 0, -4.8], rotY: 2.4, scale: 1.24, seed: 7.4 },
+  ];
+  for (const tp of treePlacements) {
+    const tr = createLushTree(tp.scale, tp.seed);
+    tr.position.set(...tp.pos);
+    tr.rotation.y = tp.rotY;
+    rockEnvGroup.add(tr);
   }
 
   const stagePivot = new THREE.Group();
