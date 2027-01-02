@@ -44,8 +44,76 @@ npm run preview
 ```
 
 ### Integrasi Supabase (`angkasa-studio`)
+
+**Sumber kebenaran konfigurasi** — pakai nilai ini, jangan salin dari screenshot atau laporan percakapan:
+
+| | |
+|---|---|
+| Project name | `angkasa-studio` |
+| Project ref | `pbwrofsbzkwtfttdrurn` |
+| Project URL | `https://pbwrofsbzkwtfttdrurn.supabase.co` |
+| Region | `ap-southeast-1` (Singapura) |
+
+> Project ref pernah tersebar dalam bentuk salah ketik (`...sbzwkf...`, bukan `...sbzkwt...`).
+> Hostname salah itu **tidak terdaftar sama sekali** di DNS, jadi akan gagal dengan
+> `Could not resolve host`, bukan error yang jelas. Verifikasi ref dari
+> Dashboard → Project Settings → General, bukan dari salinan teks.
+
 - Koneksi client ada di [`src/lib/supabase.js`](src/lib/supabase.js) menggunakan `@supabase/supabase-js` dan **publishable key**.
+- Publishable key = role **`anon`**. Ini bukan `postgres`/service role, jadi izin bacanya
+  harus eksplisit. Lihat syarat di bawah.
 - Mendukung simpan/muat/hapus preset karakter secara cloud ke tabel `public.rig_presets` (melalui tab **Kustomisasi → Preset Cloud**) serta pencatatan sesi ke `public.showcase_sessions`.
+
+#### Tabel `public` yang dipakai web
+
+Semua difilter pada kolom `owner` (nilai bawaan `studio-local`, lihat `DEFAULT_OWNER`
+di `src/lib/supabase.js`). Baris dengan `owner` lain tidak akan muncul di aplikasi
+meskipun tabelnya terbaca.
+
+| Tabel | Isi |
+|---|---|
+| `presentation_images` | Gambar materi presentasi (slide proyektor) |
+| `knowledge_documents` | Dokumen materi yang dibaca AI + pencocokan gambar otomatis |
+| `stage_backgrounds` | Galeri background panggung (`.JPG`/`.PNG` & 3D `.GLB`) |
+| `visitor_memories` | Nama pengunjung, topik favorit, skor kuis |
+| `rig_presets` | Preset karakter cloud |
+| `showcase_sessions` | Log sesi peraga |
+
+#### Syarat akses — ini yang paling sering terlewat
+
+Tabel **ada** dan **berisi** tidak cukup. Web app hanya bisa membacanya kalau role
+`anon` sudah diberi `GRANT`. Tanpa itu responsnya HTTP 401 dengan kode Postgres
+`42501 (insufficient_privilege)`, dan aplikasi jatuh diam-diam ke `localStorage`.
+
+```sql
+grant usage on schema public to anon;
+grant select, insert, update, delete on
+  public.presentation_images, public.knowledge_documents,
+  public.stage_backgrounds,    public.visitor_memories,
+  public.rig_presets,          public.showcase_sessions
+to anon;
+```
+
+Skrip lengkap (diagnosa RLS, policy, verifikasi ulang): [`supabase/fix_anon_access.sql`](supabase/fix_anon_access.sql).
+
+Cara cek cepat tanpa membuka dashboard — ganti `<key>` dengan publishable key:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" \
+  -H "apikey: <key>" -H "Authorization: Bearer <key>" \
+  "https://pbwrofsbzkwtfttdrurn.supabase.co/rest/v1/stage_backgrounds?select=id&limit=1"
+```
+
+`200`/`206` = terhubung. `401` = `GRANT` belum dijalankan, bukan koneksi mati.
+
+**Penting saat mendiagnosis:** angka baris yang dilihat dari Dashboard memakai role
+`postgres`, sementara browser memakai role `anon`. Dashboard yang menunjukkan
+"6 gambar, 8 dokumen" **bukan** bukti web app bisa membacanya.
+
+#### CI
+
+`VITE_SUPABASE_URL` di-hardcode di [`.github/workflows/deploy-web-pages.yml`](.github/workflows/deploy-web-pages.yml).
+Yang disimpan sebagai Actions secret hanya `SUPABASE_PUBLISHABLE_KEY` dan `GEMINI_API_KEY`.
 
 ---
 
