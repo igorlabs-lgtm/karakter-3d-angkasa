@@ -28,7 +28,22 @@ const fftHud = document.getElementById('fft-hud');
 const fftBars = Array.from(document.querySelectorAll('.fft-bar'));
 const micBarEl = document.getElementById('mic-bar');
 const subtitleBox = document.getElementById('subtitle-box');
+const speechSpeakerEl = document.getElementById('speech-speaker');
+const subtitleTextEl = document.getElementById('subtitle-text');
 const btnUnhide = document.getElementById('btn-unhide');
+
+function showSpeechBubble(text, speaker = 'inggi') {
+  if (!subtitleBox || !subtitleTextEl) return;
+  const isUser = speaker === 'user';
+  subtitleBox.classList.toggle('user-msg', isUser);
+  if (speechSpeakerEl) {
+    speechSpeakerEl.textContent = isUser ? 'KAMU 🎤' : `${(state?.personaName || 'INGGI').toUpperCase()} ♥`;
+  }
+  subtitleTextEl.textContent = text;
+  subtitleBox.classList.remove('pop');
+  void subtitleBox.offsetWidth;
+  subtitleBox.classList.add('pop');
+}
 const glbInput = document.getElementById('glb-file-input');
 const camPip = document.getElementById('cam-pip');
 const camVideo = document.getElementById('cam-video');
@@ -104,6 +119,7 @@ function flushPlayback() {
   activeSources.forEach((s) => { try { s.stop(); } catch (e) {} });
   activeSources = [];
   nextPlayTime = 0;
+  subtitleBox?.classList.remove('speaking');
   if (state.active) stage3D.setAIState('LISTENING');
 }
 
@@ -129,11 +145,13 @@ function playPcm24kBase64(b64) {
   activeSources.push(src);
 
   stage3D.setAIState('SPEAKING');
+  subtitleBox?.classList.add('speaking');
   setStatus(`BERBICARA · Suara ${state.voice} (FFT Lip-Sync)`, '#fbbf24');
 
   src.onended = () => {
     activeSources = activeSources.filter((x) => x !== src);
     if (activeSources.length === 0 && state.active) {
+      subtitleBox?.classList.remove('speaking');
       stage3D.setAIState('LISTENING');
       setStatus(`MIC AKTIF (3:00) · ${state.personaName} Mendengarkan`, '#38bdf8');
     }
@@ -281,8 +299,8 @@ async function startLiveSession() {
     const sc = msg.serverContent;
     if (!sc) return;
     if (sc.interrupted) { flushPlayback(); return; }
-    if (sc.inputTranscription?.text) document.getElementById('subtitle-text').textContent = 'Anda: ' + sc.inputTranscription.text;
-    if (sc.outputTranscription?.text) document.getElementById('subtitle-text').textContent = `${state.personaName}: ` + sc.outputTranscription.text;
+    if (sc.inputTranscription?.text) showSpeechBubble(sc.inputTranscription.text, 'user');
+    if (sc.outputTranscription?.text) showSpeechBubble(sc.outputTranscription.text, 'inggi');
     if (sc.modelTurn?.parts) {
       for (const p of sc.modelTurn.parts) {
         if (p.inlineData?.data) playPcm24kBase64(p.inlineData.data);
@@ -502,7 +520,7 @@ document.getElementById('chat-form').addEventListener('submit', (e) => {
     startLiveSession();
     return;
   }
-  document.getElementById('subtitle-text').textContent = 'Anda: ' + txt;
+  showSpeechBubble(txt, 'user');
   ws.send(JSON.stringify({ realtimeInput: { text: txt } }));
 });
 
@@ -677,7 +695,6 @@ function toggleHud() {
   controlsPanel.classList.toggle('hidden', state.hudHidden);
   floatingStatus.classList.toggle('hidden', state.hudHidden);
   fftHud.classList.toggle('hidden', state.hudHidden);
-  subtitleBox.classList.toggle('hidden', state.hudHidden);
   camPip.classList.toggle('hidden', state.hudHidden || !state.camEnabled);
   btnUnhide.classList.toggle('hidden', !state.hudHidden);
 }

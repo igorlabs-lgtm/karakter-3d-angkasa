@@ -24,6 +24,12 @@ var status_label: Label
 var timer_label: Label
 var mic_meter: ProgressBar
 var subtitle_label: Label
+var speech_bubble_panel: PanelContainer
+var speech_bubble_style: StyleBoxFlat
+var speech_badge_panel: PanelContainer
+var speech_badge_style: StyleBoxFlat
+var speech_badge_label: Label
+var speech_tail_poly: Polygon2D
 var btn_power: Button
 var btn_mic: Button
 var btn_display_mode: Button
@@ -126,8 +132,8 @@ func _process(delta: float) -> void:
 
 	if _subtitle_clear_timer > 0.0:
 		_subtitle_clear_timer -= delta
-		if _subtitle_clear_timer <= 0.0 and subtitle_label:
-			subtitle_label.text = ""
+		if _subtitle_clear_timer <= 0.0 and speech_bubble_panel:
+			speech_bubble_panel.visible = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -258,10 +264,20 @@ func _on_speaking_changed(is_speaking: bool) -> void:
 	if is_speaking:
 		angkasa_rig.set_ai_state(AngkasaRig.AIState.SPEAKING)
 		fft_orb.set_state_color(Color(0.96, 0.57, 0.17))
+		if speech_bubble_style:
+			speech_bubble_style.border_color = Color("#F6922B")
+			speech_bubble_style.shadow_color = Color(0.96, 0.57, 0.17, 0.42)
+		if speech_tail_poly:
+			speech_tail_poly.color = Color("#F6922B")
 		_update_status_ui("BERBICARA (FFT Lip-Sync) · %s" % str(cfg.get("gemini_voice", "Leda")), Color(1.0, 0.84, 0.32))
 	else:
 		angkasa_rig.set_ai_state(AngkasaRig.AIState.LISTENING)
 		fft_orb.set_state_color(Color(0.36, 0.72, 0.89))
+		if speech_bubble_style:
+			speech_bubble_style.border_color = Color("#5CB8E4")
+			speech_bubble_style.shadow_color = Color(0.36, 0.72, 0.89, 0.36)
+		if speech_tail_poly:
+			speech_tail_poly.color = Color("#5CB8E4")
 		_update_status_ui("MIC MENDENGARKAN · Gemini 4 Live", Color(0.35, 0.95, 1.0))
 
 
@@ -292,11 +308,11 @@ func _on_expression_requested(expr: String, gest: String) -> void:
 
 
 func _on_ai_transcript(text: String) -> void:
-	_show_subtitle("%s: %s" % [str(cfg.get("persona_name", "Inggi")), text])
+	_show_subtitle(text, false)
 
 
 func _on_user_transcript(text: String) -> void:
-	_show_subtitle("Anda: %s" % text)
+	_show_subtitle(text, true)
 
 
 func _on_supabase_preset_loaded(preset: Dictionary) -> void:
@@ -304,10 +320,27 @@ func _on_supabase_preset_loaded(preset: Dictionary) -> void:
 		angkasa_rig.apply_costume_colors(preset["colors"])
 
 
-func _show_subtitle(text: String) -> void:
-	if subtitle_label:
+func _show_subtitle(text: String, is_user: bool = false) -> void:
+	if subtitle_label and speech_bubble_panel:
 		subtitle_label.text = text
-		_subtitle_clear_timer = 7.0
+		speech_bubble_panel.visible = true
+		if speech_badge_label:
+			var pname := str(cfg.get("persona_name", "Inggi")).to_upper()
+			speech_badge_label.text = "KAMU" if is_user else "%s ♥" % pname
+		if speech_bubble_style and speech_badge_style:
+			if is_user:
+				speech_bubble_style.bg_color = Color(0.11, 0.31, 0.25, 0.93)
+				speech_bubble_style.border_color = Color("#63B85B")
+				speech_badge_style.bg_color = Color("#63B85B")
+				if speech_tail_poly:
+					speech_tail_poly.color = Color("#63B85B")
+			else:
+				speech_bubble_style.bg_color = Color(0.13, 0.35, 0.62, 0.94)
+				speech_bubble_style.border_color = Color("#5CB8E4")
+				speech_badge_style.bg_color = Color("#F6922B")
+				if speech_tail_poly:
+					speech_tail_poly.color = Color("#5CB8E4")
+		_subtitle_clear_timer = 10.0
 
 
 func _update_status_ui(text: String, col: Color) -> void:
@@ -531,7 +564,6 @@ func _toggle_fullscreen() -> void:
 func _toggle_hud() -> void:
 	hud_visible = not hud_visible
 	hud_panel.visible = hud_visible
-	subtitle_label.visible = hud_visible
 	if not hud_visible:
 		settings_panel.visible = false
 		bg_panel.visible = false
@@ -556,19 +588,84 @@ func _build_hud() -> void:
 	corner_toggle_btn.pressed.connect(_toggle_hud)
 	hud_layer.add_child(corner_toggle_btn)
 
+	# Inggi-Themed Right-Side Speech Bubble (White Font + Sky-Navy Block + Tail)
+	speech_bubble_panel = PanelContainer.new()
+	speech_bubble_panel.anchor_left = 0.58
+	speech_bubble_panel.anchor_right = 0.96
+	speech_bubble_panel.anchor_top = 0.18
+	speech_bubble_panel.anchor_bottom = 0.18
+	speech_bubble_panel.offset_left = 0
+	speech_bubble_panel.offset_right = 0
+	speech_bubble_panel.offset_top = 0
+	speech_bubble_panel.offset_bottom = 96
+	speech_bubble_panel.grow_vertical = Control.GROW_DIRECTION_END
+	speech_bubble_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	speech_bubble_style = StyleBoxFlat.new()
+	speech_bubble_style.bg_color = Color(0.13, 0.35, 0.62, 0.94)
+	speech_bubble_style.border_color = Color("#5CB8E4")
+	speech_bubble_style.set_border_width_all(3)
+	speech_bubble_style.corner_radius_top_left = 22
+	speech_bubble_style.corner_radius_top_right = 22
+	speech_bubble_style.corner_radius_bottom_right = 22
+	speech_bubble_style.corner_radius_bottom_left = 6
+	speech_bubble_style.shadow_color = Color(0.36, 0.72, 0.89, 0.38)
+	speech_bubble_style.shadow_size = 12
+	speech_bubble_style.content_margin_left = 18
+	speech_bubble_style.content_margin_right = 18
+	speech_bubble_style.content_margin_top = 12
+	speech_bubble_style.content_margin_bottom = 14
+	speech_bubble_panel.add_theme_stylebox_override("panel", speech_bubble_style)
+	hud_layer.add_child(speech_bubble_panel)
+
+	# Left-pointing speech tail toward Inggi
+	speech_tail_poly = Polygon2D.new()
+	speech_tail_poly.polygon = PackedVector2Array([
+		Vector2(0, 26),
+		Vector2(-18, 38),
+		Vector2(0, 48),
+	])
+	speech_tail_poly.color = Color("#5CB8E4")
+	speech_bubble_panel.add_child(speech_tail_poly)
+
+	var bubble_vbox := VBoxContainer.new()
+	bubble_vbox.add_theme_constant_override("separation", 8)
+	bubble_vbox.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speech_bubble_panel.add_child(bubble_vbox)
+
+	var badge_row := HBoxContainer.new()
+	badge_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	bubble_vbox.add_child(badge_row)
+
+	speech_badge_panel = PanelContainer.new()
+	speech_badge_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	speech_badge_style = StyleBoxFlat.new()
+	speech_badge_style.bg_color = Color("#F6922B")
+	speech_badge_style.border_color = Color("#DF423B")
+	speech_badge_style.set_border_width_all(1)
+	speech_badge_style.set_corner_radius_all(999)
+	speech_badge_style.content_margin_left = 10
+	speech_badge_style.content_margin_right = 10
+	speech_badge_style.content_margin_top = 3
+	speech_badge_style.content_margin_bottom = 3
+	speech_badge_panel.add_theme_stylebox_override("panel", speech_badge_style)
+	badge_row.add_child(speech_badge_panel)
+
+	speech_badge_label = Label.new()
+	speech_badge_label.text = "INGGI ♥"
+	speech_badge_label.add_theme_font_size_override("font_size", 12)
+	speech_badge_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	speech_badge_panel.add_child(speech_badge_label)
+
 	subtitle_label = Label.new()
-	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_label.text = "Haiii Kakak~! Klik 'Sesi Mic (3:00)' untuk ngobrol bareng Inggi ya!"
+	subtitle_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	subtitle_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle_label.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
-	subtitle_label.offset_left = 48
-	subtitle_label.offset_right = -48
-	subtitle_label.offset_top = -195
-	subtitle_label.offset_bottom = -138
-	subtitle_label.add_theme_font_size_override("font_size", 18)
-	subtitle_label.add_theme_color_override("font_color", Color(0.98, 0.98, 1.0))
-	subtitle_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.85))
-	subtitle_label.add_theme_constant_override("outline_size", 5)
-	hud_layer.add_child(subtitle_label)
+	subtitle_label.add_theme_font_size_override("font_size", 19)
+	subtitle_label.add_theme_color_override("font_color", Color(1.0, 1.0, 1.0))
+	subtitle_label.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.45))
+	subtitle_label.add_theme_constant_override("outline_size", 2)
+	bubble_vbox.add_child(subtitle_label)
 
 	hud_panel = PanelContainer.new()
 	hud_panel.set_anchors_preset(Control.PRESET_BOTTOM_WIDE)
