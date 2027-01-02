@@ -6,6 +6,9 @@ import {
   fetchPresentationImages,
   savePresentationImage,
   deletePresentationImage,
+  fetchVisitorMemories,
+  upsertVisitorMemory,
+  deleteVisitorMemory,
 } from '../lib/supabase.js';
 import {
   playHologramSpawnSfx,
@@ -300,22 +303,72 @@ async function startLiveSession() {
           responseModalities: ['AUDIO'],
           speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: state.voice || 'Leda' } } },
         },
-        systemInstruction: { parts: [{ text: state.personaPrompt }] },
+        systemInstruction: { parts: [{ text: buildDynamicSystemPrompt() }] },
         inputAudioTranscription: {},
         outputAudioTranscription: {},
         tools: [{
-          functionDeclarations: [{
-            name: 'set_angkasa_expression',
-            description: 'Ubah ekspresi dan gestur 3D Inggi',
-            parameters: {
-              type: 'OBJECT',
-              properties: {
-                expression: { type: 'STRING', enum: ['happy', 'excited', 'surprised', 'thinking', 'wink', 'laughing', 'sleepy'] },
-                gesture: { type: 'STRING', enum: ['none', 'welcome', 'pointing', 'jumping', 'thinking', 'thumbs_up', 'celebrate'] },
+          functionDeclarations: [
+            {
+              name: 'set_angkasa_expression',
+              description: 'Ubah ekspresi wajah dan gestur 3D Inggi',
+              parameters: {
+                type: 'OBJECT',
+                properties: {
+                  expression: { type: 'STRING', enum: ['happy', 'excited', 'surprised', 'thinking', 'wink', 'laughing', 'sleepy'] },
+                  gesture: { type: 'STRING', enum: ['none', 'welcome', 'pointing', 'jumping', 'thinking', 'thumbs_up', 'celebrate'] },
+                },
+                required: ['expression'],
               },
-              required: ['expression'],
             },
-          }],
+            {
+              name: 'show_material_slide',
+              description: 'Tampilkan dan ganti slide Materi Gambar di layar sebelah kanan sambil Inggi menunjuk ke arah gambar tersebut',
+              parameters: {
+                type: 'OBJECT',
+                properties: {
+                  slide_number: { type: 'INTEGER', description: 'Nomor urutan slide mulai dari 1 (misal 1, 2, 3)' },
+                  query: { type: 'STRING', description: 'Kata kunci judul/topik gambar yang ingin ditampilkan jika nomor tidak pasti' },
+                },
+              },
+            },
+            {
+              name: 'remember_visitor',
+              description: 'Simpan nama pengunjung, hobi/topik favorit, atau catatan penting ke memori database Supabase agar Inggi selalu ingat',
+              parameters: {
+                type: 'OBJECT',
+                properties: {
+                  visitor_name: { type: 'STRING', description: 'Nama pengunjung' },
+                  favorite_topic: { type: 'STRING', description: 'Topik favorit atau hobi pengunjung' },
+                  notes: { type: 'STRING', description: 'Catatan singkat tentang pengunjung' },
+                },
+                required: ['visitor_name'],
+              },
+            },
+            {
+              name: 'update_quiz_score',
+              description: 'Tambahkan skor kuis pengunjung saat bermain Mode Kuis Interaktif dan rayakan jika jawaban benar',
+              parameters: {
+                type: 'OBJECT',
+                properties: {
+                  visitor_name: { type: 'STRING', description: 'Nama pengunjung yang sedang ikut kuis' },
+                  points: { type: 'INTEGER', description: 'Jumlah poin yang ditambahkan (misal 10)' },
+                  is_correct: { type: 'BOOLEAN', description: 'True jika jawaban benar' },
+                },
+                required: ['is_correct'],
+              },
+            },
+            {
+              name: 'move_inggi_stage',
+              description: 'Gerakkan Inggi berjalan maju, mundur, ke samping kiri/kanan, berputar 360 derajat, atau kembali ke tengah panggung',
+              parameters: {
+                type: 'OBJECT',
+                properties: {
+                  action: { type: 'STRING', enum: ['forward', 'backward', 'left', 'right', 'spin', 'center'] },
+                },
+                required: ['action'],
+              },
+            },
+          ],
         }],
       },
     }));
@@ -341,22 +394,45 @@ async function startLiveSession() {
         pendingVisitorText = '';
         ws.send(JSON.stringify({ realtimeInput: { text: queued } }));
       } else {
-        ws.send(JSON.stringify({ realtimeInput: { text: `Sapa pengguna dengan ceria, centil, dan lucu sebagai ${state.personaName}!` } }));
+        ws.send(JSON.stringify({ realtimeInput: { text: buildModeOpeningPrompt() } }));
       }
       return;
     }
 
     if (msg.toolCall?.functionCalls) {
-      const responses = msg.toolCall.functionCalls.map((fc) => {
-        if (fc.name === 'set_angkasa_expression' && fc.args) {
-          if (fc.args.expression) {
-            stage3D.setExpression(fc.args.expression);
-            if (fxCfg.exprSfx) playExpressionFx(fc.args.expression, fxCfg.volume);
+      const responses = await Promise.all(msg.toolCall.functionCalls.map(async (fc) => {
+        const args = fc.args || {};
+        if (fc.name === 'set_angkasa_expression') {
+          if (args.expression) {
+            stage3D.setExpression(args.expression);
+            if (fxCfg.exprSfx) playExpressionFx(args.expression, fxCfg.volume);
           }
-          if (fc.args.gesture && fc.args.gesture !== 'none') stage3D.setGesture(fc.args.gesture, 2.6);
+          if (args.gesture && args.gesture !== 'none') stage3D.setGesture(args.gesture, 2.6);
+          return { id: fc.id, name: fc.name, response: { status: 'ok' } };
+        }
+        if (fc.name === 'show_material_slide') {
+          const res = handleAiShowMaterialSlide(args.slide_number, args.query);
+          return { id: fc.id, name: fc.name, response: res };
+        }
+        if (fc.name === 'remember_visitor') {
+          const res = await handleAiRememberVisitor(args.visitor_name, args.favorite_topic, args.notes);
+          return { id: fc.id, name: fc.name, response: res };
+        }
+        if (fc.name === 'update_quiz_score') {
+          const res = await handleAiUpdateQuizScore(args.visitor_name, args.points, args.is_correct);
+          return { id: fc.id, name: fc.name, response: res };
+        }
+        if (fc.name === 'move_inggi_stage') {
+          if (args.action === 'spin') {
+            stage3D.triggerSpin();
+            if (fxCfg.exprSfx) playExpressionFx('celebrate', fxCfg.volume);
+          } else if (args.action) {
+            stage3D.moveStep(args.action);
+          }
+          return { id: fc.id, name: fc.name, response: { status: 'ok', action: args.action } };
         }
         return { id: fc.id, name: fc.name, response: { status: 'ok' } };
-      });
+      }));
       ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
       return;
     }
@@ -1556,6 +1632,250 @@ window.addEventListener('keydown', (e) => {
 
 syncFxPanelUI();
 initPermanentQrAndRealtime();
+
+// --- VISITOR MEMORY (SUPABASE), INTERACTIVE QUIZ, AUTO-SLIDE PRESENTATION & STORYTELLING ---
+const quizPill = document.getElementById('quiz-pill');
+const quizPillText = document.getElementById('quiz-pill-text');
+const memoryDbStatus = document.getElementById('memory-db-status');
+const visitorMemoryList = document.getElementById('visitor-memory-list');
+const inpVisitorName = document.getElementById('inp-visitor-name');
+const inpVisitorTopic = document.getElementById('inp-visitor-topic');
+
+const memoryState = {
+  visitors: [],
+  activeVisitorName: localStorage.getItem('inggi_active_visitor') || '',
+  mode: 'chat', // 'chat' | 'presentation' | 'quiz' | 'storytelling'
+  quizScore: 0,
+};
+if (inpVisitorName && memoryState.activeVisitorName) {
+  inpVisitorName.value = memoryState.activeVisitorName;
+}
+
+function buildDynamicSystemPrompt() {
+  let prompt = state.personaPrompt || PRESETS.inggi.prompt;
+
+  if (memoryState.visitors.length > 0) {
+    const summary = memoryState.visitors
+      .slice(0, 8)
+      .map((v) => `${v.visitor_name}${v.favorite_topic ? ` (suka ${v.favorite_topic})` : ''}${v.quiz_score ? ` [skor kuis: ${v.quiz_score}]` : ''}`)
+      .join('; ');
+    prompt += `\n\n[MEMORI PENGUNJUNG SUPABASE]: Kamu mengingat pengunjung-pengunjung ini: ${summary}.`;
+  }
+  if (memoryState.activeVisitorName) {
+    prompt += ` Pengunjung yang sedang berbicara sekarang bernama "${memoryState.activeVisitorName}" — sapa akrab dengan namanya!`;
+  }
+  prompt += ' Jika pengunjung menyebutkan nama atau kesukaannya, selalu panggil tool remember_visitor agar kamu mengingatnya selamanya!';
+
+  if (mediaState.items.length > 0) {
+    const slides = mediaState.items
+      .map((it, idx) => `Slide ${idx + 1}: "${it.title}"${it.description ? ` — ${it.description}` : ''}`)
+      .join(' | ');
+    prompt += `\n\n[MATERI GAMBAR DI LAYAR KANAN]: Tersedia ${mediaState.items.length} slide: ${slides}. ` +
+      'Saat menjelaskan materi atau presentasi, panggil tool show_material_slide(slide_number) agar gambar langsung muncul di layar kanan sambil kamu menunjuk ke arahnya!';
+  }
+
+  if (memoryState.mode === 'presentation') {
+    prompt += '\n\n[MODE AKTIF: PRESENTASI PAMERAN]: Kamu adalah presenter cilik ceria! Presentasikan slide Materi Gambar satu per satu dengan memanggil show_material_slide secara berurutan sambil menunjuk gambar dan menjelaskan singkat menarik (2-3 kalimat per slide), lalu tanya apakah pengunjung ingin lanjut ke slide berikutnya.';
+  } else if (memoryState.mode === 'quiz') {
+    prompt += '\n\n[MODE AKTIF: KUIS INTERAKTIF]: Kamu adalah host kuis ceria! Berikan 1 pertanyaan kuis seru (bisa tentang pengetahuan umum, hewan, luar angkasa, atau slide Materi Gambar). Setiap kali pengunjung menjawab, panggil tool update_quiz_score(visitor_name, points, is_correct) — beri 10 poin jika benar dan rayakan dengan gembira!';
+  } else if (memoryState.mode === 'storytelling') {
+    prompt += '\n\n[MODE AKTIF: STORYTELLING / DONGENG INTERAKTIF]: Ceritakan kisah petualangan seru bertahap (2-3 kalimat lalu ajak pengunjung memilih kelanjutan cerita!), gunakan ekspresi wajah beragam, panggil move_inggi_stage(spin/forward/left/right), dan tampilkan slide gambar yang cocok jika tersedia!';
+  }
+
+  return prompt;
+}
+
+function buildModeOpeningPrompt() {
+  const nameTag = memoryState.activeVisitorName ? ` Sapa khusus Kak ${memoryState.activeVisitorName}!` : '';
+  if (memoryState.mode === 'presentation') {
+    return `Mulai Mode Presentasi Pameran!${nameTag} Panggil show_material_slide(1) untuk menampilkan slide pertama di layar kanan sambil menunjuk dan menjelaskannya dengan ceria!`;
+  }
+  if (memoryState.mode === 'quiz') {
+    return `Mulai Mode Kuis Interaktif!${nameTag} Ajak pengunjung main kuis seru dan langsung berikan pertanyaan kuis nomor 1!`;
+  }
+  if (memoryState.mode === 'storytelling') {
+    return `Mulai Mode Dongeng Interaktif!${nameTag} Mulai cerita petualangan seru dalam 2-3 kalimat lalu tanyakan pilihan kepada pengunjung!`;
+  }
+  return `Sapa pengguna dengan ceria, centil, dan lucu sebagai ${state.personaName}!${nameTag}`;
+}
+
+function handleAiShowMaterialSlide(slideNumber, query) {
+  if (!mediaState.items.length) {
+    return { status: 'no_slides', message: 'Belum ada materi gambar di database.' };
+  }
+  let targetIdx = -1;
+  if (typeof slideNumber === 'number' && slideNumber >= 1 && slideNumber <= mediaState.items.length) {
+    targetIdx = Math.floor(slideNumber) - 1;
+  } else if (query) {
+    const q = String(query).toLowerCase();
+    targetIdx = mediaState.items.findIndex(
+      (it) => String(it.title || '').toLowerCase().includes(q) || String(it.description || '').toLowerCase().includes(q)
+    );
+  }
+  if (targetIdx < 0) targetIdx = (mediaState.index + 1) % mediaState.items.length;
+
+  mediaState.index = targetIdx;
+  mediaState.visible = true;
+  renderActiveSlide();
+  // Step slightly left and point gracefully toward the right-side Material Screen!
+  stage3D.moveStep('left');
+  stage3D.setExpression('excited');
+  stage3D.setGesture('pointing', 3.4);
+  if (fxCfg.exprSfx) playExpressionFx('happy', fxCfg.volume);
+  const item = mediaState.items[targetIdx];
+  return {
+    status: 'shown',
+    slide_number: targetIdx + 1,
+    total_slides: mediaState.items.length,
+    title: item.title,
+    description: item.description || '',
+  };
+}
+
+async function handleAiRememberVisitor(visitorName, favoriteTopic = '', notes = '') {
+  const name = String(visitorName || '').trim();
+  if (!name) return { status: 'ignored' };
+  memoryState.activeVisitorName = name;
+  localStorage.setItem('inggi_active_visitor', name);
+  if (inpVisitorName) inpVisitorName.value = name;
+  if (isSupabaseConfigured) {
+    await upsertVisitorMemory({ visitor_name: name, favorite_topic: favoriteTopic, notes });
+    await loadVisitorMemories();
+  } else {
+    const exists = memoryState.visitors.find((v) => v.visitor_name.toLowerCase() === name.toLowerCase());
+    if (exists) {
+      if (favoriteTopic) exists.favorite_topic = favoriteTopic;
+      if (notes) exists.notes = notes;
+    } else {
+      memoryState.visitors.unshift({ id: 'local-' + Date.now(), visitor_name: name, favorite_topic: favoriteTopic, notes, quiz_score: 0, visits_count: 1 });
+    }
+    renderVisitorMemories();
+  }
+  setStatus(`Inggi mengingat "${name}" di Database ✓`, '#22c55e');
+  return { status: 'remembered', visitor_name: name };
+}
+
+async function handleAiUpdateQuizScore(visitorName, points = 10, isCorrect = true) {
+  const name = String(visitorName || memoryState.activeVisitorName || 'Tamu').trim();
+  const delta = isCorrect ? Math.max(1, Number(points) || 10) : 0;
+  memoryState.quizScore += delta;
+  if (quizPill && quizPillText) {
+    quizPill.classList.remove('hidden');
+    quizPillText.textContent = `🏆 Kuis (${name}) · Skor: ${memoryState.quizScore}`;
+  }
+  if (isCorrect) {
+    stage3D.setExpression('excited');
+    stage3D.setGesture('celebrate', 3.0);
+    stage3D.triggerSpin();
+    if (fxCfg.exprSfx) playExpressionFx('celebrate', fxCfg.volume);
+    if (isSupabaseConfigured) {
+      await upsertVisitorMemory({ visitor_name: name, score_delta: delta });
+      await loadVisitorMemories();
+    }
+  } else {
+    stage3D.setExpression('curious');
+    if (fxCfg.exprSfx) playExpressionFx('thinking', fxCfg.volume);
+  }
+  return { status: 'ok', visitor_name: name, total_score: memoryState.quizScore, is_correct: Boolean(isCorrect) };
+}
+
+function renderVisitorMemories() {
+  if (!visitorMemoryList) return;
+  visitorMemoryList.innerHTML = '';
+  if (!memoryState.visitors.length) {
+    visitorMemoryList.innerHTML = '<span style="font-size:11px;color:var(--muted);">Belum ada memori pengunjung. Sebutkan namamu saat bicara dengan Inggi atau input manual di atas!</span>';
+    return;
+  }
+  memoryState.visitors.slice(0, 12).forEach((v) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = memoryState.activeVisitorName.toLowerCase() === v.visitor_name.toLowerCase() ? 'active' : '';
+    chip.style.fontSize = '11px';
+    chip.textContent = `👤 ${v.visitor_name}${v.favorite_topic ? ` · ${v.favorite_topic}` : ''}${v.quiz_score ? ` · 🏆${v.quiz_score}` : ''}`;
+    chip.title = 'Klik untuk aktifkan pengunjung ini';
+    chip.addEventListener('click', () => {
+      memoryState.activeVisitorName = v.visitor_name;
+      memoryState.quizScore = v.quiz_score || 0;
+      localStorage.setItem('inggi_active_visitor', v.visitor_name);
+      if (inpVisitorName) inpVisitorName.value = v.visitor_name;
+      if (inpVisitorTopic) inpVisitorTopic.value = v.favorite_topic || '';
+      renderVisitorMemories();
+      setStatus(`Pengunjung aktif: ${v.visitor_name} ✓`, '#38bdf8');
+    });
+    visitorMemoryList.appendChild(chip);
+  });
+}
+
+async function loadVisitorMemories() {
+  if (isSupabaseConfigured) {
+    const { data, error } = await fetchVisitorMemories(20);
+    if (!error && Array.isArray(data)) {
+      memoryState.visitors = data;
+      if (memoryDbStatus) {
+        memoryDbStatus.textContent = `Supabase Memori Aktif · ${data.length} pengunjung diingat`;
+        memoryDbStatus.style.color = '#22c55e';
+      }
+      renderVisitorMemories();
+      return;
+    }
+  }
+  if (memoryDbStatus) {
+    memoryDbStatus.textContent = `Memori Sesi Lokal · ${memoryState.visitors.length} pengunjung`;
+    memoryDbStatus.style.color = '#fbbf24';
+  }
+  renderVisitorMemories();
+}
+
+function setInteractiveMode(mode, triggerNow = false) {
+  memoryState.mode = mode;
+  document.querySelectorAll('.imode-btn').forEach((b) => {
+    b.classList.toggle('active', b.dataset.imode === mode);
+  });
+  if (quizPill) {
+    quizPill.classList.toggle('hidden', mode !== 'quiz');
+    if (mode === 'quiz' && quizPillText) {
+      quizPillText.textContent = `🏆 Mode Kuis (${memoryState.activeVisitorName || 'Tamu'}) · Skor: ${memoryState.quizScore}`;
+    }
+  }
+  if (triggerNow) {
+    if (state.connected && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ realtimeInput: { text: buildModeOpeningPrompt() } }));
+    } else if (state.apiKey) {
+      startLiveSession();
+    } else {
+      setStatus('Mode dipilih! Masukkan Gemini API Key lalu klik Mulai Sesi Mic.', '#fbbf24');
+    }
+  }
+}
+
+document.querySelectorAll('.imode-btn').forEach((btn) => {
+  btn.addEventListener('click', () => setInteractiveMode(btn.dataset.imode || 'chat', false));
+});
+document.getElementById('btn-start-imode-now')?.addEventListener('click', () => {
+  setInteractiveMode(memoryState.mode, true);
+});
+document.getElementById('btn-save-visitor')?.addEventListener('click', async () => {
+  const name = (inpVisitorName?.value || '').trim();
+  const topic = (inpVisitorTopic?.value || '').trim();
+  if (!name) return;
+  await handleAiRememberVisitor(name, topic, 'Input manual operator');
+});
+document.getElementById('btn-reload-memory')?.addEventListener('click', () => loadVisitorMemories());
+
+// Also accept visitorName & interactive mode sent from visitor QR phone (/talk/)
+if (kioskState.channel) {
+  kioskState.channel.on('broadcast', { event: 'visitor_mode' }, async ({ payload }) => {
+    if (payload?.visitorName) {
+      await handleAiRememberVisitor(payload.visitorName, '', 'Scan QR HP');
+    }
+    if (payload?.mode) {
+      if (kioskState.isBlankNow) materializeInggiHologram();
+      setInteractiveMode(payload.mode, true);
+    }
+  });
+}
+
+loadVisitorMemories();
 
 applyBg();
 requestAnimationFrame(loop);

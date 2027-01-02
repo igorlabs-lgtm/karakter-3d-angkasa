@@ -90,7 +90,31 @@ chatForm?.addEventListener('submit', async (e) => {
   await sendKioskEvent('visitor_speak', { text });
 });
 
-document.querySelectorAll('.chip').forEach((btn) => {
+const visitorNameInput = document.getElementById('visitor-name');
+const btnSaveName = document.getElementById('btn-save-name');
+if (visitorNameInput) {
+  visitorNameInput.value = localStorage.getItem('inggi_visitor_name_hp') || '';
+}
+
+btnSaveName?.addEventListener('click', async () => {
+  const name = (visitorNameInput?.value || '').trim();
+  if (!name) return;
+  localStorage.setItem('inggi_visitor_name_hp', name);
+  replyBox.textContent = `Hai ${name}! Inggi sekarang mengingat namamu di proyektor! ✨`;
+  await sendKioskEvent('visitor_mode', { visitorName: name, mode: 'chat' });
+});
+
+document.querySelectorAll('.mode-chip').forEach((btn) => {
+  btn.addEventListener('click', async () => {
+    const mode = btn.dataset.mode;
+    const name = (visitorNameInput?.value || '').trim();
+    if (name) localStorage.setItem('inggi_visitor_name_hp', name);
+    replyBox.textContent = `Mengaktifkan mode "${btn.textContent.trim()}" di proyektor... ✨`;
+    await sendKioskEvent('visitor_mode', { mode, visitorName: name });
+  });
+});
+
+document.querySelectorAll('.chip:not(.mode-chip)').forEach((btn) => {
   btn.addEventListener('click', async () => {
     const text = btn.dataset.text || '';
     const expr = btn.dataset.expr || '';

@@ -119,3 +119,66 @@ export async function deletePresentationImage(id) {
   if (!supabase) return { error: new Error('Supabase belum dikonfigurasi') };
   return supabase.from('presentation_images').delete().eq('id', id).eq('owner', DEFAULT_OWNER);
 }
+
+/**
+ * Fetch remembered visitors & quiz scores from public.visitor_memories.
+ */
+export async function fetchVisitorMemories(limit = 20) {
+  if (!supabase) return { data: [], error: new Error('Supabase belum dikonfigurasi') };
+  return supabase
+    .from('visitor_memories')
+    .select('id, owner, visitor_name, favorite_topic, notes, quiz_score, visits_count, last_seen_at')
+    .eq('owner', DEFAULT_OWNER)
+    .order('last_seen_at', { ascending: false })
+    .limit(limit);
+}
+
+/**
+ * Remember or update a visitor (name, favorite topic, notes, quiz score delta) in public.visitor_memories.
+ */
+export async function upsertVisitorMemory({ visitor_name, favorite_topic = '', notes = '', score_delta = 0 }) {
+  if (!supabase) return { data: null, error: new Error('Supabase belum dikonfigurasi') };
+  const cleanName = String(visitor_name || '').trim();
+  if (!cleanName) return { data: null, error: new Error('Nama pengunjung kosong') };
+
+  const { data: existing } = await supabase
+    .from('visitor_memories')
+    .select('id, visitor_name, favorite_topic, notes, quiz_score, visits_count')
+    .eq('owner', DEFAULT_OWNER)
+    .ilike('visitor_name', cleanName)
+    .maybeSingle();
+
+  if (existing) {
+    return supabase
+      .from('visitor_memories')
+      .update({
+        favorite_topic: favorite_topic ? String(favorite_topic).trim() : existing.favorite_topic,
+        notes: notes ? String(notes).trim() : existing.notes,
+        quiz_score: Math.max(0, (existing.quiz_score || 0) + (Number(score_delta) || 0)),
+        visits_count: (existing.visits_count || 1) + (score_delta ? 0 : 1),
+        last_seen_at: new Date().toISOString(),
+      })
+      .eq('id', existing.id)
+      .select('id, owner, visitor_name, favorite_topic, notes, quiz_score, visits_count, last_seen_at')
+      .single();
+  }
+
+  return supabase
+    .from('visitor_memories')
+    .insert({
+      owner: DEFAULT_OWNER,
+      visitor_name: cleanName,
+      favorite_topic: String(favorite_topic || '').trim(),
+      notes: String(notes || '').trim(),
+      quiz_score: Math.max(0, Number(score_delta) || 0),
+      visits_count: 1,
+      last_seen_at: new Date().toISOString(),
+    })
+    .select('id, owner, visitor_name, favorite_topic, notes, quiz_score, visits_count, last_seen_at')
+    .single();
+}
+
+export async function deleteVisitorMemory(id) {
+  if (!supabase) return { error: new Error('Supabase belum dikonfigurasi') };
+  return supabase.from('visitor_memories').delete().eq('id', id).eq('owner', DEFAULT_OWNER);
+}

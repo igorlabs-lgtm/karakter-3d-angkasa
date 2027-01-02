@@ -195,6 +195,11 @@
     </div>
 
     <div class="card">
+      <div class="chat-row">
+        <input id="visitor-name" type="text" placeholder="Nama kamu (biar Inggi ingat namamu!)" autocomplete="name" />
+        <button id="btn-save-name" type="button" style="background:#5cb8e4;color:#062138;">Kenalan</button>
+      </div>
+
       <button id="btn-wake" class="btn-wake" type="button">✨ Aktifkan &amp; Munculkan Inggi</button>
 
       <div class="mic-wrap">
@@ -212,10 +217,10 @@
       </form>
 
       <div class="chips">
-        <button class="chip" data-text="Hai Inggi! Perkenalkan dirimu dong!" type="button">👋 Sapa Inggi</button>
-        <button class="chip" data-text="Inggi, cerita fakta seru dong!" type="button">🌟 Fakta Seru</button>
-        <button class="chip" data-expr="jumping" data-text="Inggi coba lompat yang ceria!" type="button">🎉 Lompat + FX</button>
-        <button class="chip" data-expr="wink" data-text="Inggi kasih ekspresi lucu dan kedip dong!" type="button">😉 Ekspresi Lucu</button>
+        <button class="chip mode-chip" data-mode="quiz" type="button">🏆 Main Kuis!</button>
+        <button class="chip mode-chip" data-mode="presentation" type="button">🖼️ Presentasi Materi</button>
+        <button class="chip mode-chip" data-mode="storytelling" type="button">📖 Dongeng Seru</button>
+        <button class="chip" data-expr="jumping" data-text="Inggi coba lompat dan berputar dong!" type="button">🎉 Lompat + FX</button>
       </div>
 
       <button id="btn-sleep" class="btn-sleep" type="button">⏻ Selesai (Kembalikan Layar Blank)</button>
