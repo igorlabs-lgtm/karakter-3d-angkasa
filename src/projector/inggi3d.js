@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { INGGI_KIOSK_PALETTE as K } from '../data/gddData.js';
 
 /**
  * RTX Ultra Pixar-Style 3D PBR Character Rig for INGGI (Ref: Gemini_Generated_Image_c940063375cab341.jpeg)
@@ -9,6 +10,32 @@ import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment
  * - 512x512 Glossy Clearcoat Eyes, Sculpted Curved Feather Crest, Brass Overall Buttons, Stitched Backpack
  * - Real-time Audio FFT Lip-Sync + Expressive Childlike Gestures + 4-Way Walking + 360° Spin + Hologram FX
  */
+// Pegas 1 dimensi untuk lag sekunder. Versi penuh ada di src/three/animations.js
+// untuk studio, tapi modul itu 820 baris dan hanya dipakai di bundel studio,
+// jadi projector membawa versi minimalnya sendiri.
+class Spring1D {
+  constructor(initial = 0) {
+    this.value = initial;
+    this.velocity = 0;
+  }
+
+  update(target, dt, stiffness = 140, damping = 12, maxOffset = 0.65) {
+    const step = Math.min(dt, 0.033);
+    if (step <= 0) return this.value;
+    // Sub-step supaya tetap stabil di frame rate rendah.
+    const subDt = step * 0.5;
+    for (let i = 0; i < 2; i += 1) {
+      const accel = (target - this.value) * stiffness - this.velocity * damping;
+      this.velocity += accel * subDt;
+      this.value += this.velocity * subDt;
+    }
+    const lo = target - maxOffset;
+    const hi = target + maxOffset;
+    this.value = Math.max(lo, Math.min(hi, this.value));
+    return this.value;
+  }
+}
+
 export function createInggiProjectorStage(container) {
   const scene = new THREE.Scene();
 
@@ -22,7 +49,23 @@ export function createInggiProjectorStage(container) {
   renderer.toneMappingExposure = 1.02;
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Knob render untuk layar kiosk dengan GPU berbeda. Default = kualitas penuh.
+  //   ?shadow=soft|pcf|basic   basic = satu-satunya yang mau jalan di renderer
+  //                            software tanpa GPU (SwiftShader menolak sampler PCF)
+  //   ?shadowmap=512..8192     upstream lama pakai 2048; shadow camera menutup
+  //                            area 28 unit, jadi 4096 memberi ~6.8 mm/texel.
+  const shadowQuery = (() => {
+    try { return new URLSearchParams(window.location.search); } catch (_) { return null; }
+  })();
+  const shadowKind = shadowQuery?.get('shadow');
+  renderer.shadowMap.type =
+    shadowKind === 'basic' ? THREE.BasicShadowMap
+    : shadowKind === 'pcf' ? THREE.PCFShadowMap
+    : THREE.PCFSoftShadowMap;
+  const shadowMapSize = Math.max(512, Math.min(8192, parseInt(shadowQuery?.get('shadowmap'), 10) || 4096));
+  // Tekstur tanah/batuan dilihat nyaris sejajar pandang, jadi anisotropic filtering
+  // penuh (RTX 5050: 16x) menjaga detailnya tetap tajam sampai jauh.
+  const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1);
   container.appendChild(renderer.domElement);
 
   // Soft sunny atmospheric horizon fog tuned for massive 10x open world!
@@ -41,7 +84,7 @@ export function createInggiProjectorStage(container) {
   const keyLight = new THREE.DirectionalLight(0xfff6e0, 1.68);
   keyLight.position.set(10.0, 16.0, 11.0);
   keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.mapSize.set(shadowMapSize, shadowMapSize);
   keyLight.shadow.camera.near = 1.0;
   keyLight.shadow.camera.far = 55;
   keyLight.shadow.camera.left = -18;
@@ -49,6 +92,7 @@ export function createInggiProjectorStage(container) {
   keyLight.shadow.camera.top = 16;
   keyLight.shadow.camera.bottom = -10;
   keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 0.02;   // hilangkan shadow acne pada bulu melengkung & aset organik
   keyLight.shadow.radius = 3.5;
   scene.add(keyLight);
   scene.add(keyLight.target);
@@ -75,7 +119,38 @@ export function createInggiProjectorStage(container) {
 
   // --- 10X WIDER 4-ZONE ADVENTURE WORLD (VALLEY, RAINBOW WATERFALL, ANCIENT RUINS, WINDMILL HILL) ---
   const rockEnvGroup = new THREE.Group();
+
+  // --- COLLIDER DUNIA (Mode Game) -------------------------------------
+  // Lingkaran XZ tempat Inggi tidak boleh menembus objek. Diikat ke grup
+  // pemiliknya supaya otomatis nonaktif saat World 1 <-> World 2 bertukar.
+  const worldColliders = [];
+  const addCollider = (group, x, z, r) => worldColliders.push({ group, x, z, r });
+  const PLAYER_RADIUS = 0.42;
+
+  function resolveWorldCollision(x, z) {
+    let px = x;
+    let pz = z;
+    // 2 lintasan: dorongan keluar dari satu objek bisa mendorong ke objek lain.
+    for (let pass = 0; pass < 2; pass += 1) {
+      for (const c of worldColliders) {
+        if (!c.group.visible) continue;
+        const dx = px - c.x;
+        const dz = pz - c.z;
+        const min = c.r + PLAYER_RADIUS;
+        const d = Math.hypot(dx, dz);
+        if (d >= min) continue;
+        if (d < 1e-4) { px = c.x + min; continue; }
+        px = c.x + (dx / d) * min;
+        pz = c.z + (dz / d) * min;
+      }
+    }
+    return [px, pz];
+  }
+
   scene.add(rockEnvGroup);
+  // ?world=0 menyembuhkan lembah 3D dan menyisakan karakter di atas hitam —
+  // untuk kiosk yang memproyeksi ke dinding polos, dan untuk render headless.
+  if (shadowQuery?.get('world') === '0') rockEnvGroup.visible = false;
 
   // 1. BRIGHT SUNNY SKY DOME WITH WARM SUN HALO (Radius 145m)
   function createSunnySkyTexture() {
@@ -207,6 +282,7 @@ export function createInggiProjectorStage(container) {
     }
     const mapTex = new THREE.CanvasTexture(cCol);
     mapTex.colorSpace = THREE.SRGBColorSpace;
+    mapTex.anisotropy = maxAniso;
     mapTex.wrapS = THREE.RepeatWrapping; mapTex.wrapT = THREE.RepeatWrapping;
     mapTex.repeat.set(2, 2);
 
@@ -280,7 +356,7 @@ export function createInggiProjectorStage(container) {
 
     const mapTex = new THREE.CanvasTexture(cCol);
     mapTex.colorSpace = THREE.SRGBColorSpace;
-    mapTex.anisotropy = 8;
+    mapTex.anisotropy = maxAniso;
 
     const cBump = document.createElement('canvas');
     cBump.width = 256; cBump.height = 256;
@@ -309,6 +385,7 @@ export function createInggiProjectorStage(container) {
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
     tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(2, 3);
     return tex;
@@ -535,6 +612,11 @@ export function createInggiProjectorStage(container) {
     const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 4.6, 0.95), mRuinStone);
     pillar.position.set(px, 2.3, -2.0); pillar.castShadow = true; pillar.receiveShadow = true;
     ruinsGroup.add(pillar);
+    // Box 0.95 -> radius setengah diagonal 0.67; dihitung ke ruang dunia karena grup diputar.
+    const rRY = -0.45, rPZ = -2.0;
+    addCollider(rockEnvGroup,
+      17.5 + px * Math.cos(rRY) + rPZ * Math.sin(rRY),
+      -9.5 - px * Math.sin(rRY) + rPZ * Math.cos(rRY), 0.67);
     const cap = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.42, 1.25), mRuinStone);
     cap.position.set(px, 4.75, -2.0); cap.castShadow = true;
     ruinsGroup.add(cap);
@@ -563,6 +645,7 @@ export function createInggiProjectorStage(container) {
   const wmTower = new THREE.Mesh(new THREE.CylinderGeometry(1.05, 1.65, 6.2, 12), new THREE.MeshStandardMaterial({ color: 0xeadac2, roughness: 0.85 }));
   wmTower.position.y = 3.1; wmTower.castShadow = true;
   windmillGroup.add(wmTower);
+  addCollider(rockEnvGroup, 10.5, -23.5, 1.65);
   const wmRoof = new THREE.Mesh(new THREE.ConeGeometry(1.4, 1.8, 12), new THREE.MeshStandardMaterial({ color: 0xc94f3d, roughness: 0.72 }));
   wmRoof.position.y = 7.0; wmRoof.castShadow = true;
   windmillGroup.add(wmRoof);
@@ -678,6 +761,7 @@ export function createInggiProjectorStage(container) {
     const rk = createNaturalRockMesh(rp.r, rp.seed, rp.scl, rp.black);
     rk.position.set(...rp.pos); rk.rotation.set(...rp.rot);
     rockEnvGroup.add(rk);
+    addCollider(rockEnvGroup, rp.pos[0], rp.pos[2], rp.r * rp.scl[0]);
   }
 
   // 11. 20 LUSH SHADY TREES FRAMING ALL 4 ZONES OF THE 10X WORLD!
@@ -707,6 +791,7 @@ export function createInggiProjectorStage(container) {
     const tr = createLushTree(tp.scale, tp.seed);
     tr.position.set(...tp.pos); tr.rotation.y = tp.rotY;
     rockEnvGroup.add(tr);
+    addCollider(rockEnvGroup, tp.pos[0], tp.pos[2], 0.30 * tp.scale);
   }
 
   // 12. GAME JOURNEY SYSTEM: 24 COLLECTIBLE GOLDEN STAR COINS (+10 PT) & 4 JOURNEY CHECKPOINT BEACONS (+50 PT)
@@ -998,8 +1083,10 @@ export function createInggiProjectorStage(container) {
     animState.playerHp = Math.max(0, animState.playerHp - sn.def.dmg);
     animState.hurtFlash = 0.35;
     const d = Math.hypot(animState.posX - sn.x, animState.posZ - sn.z) || 1;
-    animState.posX = Math.max(-28, Math.min(28, animState.posX + ((animState.posX - sn.x) / d) * 0.9));
-    animState.posZ = Math.max(-32, Math.min(18, animState.posZ + ((animState.posZ - sn.z) / d) * 0.9));
+    [animState.posX, animState.posZ] = resolveWorldCollision(
+      Math.max(-28, Math.min(28, animState.posX + ((animState.posX - sn.x) / d) * 0.9)),
+      Math.max(-32, Math.min(18, animState.posZ + ((animState.posZ - sn.z) / d) * 0.9)),
+    );
     animState.targetX = animState.posX; animState.targetZ = animState.posZ;
     animState.expression = 'surprised';
     if (animState.playerHp <= 0) {
@@ -1261,6 +1348,7 @@ export function createInggiProjectorStage(container) {
       pillar.position.set(px, 3.1, pz);
       pillar.castShadow = true; pillar.receiveShadow = true;
       avessiaEnvGroup.add(pillar);
+      addCollider(avessiaEnvGroup, px, pz, 0.72);
       const cap = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.32, 1.4), mAvGold);
       cap.position.set(px, 6.3 + (i % 3) * 1.4, pz);
       avessiaEnvGroup.add(cap);
@@ -1279,6 +1367,7 @@ export function createInggiProjectorStage(container) {
     tower.position.set(sx, 6.75, 0);
     tower.castShadow = true;
     avCitadel.add(tower);
+    addCollider(avessiaEnvGroup, sx, -26.0, 1.55);
     const spire = new THREE.Mesh(new THREE.ConeGeometry(1.3, 3.8, 8), mAvGold);
     spire.position.set(sx, 15.2, 0);
     avCitadel.add(spire);
@@ -1310,6 +1399,7 @@ export function createInggiProjectorStage(container) {
   shadowFloor.receiveShadow = true;
   stagePivot.add(shadowFloor);
 
+  // Aset panggung, bukan identitas karakter → hex literal (lihat catatan palet).
   const ringMat = new THREE.MeshStandardMaterial({
     color: 0x5cb8e4,
     emissive: 0x38bdf8,
@@ -1377,95 +1467,95 @@ export function createInggiProjectorStage(container) {
 
   // --- PIXAR / RTX ULTRA PBR MATERIALS (Exact Inggi Color Palette) ---
   const mBlue = new THREE.MeshPhysicalMaterial({
-    color: 0x56b9e8,
+    color: K.head,
     roughness: 0.62,
     metalness: 0.0,
     sheen: 0.78,
     sheenRoughness: 0.55,
-    sheenColor: new THREE.Color(0xbcecff),
+    sheenColor: new THREE.Color(K.headSheen),
     bumpMap: featherBump,
     bumpScale: 0.008,
   });
   const mGreen = new THREE.MeshPhysicalMaterial({
-    color: 0x5fc058,
+    color: K.feather,
     roughness: 0.58,
     metalness: 0.0,
     sheen: 0.75,
     sheenRoughness: 0.52,
-    sheenColor: new THREE.Color(0xb8f5a8),
+    sheenColor: new THREE.Color(K.featherSheen),
     bumpMap: featherBump,
     bumpScale: 0.010,
   });
   const mGreenDark = new THREE.MeshPhysicalMaterial({
-    color: 0x439c3e,
+    color: K.featherDark,
     roughness: 0.60,
     metalness: 0.0,
     sheen: 0.65,
     sheenRoughness: 0.58,
-    sheenColor: new THREE.Color(0x9be28e),
+    sheenColor: new THREE.Color(K.featherDarkSheen),
     bumpMap: featherBump,
     bumpScale: 0.010,
   });
   const mOrangeFabric = new THREE.MeshPhysicalMaterial({
-    color: 0xf6922b,
+    color: K.cloth,
     roughness: 0.74,
     metalness: 0.0,
     sheen: 0.35,
     sheenRoughness: 0.75,
-    sheenColor: new THREE.Color(0xffcfa0),
+    sheenColor: new THREE.Color(K.clothSheen),
     bumpMap: fabricBump,
     bumpScale: 0.009,
   });
   const mOrangePocket = new THREE.MeshPhysicalMaterial({
-    color: 0xe27d1c,
+    color: K.clothDark,
     roughness: 0.78,
     metalness: 0.0,
     bumpMap: fabricBump,
     bumpScale: 0.011,
   });
   const mBeak = new THREE.MeshPhysicalMaterial({
-    color: 0xf89b2d,
+    color: K.beak,
     roughness: 0.28,
     metalness: 0.02,
     clearcoat: 0.45,
     clearcoatRoughness: 0.24,
   });
   const mBeakLower = new THREE.MeshPhysicalMaterial({
-    color: 0xde7a18,
+    color: K.beakLower,
     roughness: 0.32,
     metalness: 0.02,
     clearcoat: 0.35,
     clearcoatRoughness: 0.28,
   });
   const mRed = new THREE.MeshPhysicalMaterial({
-    color: 0xdf423b,
+    color: K.heart,
     roughness: 0.65,
     metalness: 0.0,
     sheen: 0.32,
     sheenRoughness: 0.7,
-    sheenColor: new THREE.Color(0xff9b96),
+    sheenColor: new THREE.Color(K.heartSheen),
     bumpMap: fabricBump,
     bumpScale: 0.010,
   });
   const mRedDark = new THREE.MeshPhysicalMaterial({
-    color: 0xb92f29,
+    color: K.heartDark,
     roughness: 0.72,
     metalness: 0.0,
     bumpMap: fabricBump,
     bumpScale: 0.010,
   });
   const mNavy = new THREE.MeshPhysicalMaterial({
-    color: 0x254572,
+    color: K.scarf,
     roughness: 0.76,
     metalness: 0.0,
     sheen: 0.40,
     sheenRoughness: 0.72,
-    sheenColor: new THREE.Color(0x648cc4),
+    sheenColor: new THREE.Color(K.scarfSheen),
     bumpMap: fabricBump,
     bumpScale: 0.012,
   });
   const mCream = new THREE.MeshPhysicalMaterial({
-    color: 0xfff8ef,
+    color: K.bib,
     roughness: 0.72,
     metalness: 0.0,
     sheen: 0.35,
@@ -1474,24 +1564,24 @@ export function createInggiProjectorStage(container) {
     bumpScale: 0.006,
   });
   const mBrass = new THREE.MeshStandardMaterial({
-    color: 0xffd166,
+    color: K.brass,
     roughness: 0.22,
     metalness: 0.85,
   });
   const mSilver = new THREE.MeshStandardMaterial({
-    color: 0xe2e8f0,
+    color: K.metal,
     roughness: 0.20,
     metalness: 0.88,
   });
-  const mMouthIn = new THREE.MeshStandardMaterial({ color: 0x5c141c, roughness: 0.85 });
+  const mMouthIn = new THREE.MeshStandardMaterial({ color: K.mouthIn, roughness: 0.85 });
   const mTongue = new THREE.MeshPhysicalMaterial({
-    color: 0xf46c7e,
+    color: K.tongue,
     roughness: 0.28,
     clearcoat: 0.55,
     clearcoatRoughness: 0.18,
   });
-  const mLash = new THREE.MeshStandardMaterial({ color: 0x121926, roughness: 0.45 });
-  const mClaw = new THREE.MeshStandardMaterial({ color: 0x6b4226, roughness: 0.38 });
+  const mLash = new THREE.MeshStandardMaterial({ color: K.lash, roughness: 0.45 });
+  const mClaw = new THREE.MeshStandardMaterial({ color: K.claw, roughness: 0.38 });
 
   // 512x512 Ultra-Detailed Pixar/Anime Glossy Eye Texture
   function createAnimeEyeTexture() {
@@ -1561,7 +1651,7 @@ export function createInggiProjectorStage(container) {
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = maxAniso;
     return tex;
   }
 
@@ -1628,12 +1718,28 @@ export function createInggiProjectorStage(container) {
     addM(leg, new THREE.CapsuleGeometry(0.056, 0.18, 10, 20), mBeak, [0, -0.24, 0]);
     // Rounded foot pad
     addM(leg, new THREE.SphereGeometry(0.072, 20, 16), mBeak, [0, -0.375, 0.02], [0, 0, 0], [1.1, 0.65, 1.15]);
-    // 3 sculpted orange toes + subtle claws (matching Foot Detail in reference!)
-    for (const deg of [-28, 0, 28]) {
+    // 3 jari ke depan + 1 hallux ke belakang (anisodactyl — susunan jari elang sungguhan)
+    // [sudut, panjang, panjangCakar]
+    for (const [deg, toeLen, clawLen] of [[-28, 0.125, 0.045], [0, 0.145, 0.05], [28, 0.125, 0.045], [180, 0.085, 0.042]]) {
       const r = (deg * Math.PI) / 180;
-      const toeLen = deg === 0 ? 0.145 : 0.125;
       addM(leg, new THREE.CapsuleGeometry(0.038, toeLen, 10, 16), mBeak, [Math.sin(r) * 0.085, -0.39, Math.cos(r) * 0.105], [Math.PI / 2, r, 0], [1, 1, 0.75]);
-      addM(leg, new THREE.ConeGeometry(0.022, 0.045, 12), mClaw, [Math.sin(r) * 0.145, -0.398, Math.cos(r) * 0.205], [Math.PI / 2 + 0.18, r, 0]);
+      addM(leg, new THREE.ConeGeometry(0.022, clawLen, 12), mClaw, [Math.sin(r) * 0.145, -0.398, Math.cos(r) * (0.105 + toeLen * 0.7)], [Math.PI / 2 + 0.18, r, 0]);
+    }
+    // P5: pelat sisik tarsus (scutellation) — 2 baris tipis, cukup untuk dibaca
+    // sebagai kulit burung tanpa jadi "robot beruas" dari jarak proyeksi.
+    for (let row = 0; row < 2; row++) {
+      for (let k = 0; k < 7; k++) {
+        const a = (k / 7) * Math.PI * 2 + row * 0.45;
+        addM(
+          leg,
+          new THREE.BoxGeometry(0.04, 0.016, 0.008),
+          mBeakLower,
+          [Math.cos(a) * 0.05, -0.19 - row * 0.05, Math.sin(a) * 0.05],
+          [0, -a, 0.06],
+          [1, 1, 1],
+          false
+        );
+      }
     }
     legs.push(leg);
   }
@@ -1673,7 +1779,7 @@ export function createInggiProjectorStage(container) {
   heartShape.bezierCurveTo(0, 0.07, 0.02, 0.104, 0.055, 0.098);
   heartShape.bezierCurveTo(0.125, 0.085, 0.115, -0.02, 0, -0.095);
   const heartGeo = new THREE.ExtrudeGeometry(heartShape, { depth: 0.016, bevelEnabled: true, bevelThickness: 0.008, bevelSize: 0.008, bevelSegments: 4 });
-  const mHeart3D = new THREE.MeshPhysicalMaterial({ color: 0xdf423b, roughness: 0.25, clearcoat: 0.65, clearcoatRoughness: 0.15 });
+  const mHeart3D = new THREE.MeshPhysicalMaterial({ color: K.heart, roughness: 0.25, clearcoat: 0.65, clearcoatRoughness: 0.15 });
   addM(torso, heartGeo, mHeart3D, [0, 0.395, 0.345], [-0.08, 0, 0]);
 
   // Sculpted Orange Overall Shoulder Straps + Shiny Brass Buttons
@@ -1741,26 +1847,119 @@ export function createInggiProjectorStage(container) {
     sh.add(el);
 
     addM(el, new THREE.CapsuleGeometry(0.090, 0.18, 12, 18), mGreen, [0, -0.12, 0.02], [-0.12, 0, 0], [0.84, 1, 0.88]);
-    // Feathered hand + 4 tapered primary finger feathers + cute thumb
+    // Feathered hand + 7 primaries (jumlah bulu terbang burung sejati) + alula + thumb
     const hand = new THREE.Group();
     hand.position.set(0, -0.24, 0.03);
     el.add(hand);
-    for (let f = 0; f < 4; f++) {
-      addM(
+    const prims = [];
+    for (let f = 0; f < 7; f++) {
+      const t = (f - 3) / 3;                       // -1 .. 1, tengah = primer terpanjang
+      const flen = 0.150 - Math.abs(t) * 0.032;
+      prims.push(addM(
         hand,
-        new THREE.CapsuleGeometry(0.031, 0.135 - Math.abs(f - 1.5) * 0.015, 10, 14),
-        f >= 2 ? mGreenDark : mGreen,
-        [side * (f - 1.5) * 0.036, -0.09, 0.015],
-        [-0.10, 0, side * (f - 1.5) * -0.18],
-        [0.76, 1, 0.72]
-      );
+        new THREE.CapsuleGeometry(0.028, flen, 10, 14),
+        f >= 3 ? mGreenDark : mGreen,
+        [side * t * 0.052, -0.095, 0.012 + f * 0.009],
+        [-0.12, 0, side * t * -0.42],
+        [0.74, 1, 0.70]
+      ));
     }
+    // P5: alula — "jempol bulu" yang ada di semua burung sejati, selalu terlupa
+    // di model kartun. Muncul sebagai tonjolan kecil di tepi depan pergelangan.
+    addM(hand, new THREE.CapsuleGeometry(0.026, 0.075, 8, 12), mGreen, [-side * 0.082, -0.055, 0.055], [0.25, 0, side * 0.95], [0.8, 1, 0.75]);
     addM(hand, new THREE.CapsuleGeometry(0.031, 0.10, 10, 14), mGreen, [-side * 0.074, -0.03, 0.035], [0, 0, side * 0.74], [0.82, 1, 0.82]);
 
-    return { sh, el, hand };
+    return { sh, el, hand, prims };
   };
   const leftArm = buildGreenWingArm(-1);
   const rightArm = buildGreenWingArm(1);
+
+  // --- LAG PEGAS SAYAP, EKOR & BU TERBANG -------------------------------
+  // Bulu tidak mengikuti badan secara kaku; ia tertinggal lalu diayun balik
+  // oleh kecepatan sudut animasi utama. Tekniknya diambil dari
+  // src/three/secondaryMotion.js (punya studio) karena kiosk belum punya.
+  //
+  // ATURAN PENTING: animasi utama menulis rotasi dengan lerp(current, target).
+  // Kalau delta tambahan dibiarkan terpasang, lerp frame berikutnya membaca
+  // outputnya sendiri dan simpangan menumpuk. Jadi setiap delta dicatat di
+  // `applied` lalu dilepas lagi di awal frame lewat stripLag().
+  const lag = {
+    applied: [],
+    prev: { lSh: 0, lEl: 0, rSh: 0, rEl: 0, tail: 0, primed: false },
+    shL: new Spring1D(0), shR: new Spring1D(0),
+    elL: new Spring1D(0), elR: new Spring1D(0),
+    tail: new Spring1D(0),
+    primL: Array.from({ length: 7 }, () => new Spring1D(0)),
+    primR: Array.from({ length: 7 }, () => new Spring1D(0)),
+  };
+
+  function stripLag() {
+    for (const w of lag.applied) w.obj.rotation[w.axis] -= w.value;
+    lag.applied.length = 0;
+  }
+
+  function addLag(obj, axis, value) {
+    if (!value) return;
+    obj.rotation[axis] += value;
+    lag.applied.push({ obj, axis, value });
+  }
+
+  function applyLag(dt) {
+    const d = Math.max(0.002, Math.min(0.033, dt));
+    const lSh = leftArm.sh.rotation.z;
+    const lEl = leftArm.el.rotation.z;
+    const rSh = rightArm.sh.rotation.z;
+    const rEl = rightArm.el.rotation.z;
+    const tRot = tailRoot.rotation.x;
+
+    if (lag.prev.primed) {
+      const vs = 0.055;
+      addLag(leftArm.sh, 'z', lag.shL.update(-(lSh - lag.prev.lSh) / d * vs, d, 105, 10));
+      addLag(rightArm.sh, 'z', lag.shR.update(-(rSh - lag.prev.rSh) / d * vs, d, 105, 10));
+      addLag(leftArm.el, 'z', lag.elL.update(-(lEl - lag.prev.lEl) / d * vs * 1.3, d, 125, 11));
+      addLag(rightArm.el, 'z', lag.elR.update(-(rEl - lag.prev.rEl) / d * vs * 1.3, d, 125, 11));
+      addLag(tailRoot, 'z', lag.tail.update(-(tRot - lag.prev.tail) / d * vs * 1.6, d, 90, 9, 0.4));
+
+      // Ujung bulu terbang tertinggal terhadap lengan bawah, dan setiap helai
+      // punya kekakuan lebih kecil dari tetangganya supaya lags merambat.
+      const trailL = lag.elL.value;
+      const trailR = lag.elR.value;
+      leftArm.prims.forEach((pf, i) => {
+        const v = lag.primL[i].update(trailL * (0.5 + i * 0.16), d, 115 - i * 7, 8.5);
+        addLag(pf, 'x', v * 0.5);
+        addLag(pf, 'z', -v * 0.35);
+      });
+      rightArm.prims.forEach((pf, i) => {
+        const v = lag.primR[i].update(trailR * (0.5 + i * 0.16), d, 115 - i * 7, 8.5);
+        addLag(pf, 'x', v * 0.5);
+        addLag(pf, 'z', v * 0.35);
+      });
+    }
+
+    lag.prev.lSh = lSh;
+    lag.prev.lEl = lEl;
+    lag.prev.rSh = rSh;
+    lag.prev.rEl = rEl;
+    lag.prev.tail = tRot;
+    lag.prev.primed = true;
+  }
+
+  // P5: EKOR — 6 rectrices. Tanpa ekor, siluet samping/belakang burung hilang
+  // dan karakter terlihat seperti boneka tanpa penutup.
+  const tailRoot = new THREE.Group();
+  tailRoot.position.set(0, 0.03, -0.33);
+  torso.add(tailRoot);
+  for (let i = 0; i < 6; i++) {
+    const t = (i - 2.5) / 2.5;                     // -1 .. 1
+    addM(
+      tailRoot,
+      new THREE.CapsuleGeometry(0.030, 0.175 - Math.abs(t) * 0.032, 10, 14),
+      i % 2 === 0 ? mGreen : mGreenDark,
+      [t * 0.07, -0.05 - Math.abs(t) * 0.015, -0.05],
+      [1.02, 0, t * 0.22],
+      [0.78, 1, 0.62]
+    );
+  }
 
   // --- SCULPTED SKY-BLUE HEAD (#56B9E8) + CURVED FEATHER CREST + PIXAR EYES + SMILING BEAK ---
   const head = new THREE.Group();
@@ -1828,8 +2027,27 @@ export function createInggiProjectorStage(container) {
 
   addM(upperBeak, new THREE.SphereGeometry(0.132, 32, 24, 0, Math.PI * 2, 0, Math.PI * 0.62), mBeak, [0, -0.015, 0.055], [0.22, 0, 0], [1.16, 0.86, 1.38]);
   addM(upperBeak, new THREE.SphereGeometry(0.072, 24, 18), mBeak, [0, -0.026, 0.194], [0.48, 0, 0], [0.95, 0.76, 1.18]);
+  // P5: nares (lubang hidung) — dua celah gelap di pangkal paruh atas.
+  for (const side of [-1, 1]) {
+    addM(upperBeak, new THREE.SphereGeometry(0.009, 10, 8), mMouthIn, [side * 0.032, 0.014, 0.058], [0, 0, 0], [0.8, 0.5, 1.6], false);
+  }
   // Subtle dark smile seam rim
   addM(upperBeak, new THREE.TorusGeometry(0.104, 0.007, 10, 28, Math.PI), mLash, [0, -0.022, 0.072], [Math.PI / 2 + 0.12, 0, 0], [1.22, 1.35, 1], false);
+
+  // P5: rictal bristles — bulu kaku di sudut mulut, ciri khas pemangsa.
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 3; i++) {
+      addM(
+        beakRoot,
+        new THREE.CylinderGeometry(0.005, 0.0022, 0.05, 5),
+        mLash,
+        [side * (0.082 + i * 0.011), -0.024 - i * 0.011, 0.085 - i * 0.019],
+        [1.1, 0, side * (0.55 + i * 0.18)],
+        [1, 1, 1],
+        false
+      );
+    }
+  }
 
   // Smooth sculpted Lower Beak + glossy coral-pink tongue
   const lowerBeak = new THREE.Group();
@@ -1843,7 +2061,7 @@ export function createInggiProjectorStage(container) {
   const bgGlbGroup = new THREE.Group();
   bgGlbGroup.visible = false;
   scene.add(bgGlbGroup);
-  const bgLight = new THREE.HemisphereLight(0xdbeafe, 0x1e293b, 1.0);
+  const bgLight = new THREE.HemisphereLight(K.holoSoft, K.holoGround, 1.0);
   scene.add(bgLight);
   let bgMixer = null;
   let hasBgGlb = false;
@@ -1855,18 +2073,18 @@ export function createInggiProjectorStage(container) {
   stagePivot.add(orbGroup);
 
   const orbCoreMat = new THREE.MeshStandardMaterial({
-    color: 0x5cb8e4, emissive: 0x5cb8e4, emissiveIntensity: 1.5, roughness: 0.15, wireframe: true,
+    color: K.skyBlue, emissive: K.skyBlue, emissiveIntensity: 1.5, roughness: 0.15, wireframe: true,
   });
   const orbCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 2), orbCoreMat);
   orbGroup.add(orbCore);
   const orbInner = new THREE.Mesh(
     new THREE.SphereGeometry(0.22, 24, 20),
-    new THREE.MeshStandardMaterial({ color: 0xfff7ec, emissive: 0xf472b6, emissiveIntensity: 1.1, transparent: true, opacity: 0.82 })
+    new THREE.MeshStandardMaterial({ color: K.cream, emissive: K.blush, emissiveIntensity: 1.1, transparent: true, opacity: 0.82 })
   );
   orbGroup.add(orbInner);
 
   const orbBars = [];
-  const barMat = new THREE.MeshStandardMaterial({ color: 0xf6922b, emissive: 0xf6922b, emissiveIntensity: 1.4, roughness: 0.25 });
+  const barMat = new THREE.MeshStandardMaterial({ color: K.cloth, emissive: K.cloth, emissiveIntensity: 1.4, roughness: 0.25 });
   for (let i = 0; i < 24; i++) {
     const a = (i / 24) * Math.PI * 2;
     const b = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.22, 0.042), barMat);
@@ -1888,7 +2106,7 @@ export function createInggiProjectorStage(container) {
   scene.add(holoFxGroup);
 
   const holoBeamMat = new THREE.MeshBasicMaterial({
-    color: 0x5cb8e4, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    color: K.skyBlue, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const holoBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.35, 2.55, 32, 1, true), holoBeamMat);
   holoBeam.position.set(0, 1.25, 0);
@@ -1896,7 +2114,7 @@ export function createInggiProjectorStage(container) {
   holoFxGroup.add(holoBeam);
 
   const holoScanMat = new THREE.MeshBasicMaterial({
-    color: 0x7dd3fc, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    color: K.holo, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const holoScanRing = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.035, 12, 48), holoScanMat);
   holoScanRing.rotation.x = Math.PI / 2;
@@ -1907,7 +2125,7 @@ export function createInggiProjectorStage(container) {
   const speakRings = [];
   for (let i = 0; i < 2; i++) {
     const rm = new THREE.MeshBasicMaterial({
-      color: i === 0 ? 0x5cb8e4 : 0xf6922b,
+      color: i === 0 ? K.skyBlue : K.cloth,
       transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const rMesh = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.022, 10, 48), rm);
@@ -1923,7 +2141,7 @@ export function createInggiProjectorStage(container) {
   const pGeo = new THREE.OctahedronGeometry(0.055, 0);
   for (let i = 0; i < 28; i++) {
     const pm = new THREE.MeshBasicMaterial({
-      color: 0x7dd3fc, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
+      color: K.holo, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const mesh = new THREE.Mesh(pGeo, pm);
     mesh.visible = false;
@@ -1937,15 +2155,15 @@ export function createInggiProjectorStage(container) {
 
   function spawnFxBurst(mode = 'happy', count = 18) {
     const palettes = {
-      hologram: [0x5cb8e4, 0x7dd3fc, 0xffffff, 0x38bdf8],
-      happy: [0xf6922b, 0xdf423b, 0x5cb8e4, 0xfde047],
-      celebrate: [0xf6922b, 0xdf423b, 0x63b85b, 0xf472b6, 0x38bdf8],
-      jumping: [0x63b85b, 0xf6922b, 0x5cb8e4, 0xfde047],
-      surprised: [0xfde047, 0xffffff, 0x38bdf8, 0xf6922b],
-      laughing: [0xf472b6, 0xf6922b, 0x63b85b, 0x7dd3fc],
-      wink: [0xdf423b, 0xf472b6, 0xfff7ec, 0xf6922b],
-      thinking: [0x38bdf8, 0x818cf8, 0x7dd3fc],
-      speak: [0x5cb8e4, 0xf6922b, 0xfff7ec],
+      hologram: [K.skyBlue, K.holo, K.white, K.holoDeep],
+      happy: [K.cloth, K.heart, K.skyBlue, K.accentYellow],
+      celebrate: [K.cloth, K.heart, K.leafGreen, K.blush, K.holoDeep],
+      jumping: [K.leafGreen, K.cloth, K.skyBlue, K.accentYellow],
+      surprised: [K.accentYellow, K.white, K.holoDeep, K.cloth],
+      laughing: [K.blush, K.cloth, K.leafGreen, K.holo],
+      wink: [K.heart, K.blush, K.cream, K.cloth],
+      thinking: [K.holoDeep, K.holoIndigo, K.holo],
+      speak: [K.skyBlue, K.cloth, K.cream],
     };
     const cols = palettes[mode] || palettes.happy;
     let spawned = 0;
@@ -2014,6 +2232,7 @@ export function createInggiProjectorStage(container) {
     moveInputZ: 0.0,
     jumpY: 0.0,
     jumpVel: 0.0,
+    jumpJumps: 0,
     gameCamYaw: 0.0,
     gamePoints: 0,
     collectedCoins: 0,
@@ -2099,9 +2318,9 @@ export function createInggiProjectorStage(container) {
     const breath = Math.sin(t * (animState.aiState === 'SLEEPING' ? 1.4 : 2.8));
 
     const colHex =
-      animState.aiState === 'SPEAKING' ? 0xf6922b :
-      animState.aiState === 'LISTENING' ? 0x5cb8e4 :
-      animState.aiState === 'THINKING' ? 0xf472b6 : 0x60a5fa;
+      animState.aiState === 'SPEAKING' ? K.cloth :
+      animState.aiState === 'LISTENING' ? K.skyBlue :
+      animState.aiState === 'THINKING' ? K.blush : K.accentBlue;
     ringMat.color.setHex(colHex);
     ringMat.emissive.setHex(colHex);
     orbCoreMat.color.setHex(colHex);
@@ -2193,8 +2412,9 @@ export function createInggiProjectorStage(container) {
         vx /= mag;
         vz /= mag;
         const runSpeed = 6.4;
-        animState.posX = Math.max(-28, Math.min(28, animState.posX + vx * runSpeed * dt));
-        animState.posZ = Math.max(-32, Math.min(18, animState.posZ + vz * runSpeed * dt));
+        const nx = Math.max(-28, Math.min(28, animState.posX + vx * runSpeed * dt));
+        const nz = Math.max(-32, Math.min(18, animState.posZ + vz * runSpeed * dt));
+        [animState.posX, animState.posZ] = resolveWorldCollision(nx, nz);
         animState.targetX = animState.posX;
         animState.targetZ = animState.posZ;
         moveFactor = 1.0;
@@ -2208,14 +2428,20 @@ export function createInggiProjectorStage(container) {
       }
       animState.walkTurnYaw = lerp(animState.walkTurnYaw, 0, Math.min(1, dt * 10));
 
-      // Jump gravity physics
-      if (animState.jumpY > 0 || animState.jumpVel > 0) {
-        animState.jumpVel -= 22.0 * dt;
+      // Jump gravity physics + lompat ganda & glide
+      // (GRAVITY 22 / glide 6 dipertahankan sama seperti adventure_player.gd
+      // supaya feel web dan Godot tidak berbeda jauh.)
+      if (animState.jumpY > 0 || animState.jumpVel !== 0) {
+        const g = animState.jumpJumps >= 2 && animState.jumpVel < 0 ? 6.0 : 22.0;
+        animState.jumpVel -= g * dt;
         animState.jumpY += animState.jumpVel * dt;
         if (animState.jumpY <= 0) {
           animState.jumpY = 0;
           animState.jumpVel = 0;
+          animState.jumpJumps = 0;
         }
+      } else {
+        animState.jumpJumps = 0;
       }
 
       // 3rd-person orbit camera smoothly following Inggi!
@@ -2653,6 +2879,15 @@ export function createInggiProjectorStage(container) {
       torso.rotation.x = lerp(torso.rotation.x, tPitch, k);
       torso.rotation.z = lerp(torso.rotation.z, tRoll, k);
 
+      // Lepas delta frame lalu supaya lerp di bawah membaca nilai murni.
+      stripLag();
+
+      // P5: ekor ikut bergerak — ekor kaku terbaca sebagai sirip plastik.
+      // Delay terhadap pitch/roll badan = secondary motion murah tanpa spring rig.
+      tailRoot.rotation.x = lerp(tailRoot.rotation.x, -0.12 - tPitch * 0.55 + Math.sin(t * 2.1) * 0.045, Math.min(1, dt * 7));
+      tailRoot.rotation.z = lerp(tailRoot.rotation.z, tRoll * 0.65 + Math.sin(t * 1.7) * 0.05, Math.min(1, dt * 7));
+      tailRoot.rotation.y = lerp(tailRoot.rotation.y, animState.eyeGlanceY * 0.25, Math.min(1, dt * 5));
+
       leftArm.sh.rotation.x = lerp(leftArm.sh.rotation.x, lsX, k);
       leftArm.sh.rotation.z = lerp(leftArm.sh.rotation.z, lsZ, k);
       leftArm.el.rotation.x = lerp(leftArm.el.rotation.x, leX, k);
@@ -2661,6 +2896,8 @@ export function createInggiProjectorStage(container) {
       rightArm.sh.rotation.z = lerp(rightArm.sh.rotation.z, rsZ, k);
       rightArm.el.rotation.x = lerp(rightArm.el.rotation.x, reX, k);
       rightArm.el.rotation.z = lerp(rightArm.el.rotation.z, reZ, k);
+
+      applyLag(dt);
 
       const expr = animState.expression;
       const exprHeadTilt =
@@ -2971,9 +3208,16 @@ export function createInggiProjectorStage(container) {
       animState.moveInputZ = Number(mz) || 0;
     },
     triggerJump() {
-      if (animState.gameMode && !animState.playerDead && animState.jumpY <= 0.02) {
+      if (!animState.gameMode || animState.playerDead) return;
+      if (animState.jumpY <= 0.02) {
         animState.jumpVel = 8.4;
+        animState.jumpJumps = 1;
         if (animState.visualFxEnabled) spawnFxBurst('jumping', 12);
+      } else if (animState.jumpJumps < 2) {
+        // Lompatan kedua: lebih lemah, lalu turun pelan (glide).
+        animState.jumpVel = 8.4 * 0.8;
+        animState.jumpJumps = 2;
+        if (animState.visualFxEnabled) spawnFxBurst('jumping', 18);
       }
     },
     triggerAttack() {

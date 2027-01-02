@@ -707,3 +707,92 @@ export const SHEET_REGIONS = [
   { id: 'details', label: 'Accessories & Details', transform: 'scale(3.4) translate(0%, 0%)', origin: '97% 86%' },
   { id: 'palette', label: 'Color Palette', transform: 'scale(3.2) translate(0%, 0%)', origin: '4% 96%' },
 ];
+
+/**
+ * ===========================================================================
+ * KIOSK VARIANT — "INGGI" (projector / hologram host)
+ * ===========================================================================
+ * Repo ini memuat DUA desain karakter berbeda. Keduanya sengaja, tapi hanya
+ * satu yang terikat IMMUTABLE_RULES (§8).
+ *
+ *   1. ANGKASA  -> src/three/angkasaModel.js + src/three/materials.js
+ *      Dipakai: halaman utama (viewer.js, authenticStage.js) + Studio.
+ *      Status: SATU-SATUNYA yang boleh disebut "desain resmi". Semua
+ *              IMMUTABLE_RULES §8 berlaku penuh (krem #F7EDE3, chestnut
+ *              #884519, hoodie #84AE2B, celana khaki #BD9660, dst).
+ *
+ *   2. INGGI    -> src/projector/inggi3d.js
+ *      Dipakai: kiosk/proyektor (projector/index.html via projectorApp.js).
+ *      Status: VARIAN HOLOGRAM NON-KANON. Bukan karakter Angkasa, tapi
+ *              maskot projected-hologram untuk display ruang. Paletnya
+ *              biru/hijau/oranye karena harus menyala di atas proyeksi, dan
+ *              ia membawa materialize beam + scanline + FFT orb yang hilang
+ *              kalau disamakan dengan Angkasa.
+ *
+ * Penyimpangan yang SELAJA diakui (bukan bug — jangan "diperbaiki" dengan
+ * menyeragamkan palet ke Angkasa):
+ *   - §8 #2 kepala krem   -> kepala biru #56B9E8
+ *   - §8 #5 sayap chestnut-> lengan berbulu hijau #5FC058
+ *   - §8 #8 hoodie hijau  -> overall oranye #F6922B
+ *   - §8 #9 celana khaki  -> navy #254572
+ *   - atribut di luar Character Bible: hati merah #DF423B, blush #F472B6
+ *
+ * Aturan baru yang mengikat: kalau layar kiosk butuh "Angkasa resmi", render
+ * angkasaModel.js lewat displayMode — JANGAN edit palet INGGI.
+ */
+export const KIOSK_VARIANT_NOTE =
+  'INGGI adalah varian hologram non-kanon untuk layar kiosk. IMMUTABLE_RULES §8 hanya mengikat desain ANGKASA (src/three/angkasaModel.js).';
+
+/**
+ * Satu-satunya sumber hex untuk karakter INGGI di src/projector/inggi3d.js.
+ * Jangan tulis hex karakter langsung di file render.
+ * (Warna aset dunia/latar — batu, daun, air, langit — sengaja tidak masuk sini;
+ * itu properti scene, bukan identitas karakter.)
+ */
+export const INGGI_KIOSK_PALETTE = {
+  // Bulu & tubuh
+  head: 0x56b9e8,          // bulu kepala biru hologram
+  headSheen: 0xbcecff,
+  feather: 0x5fc058,       // bulu lengan/sayap
+  featherSheen: 0xb8f5a8,
+  featherDark: 0x439c3e,   // bulu terselubung (covert gelap)
+  featherDarkSheen: 0x9be28e,
+  bib: 0xfff8ef,           // dada krem + inner glow
+
+  // Kostum
+  cloth: 0xf6922b,         // overall oranye
+  clothSheen: 0xffcfa0,
+  clothDark: 0xe27d1c,     // kantong & cuff
+  scarf: 0x254572,         // syal + celana navy
+  scarfSheen: 0x648cc4,
+  heart: 0xdf423b,         // emblem hati (atribut non-kanon)
+  heartSheen: 0xff9b96,
+  heartDark: 0xb92f29,     // ransel / pouch
+  brass: 0xffd166,         // kancing kuningan overall
+  metal: 0xe2e8f0,         // ritsing / gesper
+
+  // Keratin & mulut
+  beak: 0xf89b2d,          // paruh atas
+  beakLower: 0xde7a18,     // paruh bawah
+  claw: 0x6b4226,          // cakar
+  mouthIn: 0x5c141c,       // rongga mulut
+  tongue: 0xf46c7e,        // lidah
+  lash: 0x121926,          // bulu mata / garis kelopak
+
+  // FX hologram
+  holo: 0x7dd3fc,
+  holoDeep: 0x38bdf8,
+  holoIndigo: 0x818cf8,
+  accentYellow: 0xfde047,
+  accentBlue: 0x60a5fa,
+  holoSoft: 0xdbeafe,
+  holoGround: 0x1e293b,
+  blush: 0xf472b6,
+  white: 0xffffff,
+  // Hex kanon GDD (identik dengan karakter ANGKASA). Dipakai jalur FX/UI/hologram,
+  // bukan material tubuh: head/feather/bib di atas sudah dituning untuk MeshPhysicalMaterial
+  // dan bedanya tipis (maks ~8/255), jadi menukarnya mengubah warna upstream.
+  skyBlue: 0x5cb8e4,
+  leafGreen: 0x63b85b,
+  cream: 0xfff7ec,
+};
