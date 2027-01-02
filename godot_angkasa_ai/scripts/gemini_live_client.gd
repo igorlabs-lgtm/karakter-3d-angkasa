@@ -54,6 +54,9 @@ var _keepalive_timer: float = 0.0
 var _silence_tail_timer: float = 0.0
 var _mic_reopen_cooldown: float = 0.0
 var _first_audio_chunk_of_turn: bool = true
+var _model_turn_complete: bool = true
+var _last_sent_text: String = ""
+var _last_sent_ms: int = 0
 
 
 func _ready() -> void:
@@ -131,6 +134,7 @@ func start_session(
 	_is_ready = false
 	_is_ai_speaking = false
 	_first_audio_chunk_of_turn = true
+	_model_turn_complete = true
 	_playback_queue.clear()
 	_playback_read_idx = 0
 	_mic_accum_16k.clear()
@@ -146,6 +150,7 @@ func stop_session(reason: String = "user_stopped") -> void:
 	_is_connecting = false
 	_is_setup_sent = false
 	_is_ready = false
+	_model_turn_complete = true
 
 	if _mic_player and _mic_player.playing:
 		_mic_player.stop()
@@ -195,6 +200,13 @@ func send_text_message(text: String) -> void:
 	var trimmed := text.strip_edges()
 	if trimmed.is_empty():
 		return
+	var now_ms := Time.get_ticks_msec()
+	if trimmed == _last_sent_text and (now_ms - _last_sent_ms) < 1500:
+		return
+	_last_sent_text = trimmed
+	_last_sent_ms = now_ms
+	_model_turn_complete = false
+	_mic_reopen_cooldown = 0.70
 	var payload := {
 		"realtimeInput": {
 			"text": trimmed
@@ -265,7 +277,11 @@ func _send_setup_message() -> void:
 		"Kamu adalah %s, asisten karakter holografis yang pintar, hangat, ramah, ekspresif, dan interaktif. "
 		+ "Berbicaralah secara alami dalam Bahasa Indonesia (atau ikuti bahasa lawan bicara), ringkas (2-4 kalimat), cerdas, dan penuh semangat."
 	) % persona_name
-	var system_prompt := base_prompt + "\nSetiap kali emosi atau ekspresimu berubah, panggil fungsi set_angkasa_expression."
+	var system_prompt := (
+		base_prompt
+		+ "\nATURAN PENTING: Jawab HANYA SATU KALI secara ringkas (2-3 kalimat), jangan pernah mengulang atau menggandakan jawabanmu dalam satu giliran."
+		+ "\nSetiap kali emosi atau ekspresimu berubah, panggil fungsi set_angkasa_expression."
+	)
 
 	var setup_payload := {
 		"setup": {
@@ -345,6 +361,8 @@ func _handle_server_message(msg: Dictionary) -> void:
 		return
 
 	if msg.has("toolCall"):
+		_model_turn_complete = false
+		_mic_reopen_cooldown = 0.70
 		_handle_tool_call(msg["toolCall"])
 		return
 
@@ -358,6 +376,7 @@ func _handle_server_message(msg: Dictionary) -> void:
 		_playback_queue.clear()
 		_playback_read_idx = 0
 		_first_audio_chunk_of_turn = true
+		_model_turn_complete = true
 		if _is_ai_speaking:
 			_is_ai_speaking = false
 			emit_signal("speaking_state_changed", false)
@@ -378,6 +397,7 @@ func _handle_server_message(msg: Dictionary) -> void:
 
 	# Model audio chunks (24 kHz 16-bit LE mono PCM)
 	if sc.has("modelTurn") and sc["modelTurn"] is Dictionary:
+		_model_turn_complete = false
 		var parts = sc["modelTurn"].get("parts", [])
 		if parts is Array:
 			for part in parts:
@@ -390,6 +410,8 @@ func _handle_server_message(msg: Dictionary) -> void:
 
 	if sc.get("turnComplete", false):
 		_first_audio_chunk_of_turn = true
+		_model_turn_complete = true
+		_mic_reopen_cooldown = maxf(_mic_reopen_cooldown, 0.70)
 
 
 func _handle_tool_call(tool_call: Dictionary) -> void:
@@ -459,15 +481,15 @@ func _pump_audio_playback(delta: float) -> void:
 	if available_samples <= 0:
 		if _is_ai_speaking:
 			_silence_tail_timer += delta
-			if _silence_tail_timer > 0.22:
+			if _silence_tail_timer > 0.24:
 				_is_ai_speaking = false
-				_mic_reopen_cooldown = 0.45
+				_mic_reopen_cooldown = 0.70
 				emit_signal("speaking_state_changed", false)
 				emit_signal("speech_amplitude_changed", 0.0)
 		return
 
 	_silence_tail_timer = 0.0
-	_mic_reopen_cooldown = 0.45
+	_mic_reopen_cooldown = 0.70
 	if not _is_ai_speaking:
 		_is_ai_speaking = true
 		if _capture_effect:
@@ -534,8 +556,8 @@ func _process_microphone(delta: float) -> void:
 	if not mic_enabled or _capture_effect == null:
 		return
 
-	# Half-duplex anti-feedback: keep mic closed while Inggi speaks + 0.45s room echo tail
-	if _is_ai_speaking or (_playback_queue.size() - _playback_read_idx) > 0:
+	# Half-duplex anti-feedback: keep mic closed while Inggi speaks, mid-turn (before turnComplete), + 0.70s room echo tail
+	if _is_ai_speaking or (not _model_turn_complete) or (_playback_queue.size() - _playback_read_idx) > 0:
 		_capture_effect.clear_buffer()
 		_mic_accum_16k.clear()
 		emit_signal("mic_level_changed", 0.0)

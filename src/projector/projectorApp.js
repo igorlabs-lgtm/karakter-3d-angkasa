@@ -141,16 +141,65 @@ function ensureAudio() {
 
 let micReopenAt = 0;
 let micReopenTimer = null;
+let modelTurnComplete = true;
+let spotlightActive = false;
+let spotlightHideTimer = null;
+let lastSentText = '';
+let lastSentTs = 0;
 
 function setMicTracksEnabled(on) {
   if (!micStream) return;
   micStream.getAudioTracks().forEach((t) => { t.enabled = Boolean(on); });
 }
 
+function sendRealtimeText(text) {
+  const trimmed = String(text || '').trim();
+  if (!trimmed || !state.connected || !ws || ws.readyState !== WebSocket.OPEN) return false;
+  const now = Date.now();
+  if (trimmed === lastSentText && now - lastSentTs < 1500) return false;
+  lastSentText = trimmed;
+  lastSentTs = now;
+  modelTurnComplete = false;
+  if (micReopenTimer) { clearTimeout(micReopenTimer); micReopenTimer = null; }
+  micReopenAt = performance.now() + 60000;
+  setMicTracksEnabled(false);
+  ws.send(JSON.stringify({ realtimeInput: { text: trimmed } }));
+  return true;
+}
+
+function scheduleTurnFinishedCleanup() {
+  if (activeSources.length > 0 || !modelTurnComplete || !state.active) return;
+  subtitleBox?.classList.remove('speaking');
+  stage3D.setAIState('LISTENING');
+  // Keep mic closed for 700ms room echo tail AFTER both audio & turnComplete finish
+  micReopenAt = performance.now() + 700;
+  if (micReopenTimer) clearTimeout(micReopenTimer);
+  micReopenTimer = setTimeout(() => {
+    micReopenTimer = null;
+    if (activeSources.length === 0 && modelTurnComplete && state.active) {
+      micReopenAt = 0;
+      if (state.micEnabled) setMicTracksEnabled(true);
+      setStatus(`MIC AKTIF (3:00) · ${state.personaName} Mendengarkan`, '#38bdf8');
+    }
+  }, 700);
+
+  // If Spotlight Presentation is covering Inggi, hold 1.8s then smoothly fade back to Inggi 3D
+  if (spotlightActive) {
+    if (spotlightHideTimer) clearTimeout(spotlightHideTimer);
+    spotlightHideTimer = setTimeout(() => {
+      spotlightHideTimer = null;
+      if (spotlightActive && activeSources.length === 0 && modelTurnComplete) {
+        closeSpotlightPresentation(false);
+      }
+    }, 1800);
+  }
+}
+
 function flushPlayback() {
   activeSources.forEach((s) => { try { s.stop(); } catch (e) {} });
   activeSources = [];
   nextPlayTime = 0;
+  modelTurnComplete = true;
   if (micReopenTimer) { clearTimeout(micReopenTimer); micReopenTimer = null; }
   micReopenAt = 0;
   if (state.micEnabled) setMicTracksEnabled(true);
@@ -180,6 +229,9 @@ function playPcm24kBase64(b64) {
   const wasIdle = activeSources.length === 0;
   activeSources.push(src);
 
+  // Cancel any pending Spotlight auto-hide while Inggi is still speaking
+  if (spotlightHideTimer) { clearTimeout(spotlightHideTimer); spotlightHideTimer = null; }
+
   // Auto-close microphone while Inggi speaks so speaker audio never interrupts her
   if (micReopenTimer) { clearTimeout(micReopenTimer); micReopenTimer = null; }
   micReopenAt = performance.now() + 60000;
@@ -196,20 +248,8 @@ function playPcm24kBase64(b64) {
 
   src.onended = () => {
     activeSources = activeSources.filter((x) => x !== src);
-    if (activeSources.length === 0 && state.active) {
-      subtitleBox?.classList.remove('speaking');
-      stage3D.setAIState('LISTENING');
-      // Keep mic closed for 450ms echo tail after Inggi finishes speaking
-      micReopenAt = performance.now() + 450;
-      if (micReopenTimer) clearTimeout(micReopenTimer);
-      micReopenTimer = setTimeout(() => {
-        micReopenTimer = null;
-        if (activeSources.length === 0 && state.active) {
-          micReopenAt = 0;
-          if (state.micEnabled) setMicTracksEnabled(true);
-          setStatus(`MIC AKTIF (3:00) · ${state.personaName} Mendengarkan`, '#38bdf8');
-        }
-      }, 450);
+    if (activeSources.length === 0 && modelTurnComplete && state.active) {
+      scheduleTurnFinishedCleanup();
     }
   };
 }
@@ -239,8 +279,8 @@ async function startMicStream() {
     micSource = ac.createMediaStreamSource(micStream);
     micProcessor = ac.createScriptProcessor(4096, 1, 1);
     micProcessor.onaudioprocess = (ev) => {
-      // Hard gate: never capture or send mic audio while Inggi is speaking or during echo tail
-      if (activeSources.length > 0 || performance.now() < micReopenAt) {
+      // Hard gate: never capture or send mic audio while Inggi is speaking, mid-turn, or during echo tail
+      if (activeSources.length > 0 || !modelTurnComplete || performance.now() < micReopenAt) {
         state.micLevel = 0;
         micBarEl.style.width = '0%';
         stage3D.setMicLevel(0);
@@ -260,7 +300,7 @@ async function startMicStream() {
     };
     micSource.connect(micProcessor);
     micProcessor.connect(ac.destination);
-    if (activeSources.length > 0 || performance.now() < micReopenAt) {
+    if (activeSources.length > 0 || !modelTurnComplete || performance.now() < micReopenAt) {
       setMicTracksEnabled(false);
     }
     return true;
@@ -300,10 +340,12 @@ async function startLiveSession() {
   const url =
     'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContent?key=' +
     encodeURIComponent(state.apiKey);
-  ws = new WebSocket(url);
+  const myWs = new WebSocket(url);
+  ws = myWs;
 
-  ws.onopen = () => {
-    ws.send(JSON.stringify({
+  myWs.onopen = () => {
+    if (ws !== myWs) return;
+    myWs.send(JSON.stringify({
       setup: {
         model: 'models/gemini-4-live',
         generationConfig: {
@@ -329,7 +371,7 @@ async function startLiveSession() {
             },
             {
               name: 'show_material_slide',
-              description: 'Tampilkan dan ganti slide Materi Gambar di layar sebelah kanan sambil Inggi menunjuk ke arah gambar tersebut',
+              description: 'Tampilkan dan ganti slide Materi Gambar di layar utama penuh (Spotlight) sambil Inggi menjelaskannya',
               parameters: {
                 type: 'OBJECT',
                 properties: {
@@ -377,7 +419,7 @@ async function startLiveSession() {
             },
             {
               name: 'search_knowledge_base',
-              description: 'Baca dan cari isi dokumen materi di database Supabase berdasarkan topik/pertanyaan pengunjung, lalu otomatis tampilkan gambar realistis yang paling cocok di layar kanan',
+              description: 'Baca dan cari isi dokumen materi di database Supabase berdasarkan topik/pertanyaan pengunjung, lalu otomatis tampilkan gambar realistisnya secara penuh (Spotlight) di layar utama',
               parameters: {
                 type: 'OBJECT',
                 properties: {
@@ -392,14 +434,17 @@ async function startLiveSession() {
     }));
   };
 
-  ws.onmessage = async (ev) => {
+  myWs.onmessage = async (ev) => {
+    if (ws !== myWs) return;
     const txt = typeof ev.data === 'string' ? ev.data : await ev.data.text();
+    if (ws !== myWs) return;
     const msg = JSON.parse(txt);
 
     if (msg.setupComplete) {
       state.connected = true;
       state.active = true;
       state.remaining = 180;
+      modelTurnComplete = true;
       stage3D.setAIState('LISTENING');
       stage3D.setExpression('happy');
       stage3D.setGesture('welcome', 2.6);
@@ -407,17 +452,19 @@ async function startLiveSession() {
       setStatus(`TERHUBUNG · Gemini 4 Live (${state.voice})`, '#22c55e');
       updateTimerUI();
       if (state.micEnabled) await startMicStream();
+      if (ws !== myWs) return;
       if (pendingVisitorText) {
         const queued = pendingVisitorText;
         pendingVisitorText = '';
-        ws.send(JSON.stringify({ realtimeInput: { text: queued } }));
+        sendRealtimeText(queued);
       } else {
-        ws.send(JSON.stringify({ realtimeInput: { text: buildModeOpeningPrompt() } }));
+        sendRealtimeText(buildModeOpeningPrompt());
       }
       return;
     }
 
     if (msg.toolCall?.functionCalls) {
+      modelTurnComplete = false;
       const responses = await Promise.all(msg.toolCall.functionCalls.map(async (fc) => {
         const args = fc.args || {};
         if (fc.name === 'set_angkasa_expression') {
@@ -455,7 +502,9 @@ async function startLiveSession() {
         }
         return { id: fc.id, name: fc.name, response: { status: 'ok' } };
       }));
-      ws.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+      if (ws === myWs && myWs.readyState === WebSocket.OPEN) {
+        myWs.send(JSON.stringify({ toolResponse: { functionResponses: responses } }));
+      }
       return;
     }
 
@@ -468,14 +517,27 @@ async function startLiveSession() {
       broadcastInggiReply(sc.outputTranscription.text);
     }
     if (sc.modelTurn?.parts) {
+      modelTurnComplete = false;
       for (const p of sc.modelTurn.parts) {
         if (p.inlineData?.data) playPcm24kBase64(p.inlineData.data);
       }
     }
+    if (sc.turnComplete) {
+      modelTurnComplete = true;
+      if (activeSources.length === 0 && state.active) {
+        scheduleTurnFinishedCleanup();
+      }
+    }
   };
 
-  ws.onclose = (ev) => { if (state.active) stopLiveSession(false, `Koneksi ditutup (${ev.code})`); };
-  ws.onerror = () => { stopLiveSession(false, 'Gagal terhubung ke Gemini 4 Live — cek API Key'); };
+  myWs.onclose = (ev) => {
+    if (ws !== myWs) return;
+    if (state.active) stopLiveSession(false, `Koneksi ditutup (${ev.code})`);
+  };
+  myWs.onerror = () => {
+    if (ws !== myWs) return;
+    stopLiveSession(false, 'Gagal terhubung ke Gemini 4 Live — cek API Key');
+  };
 }
 
 function stopLiveSession(isAuto = false, customMsg = '') {
@@ -483,7 +545,16 @@ function stopLiveSession(isAuto = false, customMsg = '') {
   state.connected = false;
   stopMicStream();
   flushPlayback();
-  if (ws) { try { ws.close(1000, 'stop'); } catch (e) {} ws = null; }
+  if (spotlightActive) closeSpotlightPresentation(true);
+  if (ws) {
+    const oldWs = ws;
+    ws = null;
+    oldWs.onopen = null;
+    oldWs.onmessage = null;
+    oldWs.onclose = null;
+    oldWs.onerror = null;
+    try { oldWs.close(1000, 'stop'); } catch (e) {}
+  }
   stage3D.setAIState('SLEEPING');
   state.remaining = 180;
   document.getElementById('btn-power').textContent = 'Mulai Sesi Mic (3:00)';
@@ -595,14 +666,11 @@ function captureAndStreamFrame(forceAsk = false) {
     stage3D.setExpression('surprised');
     stage3D.setGesture('pointing', 3.0);
     setStatus('SCAN PROAKTIF · Inggi melihat sesuatu yang mencolok!', '#fbbf24');
-    ws.send(JSON.stringify({
-      realtimeInput: {
-        text:
-          '[MODE SCAN PROAKTIF] Perhatikan gambar kamera terbaru barusan! ' +
-          'Sebutkan benda, warna, atau hal paling mencolok yang kamu lihat dengan antusias dan ceria, ' +
-          'lalu tanyakan 1 pertanyaan singkat yang seru kepada pengguna tentang hal tersebut!',
-      },
-    }));
+    sendRealtimeText(
+      '[MODE SCAN PROAKTIF] Perhatikan gambar kamera terbaru barusan! ' +
+      'Sebutkan benda, warna, atau hal paling mencolok yang kamu lihat dengan antusias dan ceria, ' +
+      'lalu tanyakan 1 pertanyaan singkat yang seru kepada pengguna tentang hal tersebut!'
+    );
   }
 }
 
@@ -690,7 +758,7 @@ document.getElementById('chat-form').addEventListener('submit', (e) => {
     return;
   }
   showSpeechBubble(txt, 'user');
-  ws.send(JSON.stringify({ realtimeInput: { text: txt } }));
+  sendRealtimeText(txt);
 });
 
 document.getElementById('btn-save-key').addEventListener('click', () => {
@@ -974,13 +1042,62 @@ function saveMediaSettings() {
   }));
 }
 
+function openSpotlightPresentation(idx) {
+  if (!mediaBoard || !mediaState.items.length) return;
+  if (spotlightHideTimer) { clearTimeout(spotlightHideTimer); spotlightHideTimer = null; }
+  if (typeof idx === 'number' && idx >= 0 && idx < mediaState.items.length) {
+    mediaState.index = idx;
+  }
+  spotlightActive = true;
+  mediaState.visible = true;
+  mediaBoard.classList.remove('hidden', 'spotlight-leaving');
+  mediaBoard.classList.add('spotlight-mode');
+  // Clear inline positioning so CSS full-stage spotlight transition takes full control
+  mediaBoard.style.width = '';
+  mediaBoard.style.opacity = '';
+  mediaBoard.style.transform = '';
+  renderActiveSlide();
+}
+
+function closeSpotlightPresentation(immediate = false) {
+  if (spotlightHideTimer) { clearTimeout(spotlightHideTimer); spotlightHideTimer = null; }
+  if (!mediaBoard) {
+    spotlightActive = false;
+    return;
+  }
+  if (immediate || !spotlightActive) {
+    spotlightActive = false;
+    mediaState.visible = false;
+    mediaBoard.classList.remove('spotlight-mode', 'spotlight-leaving');
+    mediaBoard.classList.add('hidden');
+    applyMediaBoardStyle();
+    return;
+  }
+  spotlightActive = false;
+  mediaBoard.classList.add('spotlight-leaving');
+  setTimeout(() => {
+    if (spotlightActive) return; // re-opened before fade finished
+    mediaState.visible = false;
+    mediaBoard.classList.remove('spotlight-mode', 'spotlight-leaving');
+    mediaBoard.classList.add('hidden');
+    applyMediaBoardStyle();
+  }, 620);
+}
+
 function applyMediaBoardStyle() {
   if (!mediaBoard) return;
   const hasItems = mediaState.items.length > 0;
-  mediaBoard.classList.toggle('hidden', !mediaState.visible || !hasItems);
-  mediaBoard.style.width = `${mediaState.widthPct}%`;
-  mediaBoard.style.opacity = String(mediaState.opacity);
-  mediaBoard.style.transform = `translate(${mediaState.offsetX}px, calc(-50% + ${mediaState.offsetY}px))`;
+  if (spotlightActive) {
+    mediaBoard.classList.toggle('hidden', !hasItems);
+    mediaBoard.style.width = '';
+    mediaBoard.style.opacity = '';
+    mediaBoard.style.transform = '';
+  } else {
+    mediaBoard.classList.toggle('hidden', !mediaState.visible || !hasItems);
+    mediaBoard.style.width = `${mediaState.widthPct}%`;
+    mediaBoard.style.opacity = String(mediaState.opacity);
+    mediaBoard.style.transform = `translate(${mediaState.offsetX}px, calc(-50% + ${mediaState.offsetY}px))`;
+  }
   if (mediaBoardImg) mediaBoardImg.style.objectFit = mediaState.fit;
 
   if (btnMediaToggle) {
@@ -1238,13 +1355,17 @@ document.getElementById('btn-media-explain')?.addEventListener('click', () => {
     setStatus('Mulai Sesi Mic dulu agar Inggi bisa menjelaskan gambar ini!', '#fbbf24');
     return;
   }
+  openSpotlightPresentation(mediaState.index);
   if (item.image_url.startsWith('data:image/jpeg;base64,')) {
     const b64 = item.image_url.split(',')[1];
     ws.send(JSON.stringify({ realtimeInput: { video: { mimeType: 'image/jpeg', data: b64 } } }));
   }
-  const prompt = `Tolong jelaskan materi gambar berjudul "${item.title}"${item.description ? ` (${item.description})` : ''} dengan gaya Inggi yang ceria dan singkat!`;
-  ws.send(JSON.stringify({ realtimeInput: { text: prompt } }));
+  const prompt = `Gambar "${item.title}"${item.description ? ` (${item.description})` : ''} sudah tampil di layar presentasi utama! Langsung jelaskan materi ini dengan ceria dan ringkas (2-3 kalimat, HANYA SATU KALI, tanpa memanggil tool slide lagi).`;
+  sendRealtimeText(prompt);
   showSpeechBubble(`Menjelaskan materi: ${item.title}...`, 'inggi');
+});
+document.getElementById('btn-media-close')?.addEventListener('click', () => {
+  closeSpotlightPresentation(false);
 });
 btnMediaFit?.addEventListener('click', () => {
   mediaState.fit = mediaState.fit === 'contain' ? 'cover' : 'contain';
@@ -1467,7 +1588,7 @@ function initPermanentQrAndRealtime() {
         if (fxCfg.exprSfx) playExpressionFx(expr, fxCfg.volume);
       }
       if (state.connected && ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({ realtimeInput: { text: txt } }));
+        sendRealtimeText(txt);
       } else if (state.apiKey) {
         pendingVisitorText = txt;
         startLiveSession();
@@ -1695,8 +1816,8 @@ function buildDynamicSystemPrompt() {
     const slides = mediaState.items
       .map((it, idx) => `Slide ${idx + 1}: "${it.title}"${it.description ? ` — ${it.description}` : ''}`)
       .join(' | ');
-    prompt += `\n\n[MATERI GAMBAR DI LAYAR KANAN]: Tersedia ${mediaState.items.length} slide: ${slides}. ` +
-      'Saat menjelaskan materi atau presentasi, panggil tool show_material_slide(slide_number) agar gambar langsung muncul di layar kanan sambil kamu menunjuk ke arahnya!';
+    prompt += `\n\n[MATERI GAMBAR PRESENTASI]: Tersedia ${mediaState.items.length} slide: ${slides}. ` +
+      'Saat menjelaskan materi atau presentasi, panggil tool show_material_slide(slide_number) agar gambar tampil penuh dan jelas di layar presentasi utama!';
   }
 
   if (knowledgeState.docs.length > 0) {
@@ -1705,11 +1826,13 @@ function buildDynamicSystemPrompt() {
       .map((d, i) => `${i + 1}. "${d.title}" [tag: ${d.tags || '-'}]`)
       .join(' | ');
     prompt += `\n\n[DATABASE DOKUMEN KNOWLEDGE BASE SUPABASE]: Tersedia ${knowledgeState.docs.length} dokumen materi: ${docsSummary}. ` +
-      'Setiap kali pengunjung bertanya tentang topik di dokumen (misal burung purba: Archaeopteryx, Argentavis, Terror Bird, Dodo), WAJIB panggil tool search_knowledge_base(query) agar kamu membaca fakta akurat dari database sekaligus otomatis menampilkan gambar realistisnya di layar kanan!';
+      'Setiap kali pengunjung bertanya tentang topik di dokumen (misal burung purba: Archaeopteryx, Argentavis, Terror Bird, Dodo), langsung panggil tool search_knowledge_base(query) SEBELUM berbicara agar kamu membaca fakta akurat sekaligus otomatis menampilkan gambar realistisnya di layar presentasi utama — tidak perlu memanggil show_material_slide lagi setelah search_knowledge_base!';
   }
 
+  prompt += '\n\n[ATURAN WAJIB ANTI-JAWABAN DOBEL]: Jawab HANYA SATU KALI secara ringkas (2-3 kalimat), jangan mengulang atau menggandakan jawabanmu. Jika perlu memanggil tool database, langsung panggil tool dulu SEBELUM mulai berbicara.';
+
   if (memoryState.mode === 'presentation') {
-    prompt += '\n\n[MODE AKTIF: PRESENTASI PAMERAN]: Kamu adalah presenter cilik ceria! Presentasikan slide Materi Gambar satu per satu dengan memanggil show_material_slide secara berurutan sambil menunjuk gambar dan menjelaskan singkat menarik (2-3 kalimat per slide), lalu tanya apakah pengunjung ingin lanjut ke slide berikutnya.';
+    prompt += '\n\n[MODE AKTIF: PRESENTASI PAMERAN]: Kamu adalah presenter cilik ceria! Presentasikan slide Materi Gambar satu per satu dengan memanggil show_material_slide secara berurutan sambil menjelaskan singkat menarik (2-3 kalimat per slide), lalu tanya apakah pengunjung ingin lanjut ke slide berikutnya.';
   } else if (memoryState.mode === 'quiz') {
     prompt += '\n\n[MODE AKTIF: KUIS INTERAKTIF]: Kamu adalah host kuis ceria! Berikan 1 pertanyaan kuis seru (bisa tentang pengetahuan umum, hewan, luar angkasa, atau slide Materi Gambar). Setiap kali pengunjung menjawab, panggil tool update_quiz_score(visitor_name, points, is_correct) — beri 10 poin jika benar dan rayakan dengan gembira!';
   } else if (memoryState.mode === 'storytelling') {
@@ -1722,7 +1845,7 @@ function buildDynamicSystemPrompt() {
 function buildModeOpeningPrompt() {
   const nameTag = memoryState.activeVisitorName ? ` Sapa khusus Kak ${memoryState.activeVisitorName}!` : '';
   if (memoryState.mode === 'presentation') {
-    return `Mulai Mode Presentasi Pameran!${nameTag} Panggil show_material_slide(1) untuk menampilkan slide pertama di layar kanan sambil menunjuk dan menjelaskannya dengan ceria!`;
+    return `Mulai Mode Presentasi Pameran!${nameTag} Langsung panggil show_material_slide(1) sebelum berbicara, lalu jelaskan slide pertama secara singkat dan ceria!`;
   }
   if (memoryState.mode === 'quiz') {
     return `Mulai Mode Kuis Interaktif!${nameTag} Ajak pengunjung main kuis seru dan langsung berikan pertanyaan kuis nomor 1!`;
@@ -1748,17 +1871,15 @@ function handleAiShowMaterialSlide(slideNumber, query) {
   }
   if (targetIdx < 0) targetIdx = (mediaState.index + 1) % mediaState.items.length;
 
-  mediaState.index = targetIdx;
-  mediaState.visible = true;
-  renderActiveSlide();
-  // Step slightly left and point gracefully toward the right-side Material Screen!
-  stage3D.moveStep('left');
+  // Open full-stage Spotlight Presentation covering Inggi clearly while she explains;
+  // it will smoothly fade out back to Inggi 3D once she finishes speaking!
+  openSpotlightPresentation(targetIdx);
   stage3D.setExpression('excited');
   stage3D.setGesture('pointing', 3.4);
   if (fxCfg.exprSfx) playExpressionFx('happy', fxCfg.volume);
   const item = mediaState.items[targetIdx];
   return {
-    status: 'shown',
+    status: 'shown_in_spotlight',
     slide_number: targetIdx + 1,
     total_slides: mediaState.items.length,
     title: item.title,
@@ -1873,7 +1994,7 @@ function setInteractiveMode(mode, triggerNow = false) {
   }
   if (triggerNow) {
     if (state.connected && ws && ws.readyState === WebSocket.OPEN) {
-      ws.send(JSON.stringify({ realtimeInput: { text: buildModeOpeningPrompt() } }));
+      sendRealtimeText(buildModeOpeningPrompt());
     } else if (state.apiKey) {
       startLiveSession();
     } else {
@@ -2005,13 +2126,14 @@ function renderKnowledgeDocs() {
     btn.textContent = `📄 ${doc.title}`;
     btn.title = doc.content;
     btn.addEventListener('click', () => {
-      // Preview document & auto-show its linked realistic image!
+      // Preview document & auto-show its linked realistic image in full-stage Spotlight!
       handleAiSearchKnowledgeBase(doc.linked_image_title || doc.title);
       showSpeechBubble(`${doc.title}: ${doc.content.slice(0, 140)}${doc.content.length > 140 ? '...' : ''}`, 'inggi');
       if (state.connected && ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify({
-          realtimeInput: { text: `Jelaskan materi dari database tentang "${doc.title}" secara singkat dan ceria sambil menunjuk gambarnya!` },
-        }));
+        sendRealtimeText(
+          `Gambar materi "${doc.title}" sudah tampil di layar presentasi utama! ` +
+          `Ringkas & jelaskan fakta ini dalam 2-3 kalimat ceria (HANYA SATU KALI, tanpa memanggil tool lagi): ${doc.content.slice(0, 600)}`
+        );
       }
     });
     const del = document.createElement('button');
