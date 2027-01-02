@@ -8,6 +8,7 @@ export default defineConfig({
       input: {
         main: resolve(__dirname, 'index.html'),
         projector: resolve(__dirname, 'projector/index.html'),
+        talk: resolve(__dirname, 'talk/index.html'),
       },
     },
   },

@@ -1,10 +1,18 @@
+import QRCode from 'qrcode';
 import { createInggiProjectorStage } from './inggi3d.js';
 import {
+  supabase,
   isSupabaseConfigured,
   fetchPresentationImages,
   savePresentationImage,
   deletePresentationImage,
 } from '../lib/supabase.js';
+import {
+  playHologramSpawnSfx,
+  playHologramDespawnSfx,
+  playSpeakStartFx,
+  playExpressionFx,
+} from './hologramFx.js';
 
 const PRESETS = {
   inggi: {
@@ -148,7 +156,9 @@ function playPcm24kBase64(b64) {
   const startAt = Math.max(ac.currentTime + 0.02, nextPlayTime);
   src.start(startAt);
   nextPlayTime = startAt + buf.duration;
+  const wasIdle = activeSources.length === 0;
   activeSources.push(src);
+  if (wasIdle && fxCfg.exprSfx) playSpeakStartFx(fxCfg.volume);
 
   stage3D.setAIState('SPEAKING');
   subtitleBox?.classList.add('speaking');
@@ -286,14 +296,23 @@ async function startLiveSession() {
       setStatus(`TERHUBUNG · Gemini 4 Live (${state.voice})`, '#22c55e');
       updateTimerUI();
       if (state.micEnabled) await startMicStream();
-      ws.send(JSON.stringify({ realtimeInput: { text: `Sapa pengguna dengan ceria, centil, dan lucu sebagai ${state.personaName}!` } }));
+      if (pendingVisitorText) {
+        const queued = pendingVisitorText;
+        pendingVisitorText = '';
+        ws.send(JSON.stringify({ realtimeInput: { text: queued } }));
+      } else {
+        ws.send(JSON.stringify({ realtimeInput: { text: `Sapa pengguna dengan ceria, centil, dan lucu sebagai ${state.personaName}!` } }));
+      }
       return;
     }
 
     if (msg.toolCall?.functionCalls) {
       const responses = msg.toolCall.functionCalls.map((fc) => {
         if (fc.name === 'set_angkasa_expression' && fc.args) {
-          if (fc.args.expression) stage3D.setExpression(fc.args.expression);
+          if (fc.args.expression) {
+            stage3D.setExpression(fc.args.expression);
+            if (fxCfg.exprSfx) playExpressionFx(fc.args.expression, fxCfg.volume);
+          }
           if (fc.args.gesture && fc.args.gesture !== 'none') stage3D.setGesture(fc.args.gesture, 2.6);
         }
         return { id: fc.id, name: fc.name, response: { status: 'ok' } };
@@ -306,7 +325,10 @@ async function startLiveSession() {
     if (!sc) return;
     if (sc.interrupted) { flushPlayback(); return; }
     if (sc.inputTranscription?.text) showSpeechBubble(sc.inputTranscription.text, 'user');
-    if (sc.outputTranscription?.text) showSpeechBubble(sc.outputTranscription.text, 'inggi');
+    if (sc.outputTranscription?.text) {
+      showSpeechBubble(sc.outputTranscription.text, 'inggi');
+      broadcastInggiReply(sc.outputTranscription.text);
+    }
     if (sc.modelTurn?.parts) {
       for (const p of sc.modelTurn.parts) {
         if (p.inlineData?.data) playPcm24kBase64(p.inlineData.data);
@@ -328,6 +350,9 @@ function stopLiveSession(isAuto = false, customMsg = '') {
   state.remaining = 180;
   document.getElementById('btn-power').textContent = 'Mulai Sesi Mic (3:00)';
   updateTimerUI();
+  if (isAuto && kioskState.blankMode) {
+    dematerializeToBlank();
+  }
   if (customMsg) setStatus(customMsg, '#f87171');
   else setStatus(isAuto ? 'AUTO-SLEEP 3 MENIT · Mic & AI Dimatikan' : 'MODE ISTIRAHAT · Timer Reset 03:00', '#60a5fa');
 }
@@ -1119,6 +1144,347 @@ document.getElementById('sl-media-opacity')?.addEventListener('input', (e) => {
 });
 
 loadMediaFromDatabase();
+
+// --- PERMANENT QR KIOSK (1 TEMPLATE), BLANK STANDBY MODE, HOLOGRAM TRANSITION & SOUND/VISUAL FX PANEL ---
+const PERMANENT_KIOSK_ID = 'inggi-main';
+const PERMANENT_TALK_URL = 'https://igorlabs-lgtm.github.io/karakter-3d-angkasa/talk/?kiosk=' + PERMANENT_KIOSK_ID;
+
+const holoOverlay = document.getElementById('holo-overlay');
+const qrCanvas = document.getElementById('qr-canvas');
+const qrKioskStatus = document.getElementById('qr-kiosk-status');
+const btnKioskBlank = document.getElementById('btn-kiosk-blank');
+const btnFxTransSfx = document.getElementById('btn-fx-trans-sfx');
+const btnFxExprSfx = document.getElementById('btn-fx-expr-sfx');
+const btnFxVisual = document.getElementById('btn-fx-visual');
+const selFxPreset = document.getElementById('sel-fx-preset');
+const slFxVol = document.getElementById('sl-fx-vol');
+const valFxVol = document.getElementById('val-fx-vol');
+
+const savedFxCfg = (() => {
+  try { return JSON.parse(localStorage.getItem('inggi_fx_cfg') || '{}'); } catch { return {}; }
+})();
+
+const fxCfg = {
+  transSfx: savedFxCfg.transSfx ?? true,
+  exprSfx: savedFxCfg.exprSfx ?? true,
+  visualFx: savedFxCfg.visualFx ?? true,
+  preset: savedFxCfg.preset || 'hologram',
+  volume: typeof savedFxCfg.volume === 'number' ? savedFxCfg.volume : 0.8,
+};
+
+const kioskState = {
+  blankMode: false,
+  isBlankNow: false,
+  channel: null,
+};
+
+let pendingVisitorText = '';
+
+function saveFxCfg() {
+  localStorage.setItem('inggi_fx_cfg', JSON.stringify(fxCfg));
+}
+
+function syncFxPanelUI() {
+  if (btnFxTransSfx) {
+    btnFxTransSfx.textContent = fxCfg.transSfx ? 'Suara Transisi: ON' : 'Suara Transisi: OFF';
+    btnFxTransSfx.classList.toggle('active', fxCfg.transSfx);
+  }
+  if (btnFxExprSfx) {
+    btnFxExprSfx.textContent = fxCfg.exprSfx ? 'FX Bicara & Ekspresi: ON' : 'FX Bicara & Ekspresi: OFF';
+    btnFxExprSfx.classList.toggle('active', fxCfg.exprSfx);
+  }
+  if (btnFxVisual) {
+    btnFxVisual.textContent = fxCfg.visualFx ? 'Visual FX 3D: ON' : 'Visual FX 3D: OFF';
+    btnFxVisual.classList.toggle('active', fxCfg.visualFx);
+  }
+  if (selFxPreset) selFxPreset.value = fxCfg.preset;
+  if (slFxVol) slFxVol.value = String(fxCfg.volume);
+  if (valFxVol) valFxVol.textContent = `${Math.round(fxCfg.volume * 100)}%`;
+  stage3D.setVisualFxEnabled(fxCfg.visualFx);
+  saveFxCfg();
+}
+
+function triggerHoloOverlayFlash() {
+  if (!holoOverlay || !fxCfg.visualFx) return;
+  holoOverlay.classList.remove('active');
+  void holoOverlay.offsetWidth;
+  holoOverlay.classList.add('active');
+}
+
+function materializeInggiHologram() {
+  kioskState.isBlankNow = false;
+  stage3D.materializeHologram();
+  triggerHoloOverlayFlash();
+  if (fxCfg.transSfx) playHologramSpawnSfx(fxCfg.preset, fxCfg.volume);
+  if (subtitleBox) subtitleBox.classList.remove('hidden');
+  if (mediaState.visible && mediaState.items.length > 0 && mediaBoard) {
+    mediaBoard.classList.remove('hidden');
+  }
+  stage3D.setExpression('happy');
+  stage3D.setGesture('welcome', 2.8);
+}
+
+function dematerializeToBlank() {
+  kioskState.isBlankNow = true;
+  stage3D.dematerializeHologram();
+  triggerHoloOverlayFlash();
+  if (fxCfg.transSfx) playHologramDespawnSfx(fxCfg.volume);
+  if (subtitleBox) subtitleBox.classList.add('hidden');
+  if (mediaBoard) mediaBoard.classList.add('hidden');
+  setStatus('LAYAR BLANK (STANDBY) · Menunggu Pengunjung Scan QR Permanen...', '#60a5fa');
+}
+
+function setKioskBlankStandby(enableBlank) {
+  kioskState.blankMode = Boolean(enableBlank);
+  if (btnKioskBlank) {
+    btnKioskBlank.textContent = kioskState.blankMode
+      ? 'Layar Blank AKTIF (Klik untuk Tampilkan)'
+      : 'Mode Layar Blank (Tunggu QR)';
+    btnKioskBlank.classList.toggle('active', kioskState.blankMode);
+  }
+  if (kioskState.blankMode) {
+    kioskState.isBlankNow = true;
+    stopLiveSession(false);
+    stage3D.setStandbyBlank(true);
+    if (subtitleBox) subtitleBox.classList.add('hidden');
+    if (mediaBoard) mediaBoard.classList.add('hidden');
+    if (qrKioskStatus) {
+      qrKioskStatus.textContent = 'Layar Blank · Menunggu Scan QR';
+      qrKioskStatus.style.color = '#fbbf24';
+    }
+    setStatus('LAYAR BLANK · Menunggu Pengunjung Scan QR Permanen', '#60a5fa');
+  } else {
+    materializeInggiHologram();
+    if (qrKioskStatus) {
+      qrKioskStatus.textContent = 'Inggi Aktif · Siap Menerima Scan QR';
+      qrKioskStatus.style.color = '#22c55e';
+    }
+  }
+}
+
+function broadcastInggiReply(text) {
+  if (!kioskState.channel || !text) return;
+  kioskState.channel.send({
+    type: 'broadcast',
+    event: 'inggi_reply',
+    payload: { text, ts: Date.now() },
+  });
+}
+
+function initPermanentQrAndRealtime() {
+  if (qrCanvas) {
+    QRCode.toCanvas(qrCanvas, PERMANENT_TALK_URL, {
+      width: 136,
+      margin: 1,
+      color: { dark: '#0c2340', light: '#ffffff' },
+    }).catch(() => {});
+  }
+
+  if (!isSupabaseConfigured || !supabase) {
+    if (qrKioskStatus) {
+      qrKioskStatus.textContent = 'QR Siap (Aktifkan Supabase untuk Sync HP)';
+      qrKioskStatus.style.color = '#fbbf24';
+    }
+    return;
+  }
+
+  kioskState.channel = supabase.channel(`inggi-kiosk-${PERMANENT_KIOSK_ID}`, {
+    config: { broadcast: { self: false } },
+  });
+
+  kioskState.channel
+    .on('broadcast', { event: 'visitor_wake' }, () => {
+      if (qrKioskStatus) {
+        qrKioskStatus.textContent = 'Pengunjung Terhubung via HP ✓';
+        qrKioskStatus.style.color = '#22c55e';
+      }
+      if (kioskState.isBlankNow) {
+        materializeInggiHologram();
+      } else {
+        triggerHoloOverlayFlash();
+        if (fxCfg.transSfx) playHologramSpawnSfx(fxCfg.preset, fxCfg.volume);
+      }
+      showSpeechBubble('Haiii Kakak~! Aku Inggi sudah muncul! Yuk ngobrol dari HP kamu!', 'inggi');
+      if (!state.connected && state.apiKey) {
+        startLiveSession();
+      }
+      kioskState.channel.send({
+        type: 'broadcast',
+        event: 'kiosk_status',
+        payload: { message: 'Hologram Inggi Aktif di Proyektor! ✨' },
+      });
+    })
+    .on('broadcast', { event: 'visitor_speak' }, ({ payload }) => {
+      const txt = String(payload?.text || '').trim();
+      const expr = String(payload?.expression || '').trim();
+      if (!txt) return;
+      if (kioskState.isBlankNow) materializeInggiHologram();
+      showSpeechBubble(txt, 'user');
+      if (expr) {
+        stage3D.setExpression(expr === 'jumping' ? 'excited' : expr);
+        if (expr === 'jumping') stage3D.setGesture('jumping', 2.8);
+        if (fxCfg.exprSfx) playExpressionFx(expr, fxCfg.volume);
+      }
+      if (state.connected && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({ realtimeInput: { text: txt } }));
+      } else if (state.apiKey) {
+        pendingVisitorText = txt;
+        startLiveSession();
+      } else {
+        showSpeechBubble(`Hai Kakak! Pesanmu: "${txt}" sudah sampai! (Masukkan Gemini API Key di proyektor agar Inggi bersuara)`, 'inggi');
+        broadcastInggiReply('Pesanmu sudah sampai di proyektor!');
+      }
+    })
+    .on('broadcast', { event: 'visitor_sleep' }, () => {
+      stopLiveSession(false);
+      dematerializeToBlank();
+      if (qrKioskStatus) {
+        qrKioskStatus.textContent = 'Sesi Selesai · Layar Kembali Blank';
+        qrKioskStatus.style.color = '#60a5fa';
+      }
+    })
+    .subscribe((status) => {
+      if (status === 'SUBSCRIBED' && qrKioskStatus) {
+        qrKioskStatus.textContent = 'QR Permanen Online · Siap Scan ✓';
+        qrKioskStatus.style.color = '#22c55e';
+      }
+    });
+}
+
+// Download Ready-to-Print Permanent QR Poster (PNG)
+document.getElementById('btn-qr-download')?.addEventListener('click', async () => {
+  const poster = document.createElement('canvas');
+  poster.width = 900;
+  poster.height = 1200;
+  const ctx = poster.getContext('2d');
+
+  // Background gradient matching Inggi's theme
+  const grad = ctx.createLinearGradient(0, 0, 0, 1200);
+  grad.addColorStop(0, '#123160');
+  grad.addColorStop(0.55, '#1D4E89');
+  grad.addColorStop(1, '#09172E');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, 900, 1200);
+
+  // Outer Sky Blue border
+  ctx.strokeStyle = '#5CB8E4';
+  ctx.lineWidth = 14;
+  ctx.strokeRect(28, 28, 844, 1144);
+
+  // Orange-Red header pill
+  ctx.fillStyle = '#F6922B';
+  ctx.beginPath();
+  ctx.roundRect(210, 74, 480, 66, 33);
+  ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('INGGI 3D AI HOLOGRAM ♥', 450, 118);
+
+  // Main Headline
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 52px system-ui, sans-serif';
+  ctx.fillText('SCAN QR UNTUK BICARA', 450, 220);
+  ctx.fillStyle = '#7DD3FC';
+  ctx.font = 'bold 36px system-ui, sans-serif';
+  ctx.fillText('DENGAN INGGI DI PROYEKTOR!', 450, 272);
+
+  // White QR Box
+  ctx.fillStyle = '#FFFFFF';
+  ctx.beginPath();
+  ctx.roundRect(170, 325, 560, 560, 36);
+  ctx.fill();
+  ctx.strokeStyle = '#F6922B';
+  ctx.lineWidth = 8;
+  ctx.stroke();
+
+  const qrTmp = document.createElement('canvas');
+  await QRCode.toCanvas(qrTmp, PERMANENT_TALK_URL, {
+    width: 500,
+    margin: 1,
+    color: { dark: '#0c2340', light: '#ffffff' },
+  });
+  ctx.drawImage(qrTmp, 200, 355, 500, 500);
+
+  // Footer instructions
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 30px system-ui, sans-serif';
+  ctx.fillText('1. Scan QR pakai kamera HP kamu', 450, 965);
+  ctx.fillText('2. Inggi Hologram otomatis muncul!', 450, 1015);
+  ctx.fillText('3. Ketuk tombol 🎤 lalu bicara langsung', 450, 1065);
+
+  ctx.fillStyle = '#93C5FD';
+  ctx.font = '20px monospace';
+  ctx.fillText('TEMPLATE QR PERMANEN · ' + PERMANENT_KIOSK_ID.toUpperCase(), 450, 1130);
+
+  const link = document.createElement('a');
+  link.download = 'Template-QR-Permanen-Inggi-Hologram.png';
+  link.href = poster.toDataURL('image/png');
+  link.click();
+  setStatus('Poster Template QR Permanen (PNG) berhasil diunduh ✓', '#22c55e');
+});
+
+document.getElementById('btn-qr-copy')?.addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(PERMANENT_TALK_URL);
+    setStatus('Link HP Pengunjung disalin ke clipboard ✓', '#22c55e');
+  } catch {
+    setStatus(PERMANENT_TALK_URL, '#38bdf8');
+  }
+});
+
+document.getElementById('btn-qr-open')?.addEventListener('click', () => {
+  window.open(PERMANENT_TALK_URL, '_blank', 'noopener');
+});
+
+btnKioskBlank?.addEventListener('click', () => setKioskBlankStandby(!kioskState.blankMode));
+
+// Sound Transition & FX Panel Listeners
+btnFxTransSfx?.addEventListener('click', () => { fxCfg.transSfx = !fxCfg.transSfx; syncFxPanelUI(); });
+btnFxExprSfx?.addEventListener('click', () => { fxCfg.exprSfx = !fxCfg.exprSfx; syncFxPanelUI(); });
+btnFxVisual?.addEventListener('click', () => { fxCfg.visualFx = !fxCfg.visualFx; syncFxPanelUI(); });
+selFxPreset?.addEventListener('change', (e) => { fxCfg.preset = e.target.value; syncFxPanelUI(); });
+slFxVol?.addEventListener('input', (e) => { fxCfg.volume = parseFloat(e.target.value); syncFxPanelUI(); });
+
+document.getElementById('btn-test-holo-in')?.addEventListener('click', () => {
+  kioskState.blankMode = false;
+  if (btnKioskBlank) {
+    btnKioskBlank.textContent = 'Mode Layar Blank (Tunggu QR)';
+    btnKioskBlank.classList.remove('active');
+  }
+  materializeInggiHologram();
+  showSpeechBubble('Taraaa~! Inggi Hologram muncul dengan efek cahaya dan suara! ✨', 'inggi');
+});
+
+document.getElementById('btn-test-holo-out')?.addEventListener('click', () => {
+  dematerializeToBlank();
+});
+
+document.getElementById('btn-test-fx-speak')?.addEventListener('click', () => {
+  if (fxCfg.exprSfx) playSpeakStartFx(fxCfg.volume);
+  stage3D.triggerExpressionFx('speak');
+});
+
+document.getElementById('btn-test-fx-expr')?.addEventListener('click', () => {
+  const exprs = ['happy', 'celebrate', 'surprised', 'wink', 'laughing'];
+  const pick = exprs[Math.floor(Math.random() * exprs.length)];
+  stage3D.setExpression(pick);
+  stage3D.setGesture(pick === 'celebrate' ? 'jumping' : 'welcome', 2.4);
+  if (fxCfg.exprSfx) playExpressionFx(pick, fxCfg.volume);
+  stage3D.triggerExpressionFx(pick);
+  showSpeechBubble(`Yeayy~! Efek ekspresi "${pick}" aktif! ✨`, 'inggi');
+});
+
+// Also play FX when operator clicks manual pose buttons
+document.querySelectorAll('.pose-btn').forEach((btn) => {
+  btn.addEventListener('click', () => {
+    const p = btn.dataset.pose || 'happy';
+    if (fxCfg.exprSfx) playExpressionFx(p, fxCfg.volume);
+  });
+});
+
+syncFxPanelUI();
+initPermanentQrAndRealtime();
 
 applyBg();
 requestAnimationFrame(loop);

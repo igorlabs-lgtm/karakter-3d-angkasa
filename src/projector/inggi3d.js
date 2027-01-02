@@ -398,6 +398,93 @@ export function createInggiProjectorStage(container) {
   let customMixer = null;
   let hasCustomGlb = false;
 
+  // --- 3D HOLOGRAM MATERIALIZATION BEAM, SCAN RING & EXPRESSION/SPEAK FX ---
+  const holoFxGroup = new THREE.Group();
+  scene.add(holoFxGroup);
+
+  const holoBeamMat = new THREE.MeshBasicMaterial({
+    color: 0x5cb8e4, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const holoBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.35, 2.55, 32, 1, true), holoBeamMat);
+  holoBeam.position.set(0, 1.25, 0);
+  holoBeam.visible = false;
+  holoFxGroup.add(holoBeam);
+
+  const holoScanMat = new THREE.MeshBasicMaterial({
+    color: 0x7dd3fc, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+  });
+  const holoScanRing = new THREE.Mesh(new THREE.TorusGeometry(0.88, 0.035, 12, 48), holoScanMat);
+  holoScanRing.rotation.x = Math.PI / 2;
+  holoScanRing.visible = false;
+  holoFxGroup.add(holoScanRing);
+
+  // Speaking Sound Aura Rings
+  const speakRings = [];
+  for (let i = 0; i < 2; i++) {
+    const rm = new THREE.MeshBasicMaterial({
+      color: i === 0 ? 0x5cb8e4 : 0xf6922b,
+      transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const rMesh = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.022, 10, 48), rm);
+    rMesh.rotation.x = Math.PI / 2;
+    rMesh.position.set(0, 0.95, 0);
+    rMesh.visible = false;
+    holoFxGroup.add(rMesh);
+    speakRings.push({ mesh: rMesh, mat: rm, phase: i * 0.5 });
+  }
+
+  // Expression & Materialization Sparkle Particle Pool (28 particles)
+  const fxParticles = [];
+  const pGeo = new THREE.OctahedronGeometry(0.055, 0);
+  for (let i = 0; i < 28; i++) {
+    const pm = new THREE.MeshBasicMaterial({
+      color: 0x7dd3fc, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending,
+    });
+    const mesh = new THREE.Mesh(pGeo, pm);
+    mesh.visible = false;
+    holoFxGroup.add(mesh);
+    fxParticles.push({
+      mesh, mat: pm,
+      vx: 0, vy: 0, vz: 0,
+      life: 0, maxLife: 1,
+    });
+  }
+
+  function spawnFxBurst(mode = 'happy', count = 18) {
+    const palettes = {
+      hologram: [0x5cb8e4, 0x7dd3fc, 0xffffff, 0x38bdf8],
+      happy: [0xf6922b, 0xdf423b, 0x5cb8e4, 0xfde047],
+      celebrate: [0xf6922b, 0xdf423b, 0x63b85b, 0xf472b6, 0x38bdf8],
+      jumping: [0x63b85b, 0xf6922b, 0x5cb8e4, 0xfde047],
+      surprised: [0xfde047, 0xffffff, 0x38bdf8, 0xf6922b],
+      laughing: [0xf472b6, 0xf6922b, 0x63b85b, 0x7dd3fc],
+      wink: [0xdf423b, 0xf472b6, 0xfff7ec, 0xf6922b],
+      thinking: [0x38bdf8, 0x818cf8, 0x7dd3fc],
+      speak: [0x5cb8e4, 0xf6922b, 0xfff7ec],
+    };
+    const cols = palettes[mode] || palettes.happy;
+    let spawned = 0;
+    for (let i = 0; i < fxParticles.length && spawned < count; i++) {
+      const p = fxParticles[i];
+      if (p.life > 0.15) continue;
+      const a = Math.random() * Math.PI * 2;
+      const spd = mode === 'hologram' ? (0.35 + Math.random() * 0.55) : (0.7 + Math.random() * 1.15);
+      p.mesh.position.set(
+        Math.cos(a) * (0.28 + Math.random() * 0.35),
+        mode === 'hologram' ? (0.1 + Math.random() * 1.8) : (0.85 + Math.random() * 0.75),
+        Math.sin(a) * (0.28 + Math.random() * 0.35)
+      );
+      p.vx = Math.cos(a) * spd;
+      p.vy = mode === 'hologram' ? (1.1 + Math.random() * 1.2) : (0.55 + Math.random() * 1.2);
+      p.vz = Math.sin(a) * spd;
+      p.maxLife = 0.75 + Math.random() * 0.65;
+      p.life = p.maxLife;
+      p.mat.color.setHex(cols[spawned % cols.length]);
+      p.mesh.visible = true;
+      spawned++;
+    }
+  }
+
   const animState = {
     t: 0,
     aiState: 'SLEEPING',
@@ -416,6 +503,10 @@ export function createInggiProjectorStage(container) {
     yaw: 0.0,
     blinkTimer: 2.2,
     blinkPhase: 0,
+    standbyBlank: false,
+    holoMode: 'solid', // 'blank' | 'appearing' | 'solid' | 'disappearing'
+    holoProgress: 1.0,
+    visualFxEnabled: true,
   };
 
   function resize() {
@@ -582,6 +673,102 @@ export function createInggiProjectorStage(container) {
       eyelids[1].position.y = lerp(eyelids[1].position.y, 0.095 - lidR * 0.085, Math.min(1, dt * 20));
     }
 
+    // --- HOLOGRAM MATERIALIZATION / DEMATERIALIZATION TRANSITION ---
+    if (animState.holoMode === 'appearing') {
+      animState.holoProgress = Math.min(1, animState.holoProgress + dt / 1.55);
+      const p = animState.holoProgress;
+      const easeOut = 1 - Math.pow(1 - p, 3);
+      stagePivot.visible = true;
+      const sx = (animState.mirror ? -1 : 1) * animState.scale * (0.14 + 0.86 * easeOut);
+      const sy = animState.scale * (1.38 - 0.38 * easeOut);
+      const sz = animState.scale * (0.14 + 0.86 * easeOut);
+      stagePivot.scale.set(sx, sy, sz);
+      // Brief hologram shimmer/glitch in first half
+      const flicker = p < 0.72 ? (Math.sin(t * 58) > -0.65) : true;
+      stagePivot.visible = flicker;
+
+      holoBeam.visible = animState.visualFxEnabled;
+      holoBeamMat.opacity = Math.sin(p * Math.PI) * 0.38;
+      holoBeam.rotation.y += dt * 2.4;
+
+      holoScanRing.visible = animState.visualFxEnabled;
+      holoScanRing.position.y = 0.05 + p * 2.25;
+      holoScanRing.scale.setScalar(0.7 + Math.sin(p * Math.PI) * 0.55);
+      holoScanMat.opacity = Math.sin(p * Math.PI) * 0.92;
+
+      if (p >= 1) {
+        animState.holoMode = 'solid';
+        stagePivot.visible = true;
+        holoBeam.visible = false;
+        holoScanRing.visible = false;
+      }
+    } else if (animState.holoMode === 'disappearing') {
+      animState.holoProgress = Math.max(0, animState.holoProgress - dt / 0.85);
+      const p = animState.holoProgress;
+      const sx = (animState.mirror ? -1 : 1) * animState.scale * Math.max(0.05, p);
+      const sy = animState.scale * (1.0 + (1 - p) * 0.45);
+      const sz = animState.scale * Math.max(0.05, p);
+      stagePivot.scale.set(sx, sy, sz);
+      stagePivot.visible = p > 0.04;
+
+      holoBeam.visible = animState.visualFxEnabled && p > 0.03;
+      holoBeamMat.opacity = p * 0.36;
+      holoScanRing.visible = animState.visualFxEnabled && p > 0.03;
+      holoScanRing.position.y = 0.05 + p * 2.25;
+      holoScanMat.opacity = p * 0.85;
+
+      if (p <= 0) {
+        animState.holoMode = 'blank';
+        stagePivot.visible = false;
+        holoBeam.visible = false;
+        holoScanRing.visible = false;
+      }
+    } else if (animState.holoMode === 'blank') {
+      stagePivot.visible = false;
+      holoBeam.visible = false;
+      holoScanRing.visible = false;
+    } else {
+      stagePivot.visible = true;
+    }
+
+    // --- SPEAKING REACTIVE AURA RINGS ---
+    const isSpeakingActive = animState.holoMode === 'solid' && animState.aiState === 'SPEAKING' && animState.visualFxEnabled;
+    for (let i = 0; i < speakRings.length; i++) {
+      const sr = speakRings[i];
+      if (isSpeakingActive && vocal > 0.04) {
+        sr.phase = (sr.phase + dt * (1.1 + vocal * 1.4)) % 1;
+        sr.mesh.visible = true;
+        sr.mesh.scale.setScalar(0.75 + sr.phase * (1.15 + vocal * 0.45));
+        sr.mesh.position.y = 0.55 + sr.phase * 0.9;
+        sr.mat.opacity = (1 - sr.phase) * (0.28 + vocal * 0.55);
+      } else {
+        sr.mesh.visible = false;
+      }
+    }
+    if (isSpeakingActive && vocal > 0.25 && Math.random() < dt * 7) {
+      spawnFxBurst('speak', 2);
+    }
+
+    // --- UPDATE 3D EXPRESSION / HOLOGRAM PARTICLES ---
+    for (let i = 0; i < fxParticles.length; i++) {
+      const p = fxParticles[i];
+      if (p.life <= 0) continue;
+      p.life -= dt;
+      if (p.life <= 0) {
+        p.mesh.visible = false;
+        continue;
+      }
+      p.mesh.position.x += p.vx * dt;
+      p.mesh.position.y += p.vy * dt;
+      p.mesh.position.z += p.vz * dt;
+      p.vy -= 0.45 * dt;
+      p.mesh.rotation.x += dt * 4;
+      p.mesh.rotation.y += dt * 5;
+      const ratio = p.life / p.maxLife;
+      p.mat.opacity = ratio * 0.92;
+      p.mesh.scale.setScalar(0.45 + ratio * 0.85);
+    }
+
     renderer.render(scene, camera);
   }
 
@@ -593,8 +780,52 @@ export function createInggiProjectorStage(container) {
       if (st === 'SLEEPING') animState.expression = 'sleepy';
       else if (animState.expression === 'sleepy') animState.expression = 'happy';
     },
-    setExpression(ex) { if (ex) animState.expression = ex; },
-    setGesture(g, dur = 2.6) { animState.gesture = g; animState.gestureTimer = dur; },
+    setExpression(ex) {
+      if (ex) {
+        animState.expression = ex;
+        if (animState.visualFxEnabled && animState.holoMode === 'solid' && ex !== 'sleepy') {
+          spawnFxBurst(ex, 16);
+        }
+      }
+    },
+    setGesture(g, dur = 2.6) {
+      animState.gesture = g;
+      animState.gestureTimer = dur;
+      if (animState.visualFxEnabled && animState.holoMode === 'solid' && g && g !== 'none') {
+        spawnFxBurst(g === 'jumping' ? 'jumping' : g === 'celebrate' ? 'celebrate' : 'happy', 18);
+      }
+    },
+    setVisualFxEnabled(en) { animState.visualFxEnabled = Boolean(en); },
+    triggerExpressionFx(mode = 'happy') {
+      if (animState.visualFxEnabled) spawnFxBurst(mode, 22);
+    },
+    setStandbyBlank(blank) {
+      animState.standbyBlank = Boolean(blank);
+      if (blank) {
+        animState.holoMode = 'blank';
+        animState.holoProgress = 0;
+        stagePivot.visible = false;
+        holoBeam.visible = false;
+        holoScanRing.visible = false;
+      } else {
+        animState.holoMode = 'solid';
+        animState.holoProgress = 1;
+        stagePivot.visible = true;
+      }
+    },
+    materializeHologram() {
+      animState.standbyBlank = false;
+      animState.holoMode = 'appearing';
+      animState.holoProgress = 0.01;
+      stagePivot.visible = true;
+      if (animState.visualFxEnabled) spawnFxBurst('hologram', 24);
+    },
+    dematerializeHologram() {
+      animState.standbyBlank = true;
+      animState.holoMode = 'disappearing';
+      animState.holoProgress = 0.99;
+      if (animState.visualFxEnabled) spawnFxBurst('hologram', 16);
+    },
     setFFT(low, mid, high, fft8) {
       animState.fftLow = low; animState.fftMid = mid; animState.fftHigh = high; animState.fft8 = fft8;
     },

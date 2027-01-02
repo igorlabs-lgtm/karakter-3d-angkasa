@@ -332,6 +332,66 @@
       color: #fff;
       border: none;
     }
+    /* Hologram Materialization Screen Overlay FX */
+    .holo-overlay {
+      position: absolute;
+      inset: 0;
+      pointer-events: none;
+      opacity: 0;
+      z-index: 8;
+      background:
+        repeating-linear-gradient(
+          0deg,
+          rgba(92, 184, 228, 0.14) 0px,
+          rgba(92, 184, 228, 0.14) 2px,
+          transparent 2px,
+          transparent 6px
+        ),
+        radial-gradient(circle at 50% 55%, rgba(92, 184, 228, 0.36) 0%, rgba(14, 165, 233, 0.08) 45%, transparent 72%);
+      transition: opacity 0.35s ease;
+    }
+    .holo-overlay.active {
+      opacity: 1;
+      animation: holoFlash 1.55s ease-out forwards;
+    }
+    .holo-scan-bar {
+      position: absolute;
+      left: 15%;
+      right: 15%;
+      height: 5px;
+      border-radius: 999px;
+      background: linear-gradient(90deg, transparent, #7dd3fc, #ffffff, #7dd3fc, transparent);
+      box-shadow: 0 0 22px #38bdf8, 0 0 42px #7dd3fc;
+      bottom: 0;
+    }
+    .holo-overlay.active .holo-scan-bar {
+      animation: holoBeamSweep 1.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes holoFlash {
+      0% { opacity: 0; }
+      15% { opacity: 1; }
+      75% { opacity: 0.72; }
+      100% { opacity: 0; }
+    }
+    @keyframes holoBeamSweep {
+      0% { bottom: 2%; opacity: 0.95; }
+      55% { bottom: 92%; opacity: 1; }
+      100% { bottom: 50%; opacity: 0; }
+    }
+    .qr-preview-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+    .qr-canvas-frame {
+      background: #ffffff;
+      padding: 8px;
+      border-radius: 14px;
+      border: 3px solid #5CB8E4;
+      box-shadow: 0 8px 20px rgba(0, 0, 0, 0.35);
+      display: inline-flex;
+    }
     @media (max-width: 640px) {
       .speech-bubble {
         left: 8px;
@@ -433,6 +493,10 @@
             <button id="btn-media-explain" type="button" style="margin-left:auto;" title="Minta Inggi menjelaskan materi gambar ini">Inggi Jelaskan</button>
           </div>
         </div>
+      </div>
+      <!-- Hologram Materialization Overlay -->
+      <div id="holo-overlay" class="holo-overlay" aria-hidden="true">
+        <div class="holo-scan-bar"></div>
       </div>
       <button id="btn-unhide" class="hidden" type="button">HUD (H)</button>
     </div>
@@ -605,6 +669,69 @@
 
         <!-- Daftar Thumbnail Materi Tersimpan di Database -->
         <div id="media-thumb-list" class="media-thumb-list"></div>
+      </div>
+
+      <!-- QR Interaksi Pengunjung (1 Template Permanen + Layar Blank Sebelum Scan) -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <span class="card-title">QR Interaksi Pengunjung (1 Template Permanen)</span>
+          <span id="qr-kiosk-status" style="font-size:11px;color:var(--accent);">Siap Menerima Scan QR</span>
+        </div>
+
+        <div class="qr-preview-wrap">
+          <div class="qr-canvas-frame">
+            <canvas id="qr-canvas" width="136" height="136"></canvas>
+          </div>
+          <div style="flex:1;min-width:170px;display:flex;flex-direction:column;gap:8px;">
+            <div style="font-size:11px;color:var(--muted);line-height:1.45;">
+              Scan QR permanen ini dari <b>HP pengunjung manapun</b> untuk memunculkan Inggi (transisi hologram) &amp; langsung berbicara!
+            </div>
+            <div class="row">
+              <button id="btn-kiosk-blank" class="primary" type="button">Mode Layar Blank (Tunggu QR)</button>
+              <button id="btn-qr-download" type="button">Download Poster QR (PNG)</button>
+            </div>
+            <div class="row">
+              <button id="btn-qr-copy" type="button">Salin Link HP</button>
+              <button id="btn-qr-open" type="button">Buka Halaman HP</button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Panel Suara Transisi Inggi Keluar & FX (Bicara / Ekspresi) -->
+      <div class="card">
+        <div class="row" style="justify-content:space-between;">
+          <span class="card-title">Panel Suara Transisi Hologram &amp; FX</span>
+          <span id="fx-status-badge" style="font-size:11px;color:#22c55e;">FX Aktif ✓</span>
+        </div>
+
+        <div class="row">
+          <button id="btn-fx-trans-sfx" class="active" type="button">Suara Transisi: ON</button>
+          <button id="btn-fx-expr-sfx" class="active" type="button">FX Bicara &amp; Ekspresi: ON</button>
+          <button id="btn-fx-visual" class="active" type="button">Visual FX 3D: ON</button>
+        </div>
+
+        <div class="row">
+          <label class="row" style="font-size:11px;color:var(--muted);gap:6px;flex:1;">
+            Gaya Suara Keluar
+            <select id="sel-fx-preset" style="flex:1;">
+              <option value="hologram">Hologram Sci-Fi (Beam + Chime)</option>
+              <option value="sparkle">Sparkle Ceria (Inggi Magic)</option>
+              <option value="cyber">Cyber Portal (Deep Whoosh)</option>
+            </select>
+          </label>
+          <label class="row" style="font-size:11px;color:var(--muted);gap:6px;">
+            Volume FX <span id="val-fx-vol" style="color:var(--text);font-family:monospace;">80%</span>
+            <input id="sl-fx-vol" type="range" min="0" max="1" step="0.05" value="0.80" style="width:76px;padding:0;" />
+          </label>
+        </div>
+
+        <div class="row" style="padding-top:6px;border-top:1px solid var(--border);">
+          <button id="btn-test-holo-in" class="primary" type="button">✨ Tes Muncul Hologram</button>
+          <button id="btn-test-holo-out" type="button">⬛ Tes Blank (Hilang)</button>
+          <button id="btn-test-fx-speak" type="button">🔊 Tes FX Bicara</button>
+          <button id="btn-test-fx-expr" type="button">🎆 Tes FX Ekspresi</button>
+        </div>
       </div>
     </div>
   </div>
