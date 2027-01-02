@@ -789,4 +789,10 @@ export const INGGI_KIOSK_PALETTE = {
   holoGround: 0x1e293b,
   blush: 0xf472b6,
   white: 0xffffff,
+  // Hex kanon GDD (identik dengan karakter ANGKASA). Dipakai jalur FX/UI/hologram,
+  // bukan material tubuh: head/feather/bib di atas sudah dituning untuk MeshPhysicalMaterial
+  // dan bedanya tipis (maks ~8/255), jadi menukarnya mengubah warna upstream.
+  skyBlue: 0x5cb8e4,
+  leafGreen: 0x63b85b,
+  cream: 0xfff7ec,
 };

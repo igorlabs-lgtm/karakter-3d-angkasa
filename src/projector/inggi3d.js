@@ -63,6 +63,9 @@ export function createInggiProjectorStage(container) {
     : shadowKind === 'pcf' ? THREE.PCFShadowMap
     : THREE.PCFSoftShadowMap;
   const shadowMapSize = Math.max(512, Math.min(8192, parseInt(shadowQuery?.get('shadowmap'), 10) || 4096));
+  // Tekstur tanah/batuan dilihat nyaris sejajar pandang, jadi anisotropic filtering
+  // penuh (RTX 5050: 16x) menjaga detailnya tetap tajam sampai jauh.
+  const maxAniso = Math.min(16, renderer.capabilities.getMaxAnisotropy() || 1);
   container.appendChild(renderer.domElement);
 
   // Soft sunny atmospheric horizon fog tuned for massive 10x open world!
@@ -89,6 +92,7 @@ export function createInggiProjectorStage(container) {
   keyLight.shadow.camera.top = 16;
   keyLight.shadow.camera.bottom = -10;
   keyLight.shadow.bias = -0.0004;
+  keyLight.shadow.normalBias = 0.02;   // hilangkan shadow acne pada bulu melengkung & aset organik
   keyLight.shadow.radius = 3.5;
   scene.add(keyLight);
   scene.add(keyLight.target);
@@ -278,6 +282,7 @@ export function createInggiProjectorStage(container) {
     }
     const mapTex = new THREE.CanvasTexture(cCol);
     mapTex.colorSpace = THREE.SRGBColorSpace;
+    mapTex.anisotropy = maxAniso;
     mapTex.wrapS = THREE.RepeatWrapping; mapTex.wrapT = THREE.RepeatWrapping;
     mapTex.repeat.set(2, 2);
 
@@ -351,7 +356,7 @@ export function createInggiProjectorStage(container) {
 
     const mapTex = new THREE.CanvasTexture(cCol);
     mapTex.colorSpace = THREE.SRGBColorSpace;
-    mapTex.anisotropy = 8;
+    mapTex.anisotropy = maxAniso;
 
     const cBump = document.createElement('canvas');
     cBump.width = 256; cBump.height = 256;
@@ -380,6 +385,7 @@ export function createInggiProjectorStage(container) {
     }
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = maxAniso;
     tex.wrapS = THREE.RepeatWrapping; tex.wrapT = THREE.RepeatWrapping;
     tex.repeat.set(2, 3);
     return tex;
@@ -1393,9 +1399,10 @@ export function createInggiProjectorStage(container) {
   shadowFloor.receiveShadow = true;
   stagePivot.add(shadowFloor);
 
+  // Aset panggung, bukan identitas karakter → hex literal (lihat catatan palet).
   const ringMat = new THREE.MeshStandardMaterial({
-    color: K.head,
-    emissive: K.holoDeep,
+    color: 0x5cb8e4,
+    emissive: 0x38bdf8,
     emissiveIntensity: 1.55,
     roughness: 0.16,
     metalness: 0.35,
@@ -1644,7 +1651,7 @@ export function createInggiProjectorStage(container) {
 
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
-    tex.anisotropy = 8;
+    tex.anisotropy = maxAniso;
     return tex;
   }
 
@@ -2066,13 +2073,13 @@ export function createInggiProjectorStage(container) {
   stagePivot.add(orbGroup);
 
   const orbCoreMat = new THREE.MeshStandardMaterial({
-    color: K.head, emissive: K.head, emissiveIntensity: 1.5, roughness: 0.15, wireframe: true,
+    color: K.skyBlue, emissive: K.skyBlue, emissiveIntensity: 1.5, roughness: 0.15, wireframe: true,
   });
   const orbCore = new THREE.Mesh(new THREE.IcosahedronGeometry(0.36, 2), orbCoreMat);
   orbGroup.add(orbCore);
   const orbInner = new THREE.Mesh(
     new THREE.SphereGeometry(0.22, 24, 20),
-    new THREE.MeshStandardMaterial({ color: K.bib, emissive: K.blush, emissiveIntensity: 1.1, transparent: true, opacity: 0.82 })
+    new THREE.MeshStandardMaterial({ color: K.cream, emissive: K.blush, emissiveIntensity: 1.1, transparent: true, opacity: 0.82 })
   );
   orbGroup.add(orbInner);
 
@@ -2099,7 +2106,7 @@ export function createInggiProjectorStage(container) {
   scene.add(holoFxGroup);
 
   const holoBeamMat = new THREE.MeshBasicMaterial({
-    color: K.head, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
+    color: K.skyBlue, transparent: true, opacity: 0.0, side: THREE.DoubleSide, depthWrite: false, blending: THREE.AdditiveBlending,
   });
   const holoBeam = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 0.35, 2.55, 32, 1, true), holoBeamMat);
   holoBeam.position.set(0, 1.25, 0);
@@ -2118,7 +2125,7 @@ export function createInggiProjectorStage(container) {
   const speakRings = [];
   for (let i = 0; i < 2; i++) {
     const rm = new THREE.MeshBasicMaterial({
-      color: i === 0 ? K.head : K.cloth,
+      color: i === 0 ? K.skyBlue : K.cloth,
       transparent: true, opacity: 0.0, depthWrite: false, blending: THREE.AdditiveBlending,
     });
     const rMesh = new THREE.Mesh(new THREE.TorusGeometry(0.62, 0.022, 10, 48), rm);
@@ -2148,15 +2155,15 @@ export function createInggiProjectorStage(container) {
 
   function spawnFxBurst(mode = 'happy', count = 18) {
     const palettes = {
-      hologram: [K.head, K.holo, K.white, K.holoDeep],
-      happy: [K.cloth, K.heart, K.head, K.accentYellow],
-      celebrate: [K.cloth, K.heart, K.feather, K.blush, K.holoDeep],
-      jumping: [K.feather, K.cloth, K.head, K.accentYellow],
+      hologram: [K.skyBlue, K.holo, K.white, K.holoDeep],
+      happy: [K.cloth, K.heart, K.skyBlue, K.accentYellow],
+      celebrate: [K.cloth, K.heart, K.leafGreen, K.blush, K.holoDeep],
+      jumping: [K.leafGreen, K.cloth, K.skyBlue, K.accentYellow],
       surprised: [K.accentYellow, K.white, K.holoDeep, K.cloth],
-      laughing: [K.blush, K.cloth, K.feather, K.holo],
-      wink: [K.heart, K.blush, K.bib, K.cloth],
+      laughing: [K.blush, K.cloth, K.leafGreen, K.holo],
+      wink: [K.heart, K.blush, K.cream, K.cloth],
       thinking: [K.holoDeep, K.holoIndigo, K.holo],
-      speak: [K.head, K.cloth, K.bib],
+      speak: [K.skyBlue, K.cloth, K.cream],
     };
     const cols = palettes[mode] || palettes.happy;
     let spawned = 0;
@@ -2312,7 +2319,7 @@ export function createInggiProjectorStage(container) {
 
     const colHex =
       animState.aiState === 'SPEAKING' ? K.cloth :
-      animState.aiState === 'LISTENING' ? K.head :
+      animState.aiState === 'LISTENING' ? K.skyBlue :
       animState.aiState === 'THINKING' ? K.blush : K.accentBlue;
     ringMat.color.setHex(colHex);
     ringMat.emissive.setHex(colHex);
