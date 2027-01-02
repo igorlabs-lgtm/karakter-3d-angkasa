@@ -6,6 +6,9 @@ import {
   fetchPresentationImages,
   savePresentationImage,
   deletePresentationImage,
+  fetchKnowledgeDocuments,
+  saveKnowledgeDocument,
+  deleteKnowledgeDocument,
   fetchVisitorMemories,
   upsertVisitorMemory,
   deleteVisitorMemory,
@@ -368,6 +371,17 @@ async function startLiveSession() {
                 required: ['action'],
               },
             },
+            {
+              name: 'search_knowledge_base',
+              description: 'Baca dan cari isi dokumen materi di database Supabase berdasarkan topik/pertanyaan pengunjung, lalu otomatis tampilkan gambar realistis yang paling cocok di layar kanan',
+              parameters: {
+                type: 'OBJECT',
+                properties: {
+                  query: { type: 'STRING', description: 'Kata kunci atau topik yang ingin dicari di database dokumen (misal: archaeopteryx, argentavis, terror bird, dodo, burung purba)' },
+                },
+                required: ['query'],
+              },
+            },
           ],
         }],
       },
@@ -412,6 +426,10 @@ async function startLiveSession() {
         }
         if (fc.name === 'show_material_slide') {
           const res = handleAiShowMaterialSlide(args.slide_number, args.query);
+          return { id: fc.id, name: fc.name, response: res };
+        }
+        if (fc.name === 'search_knowledge_base') {
+          const res = handleAiSearchKnowledgeBase(args.query);
           return { id: fc.id, name: fc.name, response: res };
         }
         if (fc.name === 'remember_visitor') {
@@ -1674,6 +1692,15 @@ function buildDynamicSystemPrompt() {
       'Saat menjelaskan materi atau presentasi, panggil tool show_material_slide(slide_number) agar gambar langsung muncul di layar kanan sambil kamu menunjuk ke arahnya!';
   }
 
+  if (knowledgeState.docs.length > 0) {
+    const docsSummary = knowledgeState.docs
+      .slice(0, 12)
+      .map((d, i) => `${i + 1}. "${d.title}" [tag: ${d.tags || '-'}]`)
+      .join(' | ');
+    prompt += `\n\n[DATABASE DOKUMEN KNOWLEDGE BASE SUPABASE]: Tersedia ${knowledgeState.docs.length} dokumen materi: ${docsSummary}. ` +
+      'Setiap kali pengunjung bertanya tentang topik di dokumen (misal burung purba: Archaeopteryx, Argentavis, Terror Bird, Dodo), WAJIB panggil tool search_knowledge_base(query) agar kamu membaca fakta akurat dari database sekaligus otomatis menampilkan gambar realistisnya di layar kanan!';
+  }
+
   if (memoryState.mode === 'presentation') {
     prompt += '\n\n[MODE AKTIF: PRESENTASI PAMERAN]: Kamu adalah presenter cilik ceria! Presentasikan slide Materi Gambar satu per satu dengan memanggil show_material_slide secara berurutan sambil menunjuk gambar dan menjelaskan singkat menarik (2-3 kalimat per slide), lalu tanya apakah pengunjung ingin lanjut ke slide berikutnya.';
   } else if (memoryState.mode === 'quiz') {
@@ -1876,6 +1903,197 @@ if (kioskState.channel) {
 }
 
 loadVisitorMemories();
+
+// --- KNOWLEDGE BASE DOCUMENTS (SUPABASE + UPLOAD TXT/MD + AI AUTO-MATCH REALISTIC IMAGE) ---
+const kbDbStatus = document.getElementById('kb-db-status');
+const kbDocList = document.getElementById('kb-doc-list');
+const inpKbTitle = document.getElementById('inp-kb-title');
+const inpKbTags = document.getElementById('inp-kb-tags');
+const inpKbLinkImg = document.getElementById('inp-kb-link-img');
+const inpKbContent = document.getElementById('inp-kb-content');
+const inpKbFile = document.getElementById('inp-kb-file');
+
+const knowledgeState = {
+  docs: [],
+};
+
+function scoreTextMatch(text, tokens) {
+  const hay = String(text || '').toLowerCase();
+  let score = 0;
+  for (const tok of tokens) {
+    if (tok.length < 2) continue;
+    if (hay.includes(tok)) score += tok.length >= 5 ? 3 : 1;
+  }
+  return score;
+}
+
+function handleAiSearchKnowledgeBase(query) {
+  const q = String(query || '').trim().toLowerCase();
+  const tokens = q.split(/[\s,.;:!?/()-]+/).filter(Boolean);
+
+  // Rank matching documents from Supabase Knowledge Base
+  const rankedDocs = knowledgeState.docs
+    .map((doc) => ({
+      doc,
+      score:
+        scoreTextMatch(doc.title, tokens) * 3 +
+        scoreTextMatch(doc.tags, tokens) * 3 +
+        scoreTextMatch(doc.content, tokens),
+    }))
+    .filter((x) => x.score > 0)
+    .sort((a, b) => b.score - a.score);
+
+  const topDocs = (rankedDocs.length ? rankedDocs.slice(0, 2).map((x) => x.doc) : knowledgeState.docs.slice(0, 2));
+
+  // Automatically match and display the best realistic image in #media-board!
+  let matchedSlide = null;
+  const imgSearchQuery = topDocs[0]?.linked_image_title || q;
+  if (mediaState.items.length > 0) {
+    const imgTokens = String(imgSearchQuery).toLowerCase().split(/[\s,.;:!?/()-]+/).filter(Boolean);
+    let bestIdx = -1;
+    let bestScore = 0;
+    mediaState.items.forEach((it, idx) => {
+      const sc =
+        scoreTextMatch(it.title, imgTokens) * 4 +
+        scoreTextMatch(it.tags, imgTokens) * 3 +
+        scoreTextMatch(it.description, imgTokens) +
+        scoreTextMatch(it.title, tokens) * 3 +
+        scoreTextMatch(it.tags, tokens) * 2;
+      if (sc > bestScore) {
+        bestScore = sc;
+        bestIdx = idx;
+      }
+    });
+    if (bestIdx >= 0) {
+      matchedSlide = handleAiShowMaterialSlide(bestIdx + 1, '');
+    }
+  }
+
+  return {
+    status: topDocs.length ? 'found' : 'empty',
+    query,
+    matched_image: matchedSlide,
+    documents: topDocs.map((d) => ({
+      title: d.title,
+      tags: d.tags,
+      content: d.content,
+    })),
+  };
+}
+
+function renderKnowledgeDocs() {
+  if (!kbDocList) return;
+  kbDocList.innerHTML = '';
+  if (!knowledgeState.docs.length) {
+    kbDocList.innerHTML = '<span style="font-size:11px;color:var(--muted);">Belum ada dokumen materi. Upload file .txt/.md atau ketik teks lalu klik "Simpan Dokumen ke Database".</span>';
+    return;
+  }
+  knowledgeState.docs.forEach((doc) => {
+    const wrap = document.createElement('div');
+    wrap.className = 'row';
+    wrap.style.cssText = 'gap:4px;background:#0b111e;border:1px solid var(--border);border-radius:9px;padding:4px 8px;';
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.style.cssText = 'border:none;background:transparent;padding:2px 4px;font-size:11px;';
+    btn.textContent = `📄 ${doc.title}`;
+    btn.title = doc.content;
+    btn.addEventListener('click', () => {
+      // Preview document & auto-show its linked realistic image!
+      handleAiSearchKnowledgeBase(doc.linked_image_title || doc.title);
+      showSpeechBubble(`${doc.title}: ${doc.content.slice(0, 140)}${doc.content.length > 140 ? '...' : ''}`, 'inggi');
+      if (state.connected && ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(JSON.stringify({
+          realtimeInput: { text: `Jelaskan materi dari database tentang "${doc.title}" secara singkat dan ceria sambil menunjuk gambarnya!` },
+        }));
+      }
+    });
+    const del = document.createElement('button');
+    del.type = 'button';
+    del.textContent = '✕';
+    del.style.cssText = 'padding:2px 6px;font-size:10px;background:rgba(223,66,59,0.8);border:none;';
+    del.title = 'Hapus dokumen dari database';
+    del.addEventListener('click', async () => {
+      if (isSupabaseConfigured && doc.id && !String(doc.id).startsWith('local-')) {
+        await deleteKnowledgeDocument(doc.id);
+      }
+      knowledgeState.docs = knowledgeState.docs.filter((x) => x.id !== doc.id);
+      renderKnowledgeDocs();
+      if (kbDbStatus) kbDbStatus.textContent = `${knowledgeState.docs.length} dokumen materi tersimpan`;
+    });
+    wrap.appendChild(btn);
+    wrap.appendChild(del);
+    kbDocList.appendChild(wrap);
+  });
+}
+
+async function loadKnowledgeDocuments() {
+  if (kbDbStatus) kbDbStatus.textContent = 'Memuat dokumen dari database...';
+  if (isSupabaseConfigured) {
+    const { data, error } = await fetchKnowledgeDocuments(50);
+    if (!error && Array.isArray(data)) {
+      knowledgeState.docs = data;
+      if (kbDbStatus) {
+        kbDbStatus.textContent = `Supabase Knowledge Base Aktif · ${data.length} dokumen siap dibaca AI`;
+        kbDbStatus.style.color = '#22c55e';
+      }
+      renderKnowledgeDocs();
+      return;
+    }
+  }
+  if (kbDbStatus) {
+    kbDbStatus.textContent = `Dokumen Lokal · ${knowledgeState.docs.length} dokumen`;
+    kbDbStatus.style.color = '#fbbf24';
+  }
+  renderKnowledgeDocs();
+}
+
+document.getElementById('btn-kb-pick-file')?.addEventListener('click', () => inpKbFile?.click());
+inpKbFile?.addEventListener('change', async (e) => {
+  const file = e.target.files?.[0];
+  if (!file) return;
+  try {
+    const txt = await file.text();
+    if (inpKbContent) inpKbContent.value = txt.slice(0, 8000);
+    if (inpKbTitle && !inpKbTitle.value.trim()) {
+      inpKbTitle.value = file.name.replace(/\.[^.]+$/, '');
+    }
+    setStatus(`Dokumen "${file.name}" terbaca — klik "Simpan Dokumen ke Database" ✓`, '#38bdf8');
+  } catch {
+    setStatus('Gagal membaca file dokumen', '#f87171');
+  }
+  e.target.value = '';
+});
+
+document.getElementById('btn-kb-save')?.addEventListener('click', async () => {
+  const title = (inpKbTitle?.value || '').trim();
+  const content = (inpKbContent?.value || '').trim();
+  const tags = (inpKbTags?.value || '').trim();
+  const linked_image_title = (inpKbLinkImg?.value || '').trim();
+  if (!title || !content) {
+    setStatus('Isi judul & konten dokumen terlebih dahulu!', '#fbbf24');
+    return;
+  }
+  let saved = null;
+  if (isSupabaseConfigured) {
+    const { data, error } = await saveKnowledgeDocument({ title, content, tags, linked_image_title, source_type: 'manual' });
+    if (!error && data) saved = data;
+  }
+  if (!saved) {
+    saved = { id: 'local-' + Date.now(), title, content, tags, linked_image_title };
+  }
+  knowledgeState.docs.push(saved);
+  if (inpKbTitle) inpKbTitle.value = '';
+  if (inpKbTags) inpKbTags.value = '';
+  if (inpKbLinkImg) inpKbLinkImg.value = '';
+  if (inpKbContent) inpKbContent.value = '';
+  renderKnowledgeDocs();
+  if (kbDbStatus) kbDbStatus.textContent = `Supabase Knowledge Base Aktif · ${knowledgeState.docs.length} dokumen siap dibaca AI`;
+  setStatus(`Dokumen "${title}" tersimpan ke Database & siap dibaca Inggi ✓`, '#22c55e');
+});
+
+document.getElementById('btn-kb-reload')?.addEventListener('click', () => loadKnowledgeDocuments());
+
+loadKnowledgeDocuments();
 
 applyBg();
 requestAnimationFrame(loop);

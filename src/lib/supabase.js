@@ -86,7 +86,7 @@ export async function fetchPresentationImages() {
   if (!supabase) return { data: [], error: new Error('Supabase belum dikonfigurasi') };
   return supabase
     .from('presentation_images')
-    .select('id, owner, title, description, image_url, sort_order, is_active, created_at')
+    .select('id, owner, title, description, image_url, tags, sort_order, is_active, created_at')
     .eq('owner', DEFAULT_OWNER)
     .eq('is_active', true)
     .order('sort_order', { ascending: true })
@@ -96,7 +96,7 @@ export async function fetchPresentationImages() {
 /**
  * Save a new image material (URL or compressed Data URL) to public.presentation_images.
  */
-export async function savePresentationImage({ title, description = '', image_url, sort_order = 0 }) {
+export async function savePresentationImage({ title, description = '', image_url, tags = '', sort_order = 0 }) {
   if (!supabase) return { data: null, error: new Error('Supabase belum dikonfigurasi') };
   return supabase
     .from('presentation_images')
@@ -105,10 +105,11 @@ export async function savePresentationImage({ title, description = '', image_url
       title: String(title || 'Materi Gambar').trim(),
       description: String(description || '').trim(),
       image_url: String(image_url || '').trim(),
+      tags: String(tags || '').trim(),
       sort_order: Number(sort_order) || 0,
       is_active: true,
     })
-    .select('id, owner, title, description, image_url, sort_order, is_active, created_at')
+    .select('id, owner, title, description, image_url, tags, sort_order, is_active, created_at')
     .single();
 }
 
@@ -118,6 +119,43 @@ export async function savePresentationImage({ title, description = '', image_url
 export async function deletePresentationImage(id) {
   if (!supabase) return { error: new Error('Supabase belum dikonfigurasi') };
   return supabase.from('presentation_images').delete().eq('id', id).eq('owner', DEFAULT_OWNER);
+}
+
+/**
+ * Fetch knowledge documents from public.knowledge_documents for AI reading & auto-image matching.
+ */
+export async function fetchKnowledgeDocuments(limit = 50) {
+  if (!supabase) return { data: [], error: new Error('Supabase belum dikonfigurasi') };
+  return supabase
+    .from('knowledge_documents')
+    .select('id, owner, title, content, tags, linked_image_title, source_type, created_at')
+    .eq('owner', DEFAULT_OWNER)
+    .order('created_at', { ascending: true })
+    .limit(limit);
+}
+
+/**
+ * Save a new knowledge document (uploaded TXT/MD or manual text) to public.knowledge_documents.
+ */
+export async function saveKnowledgeDocument({ title, content, tags = '', linked_image_title = '', source_type = 'manual' }) {
+  if (!supabase) return { data: null, error: new Error('Supabase belum dikonfigurasi') };
+  return supabase
+    .from('knowledge_documents')
+    .insert({
+      owner: DEFAULT_OWNER,
+      title: String(title || 'Dokumen Materi').trim(),
+      content: String(content || '').trim(),
+      tags: String(tags || '').trim(),
+      linked_image_title: String(linked_image_title || '').trim(),
+      source_type,
+    })
+    .select('id, owner, title, content, tags, linked_image_title, source_type, created_at')
+    .single();
+}
+
+export async function deleteKnowledgeDocument(id) {
+  if (!supabase) return { error: new Error('Supabase belum dikonfigurasi') };
+  return supabase.from('knowledge_documents').delete().eq('id', id).eq('owner', DEFAULT_OWNER);
 }
 
 /**

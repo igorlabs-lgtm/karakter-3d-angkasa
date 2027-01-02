@@ -6,6 +6,7 @@ on:
     paths:
       - 'projector/**'
       - 'talk/**'
+      - 'public/**'
       - 'src/**'
       - 'index.html'
       - 'vite.config.js'
