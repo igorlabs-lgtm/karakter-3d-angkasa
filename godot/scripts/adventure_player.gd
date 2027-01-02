@@ -54,7 +54,11 @@ func setup(world: Node) -> void:
 			box = _aabb(_model)
 			_model.position += Vector3(-box.get_center().x, -box.position.y, -box.get_center().z)
 			_base_y = _model.position.y
+			# Rig web menamai node paruhnya "Beak", bukan "Beak_Lower_Jaw".
+			# Rig web menamai node paruhnya "Beak", bukan "Beak_Lower_Jaw".
 			_jaw = _find(_model, "Beak_Lower_Jaw")
+			if _jaw == null:
+				_jaw = _find(_model, "Beak")
 			_head = _find(_model, "Head")
 			_wing_l = _find(_model, "Wing_Left")
 			_wing_r = _find(_model, "Wing_Right")
